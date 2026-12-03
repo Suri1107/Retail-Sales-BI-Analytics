@@ -1,0 +1,95 @@
+"""Application settings and environment configuration."""
+
+from pathlib import Path
+from typing import List, Union
+from pydantic import AliasChoices, AnyHttpUrl, Field, computed_field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+_ENV_FILE_PATH = _PROJECT_ROOT / ".env"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=[_ENV_FILE_PATH, ".env"],
+        env_file_encoding="utf-8",
+        case_sensitive=True,
+        extra="ignore"
+    )
+
+    # Application
+    ENVIRONMENT: str = "development"
+    APP_NAME: str = "Retail Sales BI Analytics API"
+    API_V1_STR: str = "/api/v1"
+    DEBUG: bool = False
+
+    # CORS
+    BACKEND_CORS_ORIGINS: List[str] = [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
+
+    @field_validator("BACKEND_CORS_ORIGINS", mode="before")
+    @classmethod
+    def assemble_cors_origins(cls, v: Union[str, List[str]]) -> List[str]:
+        if isinstance(v, str) and not v.startswith("["):
+            return [i.strip() for i in v.split(",") if i.strip()]
+        elif isinstance(v, list):
+            return v
+        return v
+
+    # Database Configuration (MySQL 8.4 via aiomysql)
+    MYSQL_HOST: str = "localhost"
+    MYSQL_PORT: int = 3306
+    MYSQL_DATABASE: str = "retail_sales_db"
+    MYSQL_USER: str = "fastapi_app"
+    MYSQL_PASSWORD: str = Field(
+        default="change_this_to_secure_fastapi_app_password",
+        validation_alias=AliasChoices("MYSQL_PASSWORD", "FASTAPI_DB_PASSWORD"),
+        repr=False,
+    )
+
+    @field_validator("MYSQL_DATABASE")
+    @classmethod
+    def validate_database_name(cls, v: str) -> str:
+        if "surajdb" in v.lower():
+            raise ValueError("CRITICAL SECURITY VIOLATION: Database 'surajdb' is strictly forbidden.")
+        return v
+
+    # Pool Settings
+    DB_POOL_SIZE: int = 10
+    DB_MAX_OVERFLOW: int = 20
+    DB_POOL_RECYCLE: int = 1800
+    DB_POOL_TIMEOUT: int = 30
+    DB_ECHO: bool = False
+
+    # Security & JWT
+    JWT_SECRET_KEY: str = Field(
+        default="insecure_dev_jwt_secret_key_change_in_production_32bytes",
+        repr=False,
+    )
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+
+    # Application Internal Shared Secret for sp_set_app_tenant_context
+    APP_INTERNAL_SECRET: str = Field(
+        default="insecure_dev_app_internal_secret_change_in_production",
+        repr=False,
+    )
+
+    # File Upload Limits
+    MAX_UPLOAD_SIZE_BYTES: int = 52_428_800  # 50 MB
+    ALLOWED_FILE_EXTENSIONS: List[str] = [".csv", ".xlsx"]
+
+    @computed_field
+    @property
+    def SQLALCHEMY_DATABASE_URI(self) -> str:
+        return (
+            f"mysql+aiomysql://{self.MYSQL_USER}:{self.MYSQL_PASSWORD}"
+            f"@{self.MYSQL_HOST}:{self.MYSQL_PORT}/{self.MYSQL_DATABASE}?charset=utf8mb4"
+        )
+
+
+settings = Settings()

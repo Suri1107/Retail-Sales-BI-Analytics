@@ -1,0 +1,255 @@
+import React, { useState } from 'react';
+import {
+  LayoutDashboard,
+  ShoppingCart,
+  Package,
+  Users,
+  Database,
+  FileText,
+  Settings,
+  Sparkles,
+  ChevronDown,
+  ChevronRight,
+  ChevronsLeft,
+  Layers,
+  Circle,
+} from 'lucide-react';
+import { SubTabType, SectionType } from '../../types';
+import { useAuth } from '../../context/AuthContext';
+
+interface SidebarProps {
+  activeTab: SubTabType;
+  onTabChange: (tab: SubTabType) => void;
+}
+
+interface NavSection {
+  id: SectionType;
+  label: string;
+  icon: React.ElementType;
+  items: {
+    id: SubTabType;
+    label: string;
+  }[];
+}
+
+const navSections: NavSection[] = [
+  {
+    id: 'dashboard',
+    label: 'Dashboard',
+    icon: LayoutDashboard,
+    items: [
+      { id: 'overview', label: 'Executive Overview' },
+      { id: 'trends', label: 'Sales Trends' },
+      { id: 'products', label: 'Product Velocity' },
+      { id: 'customers', label: 'Customer RFM' },
+      { id: 'geography', label: 'Geography' },
+      { id: 'cancellations', label: 'Cancellations & Churn' },
+      { id: 'data-quality', label: 'Data Quality Audit' },
+    ],
+  },
+  {
+    id: 'sales',
+    label: 'Sales',
+    icon: ShoppingCart,
+    items: [
+      { id: 'sales-orders', label: 'Commercial Orders' },
+      { id: 'sales-revenue', label: 'Revenue Reconciliation' },
+    ],
+  },
+  {
+    id: 'products',
+    label: 'Products',
+    icon: Package,
+    items: [
+      { id: 'products-catalog', label: 'Merchandising Catalog' },
+      { id: 'products-inventory', label: 'Velocity Analysis' },
+    ],
+  },
+  {
+    id: 'customers',
+    label: 'Customers',
+    icon: Users,
+    items: [
+      { id: 'customers-directory', label: 'Customer Directory' },
+      { id: 'customers-cohorts', label: 'LTV & Cohort Retention' },
+    ],
+  },
+  {
+    id: 'data-management',
+    label: 'Data Management',
+    icon: Database,
+    items: [
+      { id: 'data-uploads', label: 'Dataset Uploads' },
+      { id: 'data-versions', label: 'Active Versions & Manifest' },
+    ],
+  },
+  {
+    id: 'reports',
+    label: 'Reports',
+    icon: FileText,
+    items: [
+      { id: 'reports-financial', label: 'Financial Statements' },
+      { id: 'reports-audit', label: 'Audit Trail & Lineage' },
+    ],
+  },
+  {
+    id: 'machine-learning',
+    label: 'Predictive Intelligence',
+    icon: Sparkles,
+    items: [
+      { id: 'ml-dashboard', label: 'ML Analytics Hub' },
+      { id: 'ml-forecast', label: 'Revenue Forecast' },
+      { id: 'ml-segmentation', label: 'RFM Segmentation' },
+      { id: 'ml-propensity', label: 'Purchase & Churn' },
+      { id: 'ml-recommendations', label: 'Recommendations' },
+    ],
+  },
+  {
+    id: 'administration',
+    label: 'Administration',
+    icon: Settings,
+    items: [
+      { id: 'admin-tenants', label: 'Tenant Directory' },
+      { id: 'admin-security', label: 'Access Control (RBAC)' },
+    ],
+  },
+];
+
+export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange }) => {
+  const { tenantId } = useAuth();
+  
+  // Track open sections: Dashboard open by default
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
+    dashboard: true,
+    sales: false,
+    products: false,
+    customers: false,
+    'data-management': false,
+    reports: false,
+    'machine-learning': false,
+    administration: false,
+  });
+
+  const toggleSection = (sectionId: string) => {
+    setOpenSections((prev) => ({
+      ...prev,
+      [sectionId]: !prev[sectionId],
+    }));
+  };
+
+  return (
+    <aside className="w-64 min-h-screen flex-shrink-0 flex flex-col justify-between bg-[#152747] text-white z-30 sticky top-0 h-screen select-none border-r border-[#1C355E]">
+      {/* Top Header & Brand */}
+      <div className="overflow-y-auto sidebar-scroll flex-1">
+        <div className="flex items-center justify-between px-5 py-5 border-b border-[#1C355E]/60">
+          <div className="flex items-center gap-3">
+            {/* Custom 3-bar logo */}
+            <div className="flex items-end gap-1 h-7">
+              <span className="w-1.5 h-4 rounded-sm bg-[#25B8BA]" />
+              <span className="w-1.5 h-6 rounded-sm bg-[#2855B8]" />
+              <span className="w-1.5 h-5 rounded-sm bg-[#7657D6]" />
+            </div>
+            <div>
+              <h1 className="text-sm font-bold tracking-tight text-white leading-none">
+                Retail Sales BI
+              </h1>
+              <p className="text-[9px] text-[#25B8BA] font-semibold tracking-widest mt-1 uppercase">
+                ANALYTICS PLATFORM
+              </p>
+            </div>
+          </div>
+          <button className="text-slate-400 hover:text-white transition-colors p-1 rounded-md hover:bg-[#1C355E]">
+            <ChevronsLeft className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Navigation Sections */}
+        <nav className="p-3 space-y-1">
+          {navSections.map((section) => {
+            const Icon = section.icon;
+            const isOpen = openSections[section.id];
+            const hasActiveChild = section.items.some((item) => item.id === activeTab);
+
+            return (
+              <div key={section.id} className="space-y-0.5">
+                {/* Section Header Button */}
+                <button
+                  onClick={() => toggleSection(section.id)}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-semibold transition-all duration-150 ${
+                    hasActiveChild && !isOpen
+                      ? 'text-white bg-[#1C355E]'
+                      : 'text-slate-300 hover:text-white hover:bg-[#1C355E]/70'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Icon className="w-4 h-4 text-slate-300" />
+                    <span>{section.label}</span>
+                  </div>
+                  {isOpen ? (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                </button>
+
+                {/* Subitems List */}
+                {isOpen && (
+                  <div className="pl-4 pr-1 py-1 space-y-1">
+                    {section.items.map((item) => {
+                      const isActive = activeTab === item.id;
+
+                      return (
+                        <button
+                          key={item.id}
+                          onClick={() => onTabChange(item.id)}
+                          className={`w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-all duration-150 block truncate ${
+                            isActive
+                              ? 'bg-[#2855B8] text-white font-semibold shadow-sm'
+                              : 'text-slate-300 hover:text-white hover:bg-[#1C355E]/60'
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Bottom Status Panel matching Reference Image */}
+      <div className="p-4 border-t border-[#1C355E] bg-[#11203A] space-y-3">
+        {/* Active Tenant Card */}
+        <div className="p-3 rounded-xl bg-[#0E1B33] border border-[#223E6E] flex items-center gap-2.5 shadow-inner">
+          <div className="w-7 h-7 rounded-lg bg-[#2855B8]/20 flex items-center justify-center text-[#25B8BA]">
+            <Layers className="w-4 h-4" />
+          </div>
+          <div className="overflow-hidden">
+            <div className="text-[9px] uppercase font-mono tracking-wider text-slate-400 font-semibold">
+              ACTIVE TENANT
+            </div>
+            <div className="text-xs font-semibold text-white truncate flex items-center gap-1.5 font-mono mt-0.5">
+              <span className="w-2 h-2 rounded-full bg-[#10B981]" />
+              {tenantId || 'TENANT_DEFAULT'}
+            </div>
+          </div>
+        </div>
+
+        {/* Active Sync & Gold Views Indicator */}
+        <div className="flex items-center justify-between text-[11px] text-slate-400 px-1 font-medium">
+          <span className="flex items-center gap-1.5">
+            <Circle className="w-2 h-2 fill-[#10B981] text-[#10B981] animate-pulse" />
+            Active Sync
+          </span>
+          <span className="flex items-center gap-1 text-slate-400">
+            <Database className="w-3.5 h-3.5 text-slate-400" />
+            Gold Views
+          </span>
+        </div>
+      </div>
+    </aside>
+  );
+};

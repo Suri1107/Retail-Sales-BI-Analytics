@@ -1,0 +1,439 @@
+"""FastAPI endpoints for Multi-Tenant Gold BI Analytics Layer."""
+
+from typing import Literal, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.app.api.deps import get_current_active_user, get_tenant_db_session
+from backend.app.core.security import TokenPayload
+from backend.app.schemas.analytics import (
+    CancellationChurnMetric,
+    CancellationChurnResponse,
+    CountryPerformanceMetric,
+    CountryPerformanceResponse,
+    CustomerRFMMetric,
+    CustomerRFMResponse,
+    DailySalesMetric,
+    DailySalesResponse,
+    DataQualityMetric,
+    DataQualityResponse,
+    MonthlySalesMetric,
+    MonthlySalesResponse,
+    ProductAffinityMetric,
+    ProductAffinityResponse,
+    ProductPerformanceMetric,
+    ProductPerformanceResponse,
+    DataQualityExceptionMetric,
+    DataQualityExceptionResponse,
+    SalesOverviewResponse,
+)
+
+router = APIRouter()
+
+
+@router.get("/overview", response_model=SalesOverviewResponse, summary="Get Executive Sales Overview & KPIs")
+async def get_sales_overview(
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    """Returns top-level sales, order volume, net revenue, AOV, and return rate KPIs
+
+    computed from the active dataset version within the caller's tenant boundary.
+    """
+    stmt = text(
+        """
+        SELECT 
+            tenant_id,
+            total_orders,
+            total_customers,
+            guest_orders,
+            total_units_sold,
+            gross_sales,
+            credit_note_refunds,
+            net_sales,
+            average_order_value,
+            return_rate_pct
+        FROM v_gold_sales_overview
+        LIMIT 1;
+        """
+    )
+    result = await db.execute(stmt)
+    row = result.mappings().first()
+
+    if not row:
+        return SalesOverviewResponse(
+            tenant_id=current_user.tenant_id,
+            total_orders=0,
+            total_customers=0,
+            guest_orders=0,
+            total_units_sold=0,
+            gross_sales=0.0,
+            credit_note_refunds=0.0,
+            net_sales=0.0,
+            average_order_value=0.0,
+            return_rate_pct=0.0,
+        )
+
+    return SalesOverviewResponse(
+        tenant_id=row["tenant_id"],
+        total_orders=int(row["total_orders"]),
+        total_customers=int(row["total_customers"]),
+        guest_orders=int(row["guest_orders"]),
+        total_units_sold=int(row["total_units_sold"]),
+        gross_sales=float(row["gross_sales"]),
+        credit_note_refunds=float(row["credit_note_refunds"]),
+        net_sales=float(row["net_sales"]),
+        average_order_value=float(row["average_order_value"]),
+        return_rate_pct=float(row["return_rate_pct"]),
+    )
+
+
+@router.get("/daily", response_model=DailySalesResponse, summary="Get Daily Sales Trends")
+async def get_daily_sales(
+    start_date: Optional[str] = Query(None, description="Start date (YYYY-MM-DD)"),
+    end_date: Optional[str] = Query(None, description="End date (YYYY-MM-DD)"),
+    limit: int = Query(100, ge=1, le=1000),
+    offset: int = Query(0, ge=0),
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    """Returns daily revenue, volume, and customer trends for the active dataset."""
+    query = "SELECT * FROM v_gold_executive_daily_sales WHERE 1=1"
+    params = {"limit": limit, "offset": offset}
+
+    if start_date:
+        query += " AND sales_date >= :start_date"
+        params["start_date"] = start_date
+    if end_date:
+        query += " AND sales_date <= :end_date"
+        params["end_date"] = end_date
+
+    query += " ORDER BY sales_date DESC LIMIT :limit OFFSET :offset;"
+
+    result = await db.execute(text(query), params)
+    rows = result.mappings().all()
+
+    items = [
+        DailySalesMetric(
+            tenant_id=r["tenant_id"],
+            sales_date=str(r["sales_date"]),
+            total_invoices=int(r["total_invoices"]),
+            total_customers=int(r["total_customers"]),
+            total_units_sold=int(r["total_units_sold"]),
+            gross_commercial_revenue=float(r["gross_commercial_revenue"]),
+            credit_note_refunds=float(r["credit_note_refunds"]),
+            net_commercial_revenue=float(r["net_commercial_revenue"]),
+            average_order_value=float(r["average_order_value"]),
+        )
+        for r in rows
+    ]
+    return DailySalesResponse(items=items, total_count=len(items))
+
+
+@router.get("/monthly", response_model=MonthlySalesResponse, summary="Get Monthly Sales Trends")
+async def get_monthly_sales(
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    """Returns monthly aggregated revenue trends and average order values."""
+    stmt = text(
+        """
+        SELECT * FROM v_gold_monthly_sales_trends
+        ORDER BY sales_year ASC, sales_month ASC;
+        """
+    )
+    result = await db.execute(stmt)
+    rows = result.mappings().all()
+
+    items = [
+        MonthlySalesMetric(
+            tenant_id=r["tenant_id"],
+            sales_year=int(r["sales_year"]),
+            sales_month=int(r["sales_month"]),
+            year_month_label=r["year_month_label"],
+            total_invoices=int(r["total_invoices"]),
+            total_customers=int(r["total_customers"]),
+            total_units_sold=int(r["total_units_sold"]),
+            gross_commercial_revenue=float(r["gross_commercial_revenue"]),
+            credit_note_refunds=float(r["credit_note_refunds"]),
+            net_commercial_revenue=float(r["net_commercial_revenue"]),
+            average_order_value=float(r["average_order_value"]),
+        )
+        for r in rows
+    ]
+    return MonthlySalesResponse(items=items, total_count=len(items))
+
+
+@router.get("/products", response_model=ProductPerformanceResponse, summary="Get Product Sales & Velocity")
+async def get_product_performance(
+    limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    sort_by: Literal["gross_revenue", "net_revenue", "total_quantity_sold", "orders_count"] = Query(
+        "gross_revenue", description="Field to sort products by"
+    ),
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    """Returns product-level performance, quantities sold, revenue, and ASP."""
+    allowed_sorts = {
+        "gross_revenue": "gross_revenue DESC",
+        "net_revenue": "net_revenue DESC",
+        "total_quantity_sold": "total_quantity_sold DESC",
+        "orders_count": "orders_count DESC",
+    }
+    order_clause = allowed_sorts.get(sort_by, "gross_revenue DESC")
+
+    stmt = text(
+        f"""
+        SELECT * FROM v_gold_product_performance
+        ORDER BY {order_clause}
+        LIMIT :limit OFFSET :offset;
+        """
+    )
+    result = await db.execute(stmt, {"limit": limit, "offset": offset})
+    rows = result.mappings().all()
+
+    items = [
+        ProductPerformanceMetric(
+            tenant_id=r["tenant_id"],
+            stock_code=r["stock_code"],
+            description=r["description"],
+            total_quantity_sold=int(r["total_quantity_sold"]),
+            gross_revenue=float(r["gross_revenue"]),
+            total_quantity_refunded=int(r["total_quantity_refunded"]),
+            refund_value=float(r["refund_value"]),
+            net_revenue=float(r["net_revenue"]),
+            orders_count=int(r["orders_count"]),
+            average_selling_price=float(r["average_selling_price"]),
+        )
+        for r in rows
+    ]
+    return ProductPerformanceResponse(items=items, total_count=len(items))
+
+
+@router.get("/customers", response_model=CustomerRFMResponse, summary="Get Customer RFM Analytics")
+async def get_customer_rfm(
+    limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    repeat_only: bool = Query(False, description="Filter for repeat customers only"),
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    """Returns customer RFM metrics, monetary spend, and return percentages."""
+    query = "SELECT * FROM v_gold_customer_rfm_segmentation WHERE 1=1"
+    params = {"limit": limit, "offset": offset}
+
+    if repeat_only:
+        query += " AND is_repeat_customer = TRUE"
+
+    query += " ORDER BY net_monetary_value DESC LIMIT :limit OFFSET :offset;"
+
+    result = await db.execute(text(query), params)
+    rows = result.mappings().all()
+
+    items = [
+        CustomerRFMMetric(
+            tenant_id=r["tenant_id"],
+            customer_id=r["customer_id"],
+            first_purchase_date=str(r["first_purchase_date"]) if r["first_purchase_date"] else None,
+            last_purchase_date=str(r["last_purchase_date"]) if r["last_purchase_date"] else None,
+            total_orders=int(r["total_orders"]),
+            is_repeat_customer=bool(r["is_repeat_customer"]),
+            total_units_purchased=int(r["total_units_purchased"]),
+            total_monetary_value=float(r["total_monetary_value"]),
+            total_refunds=float(r["total_refunds"]),
+            net_monetary_value=float(r["net_monetary_value"]),
+            return_rate_pct=float(r["return_rate_pct"]),
+        )
+        for r in rows
+    ]
+    return CustomerRFMResponse(items=items, total_count=len(items))
+
+
+@router.get("/countries", response_model=CountryPerformanceResponse, summary="Get Geographical Performance")
+async def get_country_performance(
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    """Returns country-wise sales volume, order counts, and net revenue."""
+    stmt = text(
+        """
+        SELECT * FROM v_gold_country_performance
+        ORDER BY gross_revenue DESC;
+        """
+    )
+    result = await db.execute(stmt)
+    rows = result.mappings().all()
+
+    items = [
+        CountryPerformanceMetric(
+            tenant_id=r["tenant_id"],
+            country=r["country"],
+            total_orders=int(r["total_orders"]),
+            total_customers=int(r["total_customers"]),
+            total_units_sold=int(r["total_units_sold"]),
+            gross_revenue=float(r["gross_revenue"]),
+            refund_value=float(r["refund_value"]),
+            net_revenue=float(r["net_revenue"]),
+            average_order_value=float(r["average_order_value"]),
+        )
+        for r in rows
+    ]
+    return CountryPerformanceResponse(items=items, total_count=len(items))
+
+
+@router.get("/cancellations", response_model=CancellationChurnResponse, summary="Get Cancellation & Churn Analysis")
+async def get_cancellations_analysis(
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    """Returns credit note returns, cancellations, and segregated accounting adjustments."""
+    stmt = text(
+        """
+        SELECT * FROM v_gold_cancellation_and_churn_analysis
+        ORDER BY return_year DESC, return_month DESC;
+        """
+    )
+    result = await db.execute(stmt)
+    rows = result.mappings().all()
+
+    items = [
+        CancellationChurnMetric(
+            tenant_id=r["tenant_id"],
+            customer_id=r["customer_id"],
+            return_year=int(r["return_year"]),
+            return_month=int(r["return_month"]),
+            return_value=float(r["return_value"]),
+            return_invoice_count=int(r["return_invoice_count"]) if r["return_invoice_count"] is not None else None,
+            sale_value=float(r["sale_value"]) if r["sale_value"] is not None else None,
+            sale_invoice_count=int(r["sale_invoice_count"]) if r["sale_invoice_count"] is not None else None,
+            return_rate_pct=float(r["return_rate_pct"]) if r["return_rate_pct"] is not None else None,
+            adjustment_type_note=r["adjustment_type_note"],
+        )
+        for r in rows
+    ]
+    return CancellationChurnResponse(items=items, total_count=len(items))
+
+
+@router.get("/data-quality", response_model=DataQualityResponse, summary="Get Data Quality Audit Metrics")
+async def get_data_quality_metrics(
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    """Returns staging data quality statistics, quarantine counts, and validation checks."""
+    stmt = text(
+        """
+        SELECT * FROM v_gold_data_quality_metrics;
+        """
+    )
+    result = await db.execute(stmt)
+    rows = result.mappings().all()
+
+    items = [
+        DataQualityMetric(
+            tenant_id=r["tenant_id"],
+            dataset_id=r["dataset_id"],
+            upload_id=r["upload_id"],
+            total_staged_records=int(r["total_staged_records"]),
+            quarantined_records_count=int(r["quarantined_records_count"]),
+            missing_customer_id_count=int(r["missing_customer_id_count"]),
+            missing_description_count=int(r["missing_description_count"]),
+            zero_unit_price_count=int(r["zero_unit_price_count"]),
+            negative_quantity_count=int(r["negative_quantity_count"]),
+        )
+        for r in rows
+    ]
+    return DataQualityResponse(items=items, total_count=len(items))
+
+
+@router.get("/affinity", response_model=ProductAffinityResponse, summary="Get Product Affinity Pairs")
+async def get_product_affinity_pairs(
+    limit: int = Query(default=20, ge=1, le=100, description="Max affinity pairs to return"),
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    """Returns top market basket co-purchase affinity pairs."""
+    stmt = text(
+        """
+        SELECT /*+ MAX_EXECUTION_TIME(15000) */
+            tenant_id, item_a, item_b, co_purchase_count
+        FROM v_gold_product_affinity
+        ORDER BY co_purchase_count DESC
+        LIMIT :limit;
+        """
+    )
+    try:
+        result = await db.execute(stmt, {"limit": limit})
+        rows = result.mappings().all()
+    except Exception as exc:
+        # Roll back aborted query and restore tenant session context for safe pool hygiene
+        try:
+            await db.rollback()
+            await db.execute(
+                text("CALL sp_set_app_tenant_context(:tenant_id)"),
+                {"tenant_id": current_user.tenant_id},
+            )
+        except Exception:
+            pass
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail=(
+                "Product affinity query exceeded the 15s safety execution limit on the "
+                "unoptimized baseline view v_gold_product_affinity."
+            ),
+        ) from exc
+
+    items = [
+        ProductAffinityMetric(
+            tenant_id=r["tenant_id"],
+            item_a=r["item_a"],
+            item_b=r["item_b"],
+            co_purchase_count=int(r["co_purchase_count"]),
+        )
+        for r in rows
+    ]
+    return ProductAffinityResponse(items=items, total_count=len(items))
+
+
+@router.get("/exceptions", response_model=DataQualityExceptionResponse, summary="Get Quarantined Exception Records")
+async def get_data_quality_exceptions(
+    limit: int = Query(default=50, ge=1, le=500, description="Max exception rows to return"),
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    """Returns detailed quarantined audit records for data quality exceptions."""
+    stmt = text(
+        """
+        SELECT 
+            tenant_id, dataset_id, upload_id, staging_row_id, source_row_index,
+            raw_invoice_no, raw_stock_code, raw_description, raw_quantity,
+            raw_unit_price, raw_customer_id, is_quarantined, quarantine_reason, staged_at
+        FROM v_gold_data_quality_exceptions
+        ORDER BY staging_row_id ASC
+        LIMIT :limit;
+        """
+    )
+    result = await db.execute(stmt, {"limit": limit})
+    rows = result.mappings().all()
+
+    items = [
+        DataQualityExceptionMetric(
+            tenant_id=r["tenant_id"],
+            dataset_id=r["dataset_id"],
+            upload_id=r["upload_id"],
+            staging_row_id=int(r["staging_row_id"]),
+            source_row_index=int(r["source_row_index"]),
+            raw_invoice_no=r["raw_invoice_no"],
+            raw_stock_code=r["raw_stock_code"],
+            raw_description=r["raw_description"],
+            raw_quantity=r["raw_quantity"],
+            raw_unit_price=r["raw_unit_price"],
+            raw_customer_id=r["raw_customer_id"],
+            is_quarantined=bool(r["is_quarantined"]),
+            quarantine_reason=r["quarantine_reason"],
+            staged_at=str(r["staged_at"]),
+        )
+        for r in rows
+    ]
+    return DataQualityExceptionResponse(items=items, total_count=len(items))
