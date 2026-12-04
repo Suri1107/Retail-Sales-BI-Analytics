@@ -56,12 +56,18 @@ Set-Location dashboard
 
 ## Documentation Index
 
-- [System Architecture](docs/architecture/README.md)
-- [Database & Medallion Pipeline](docs/database/README.md)
+- [Project Architecture](docs/PROJECT_ARCHITECTURE.md)
+- [Project Status](docs/PROJECT_STATUS.md)
+- [Development Roadmap](docs/DEVELOPMENT_ROADMAP.md)
+- [Database Architecture](docs/DATABASE_ARCHITECTURE.md)
+- [ML Architecture](docs/ML_ARCHITECTURE.md)
+- [Project Handover Guide](docs/PROJECT_HANDOVER.md)
+- [System Architecture Summary](docs/architecture/README.md)
+- [Database & Medallion Reference](docs/database/README.md)
 - [Backend FastAPI Reference](docs/backend/README.md)
 - [Frontend Dashboard Reference](docs/frontend/README.md)
 - [Machine Learning Readiness](docs/machine-learning/README.md)
-- [Milestone History](docs/milestones/README.md)
+- [Milestone History & Reports](docs/milestones/README.md)
 - [Deployment & Git Backup Workflow](docs/deployment/README.md)
 
 ## Security & Governance
