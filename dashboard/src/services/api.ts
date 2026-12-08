@@ -21,6 +21,23 @@ import {
   SalesForecastResponse,
   PurchasePredictionResponse,
   ProductRecommendationResponse,
+  UserRegisterRequest,
+  UserSummaryItem,
+  UserListResponse,
+  LoginHistoryResponse,
+  ActivityLogResponse,
+  UserPreferences,
+  TenantSettings,
+  DatasetHistoryResponse,
+  SavedAnalyticsConfigItem,
+  SavedAnalyticsConfigListResponse,
+  GeneratedReportItem,
+  GeneratedReportListResponse,
+  MLModelRegistryItem,
+  MLModelRegistryListResponse,
+  MLTrainRequest,
+  MLTrainResponse,
+  MLPredictionHistoryResponse,
 } from '../types';
 
 const API_BASE_URL = '/api/v1';
@@ -261,6 +278,152 @@ export const apiService = {
 
     const response = await apiClient.get<ProductRecommendationResponse>('/ml/recommendations', {
       params,
+    });
+    return response.data;
+  },
+
+  // Milestone 11 Persistence Endpoints: User, Activity, Preferences, Settings
+  async registerUser(payload: UserRegisterRequest): Promise<UserSummaryItem> {
+    const response = await apiClient.post<UserSummaryItem>('/auth/register', payload);
+    return response.data;
+  },
+
+  async getUsers(): Promise<UserListResponse> {
+    const response = await apiClient.get<UserListResponse>('/auth/users');
+    return response.data;
+  },
+
+  async updateUser(userId: string, payload: { role?: string; is_active?: boolean }): Promise<UserSummaryItem> {
+    const response = await apiClient.patch<UserSummaryItem>(`/auth/users/${userId}`, payload);
+    return response.data;
+  },
+
+  async getLoginHistory(limit: number = 50): Promise<LoginHistoryResponse> {
+    const response = await apiClient.get<LoginHistoryResponse>('/auth/login-history', { params: { limit } });
+    return response.data;
+  },
+
+  async getActivityLogs(limit: number = 50, actionType?: string): Promise<ActivityLogResponse> {
+    const params: Record<string, any> = { limit };
+    if (actionType) params.action_type = actionType;
+    const response = await apiClient.get<ActivityLogResponse>('/auth/activity', { params });
+    return response.data;
+  },
+
+  async getUserPreferences(): Promise<UserPreferences> {
+    const response = await apiClient.get<UserPreferences>('/auth/preferences');
+    return response.data;
+  },
+
+  async saveUserPreferences(payload: UserPreferences): Promise<UserPreferences> {
+    const response = await apiClient.put<UserPreferences>('/auth/preferences', payload);
+    return response.data;
+  },
+
+  async getTenantSettings(): Promise<TenantSettings> {
+    const response = await apiClient.get<TenantSettings>('/auth/tenant-settings');
+    return response.data;
+  },
+
+  async updateTenantSettings(payload: TenantSettings): Promise<TenantSettings> {
+    const response = await apiClient.put<TenantSettings>('/auth/tenant-settings', payload);
+    return response.data;
+  },
+
+  // Milestone 11 Persistence Endpoints: Dataset Upload & Archive Recovery
+  async getDatasetHistory(datasetId?: string): Promise<DatasetHistoryResponse> {
+    const params: Record<string, any> = {};
+    if (datasetId) params.dataset_id = datasetId;
+    const response = await apiClient.get<DatasetHistoryResponse>('/datasets/history', { params });
+    return response.data;
+  },
+
+  async downloadArchivedDataset(uploadId: string, filename: string): Promise<void> {
+    const response = await apiClient.get(`/datasets/archive/${encodeURIComponent(uploadId)}/download`, {
+      responseType: 'blob',
+    });
+    const url = window.URL.createObjectURL(new Blob([response.data]));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', filename || `${uploadId}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+  },
+
+  // Milestone 11 Persistence Endpoints: Saved Configs & Generated Reports
+  async getSavedConfigs(sectionTab?: string): Promise<SavedAnalyticsConfigListResponse> {
+    const params: Record<string, any> = {};
+    if (sectionTab) params.section_tab = sectionTab;
+    const response = await apiClient.get<SavedAnalyticsConfigListResponse>('/analytics/configs', { params });
+    return response.data;
+  },
+
+  async saveConfig(payload: {
+    config_name: string;
+    section_tab: string;
+    filters_json: Record<string, any>;
+    is_shared?: boolean;
+  }): Promise<SavedAnalyticsConfigItem> {
+    const response = await apiClient.post<SavedAnalyticsConfigItem>('/analytics/configs', payload);
+    return response.data;
+  },
+
+  async deleteConfig(configId: number): Promise<void> {
+    await apiClient.delete(`/analytics/configs/${configId}`);
+  },
+
+  async generateReport(payload: {
+    report_type: 'FINANCIAL_STATEMENT' | 'AUDIT_LINEAGE' | 'DATA_QUALITY_SUMMARY' | 'EXECUTIVE_OVERVIEW';
+    report_title?: string;
+    dataset_id?: string;
+    parameters_json?: Record<string, any>;
+  }): Promise<GeneratedReportItem> {
+    const response = await apiClient.post<GeneratedReportItem>('/analytics/reports/generate', payload);
+    return response.data;
+  },
+
+  async getGeneratedReports(limit: number = 50): Promise<GeneratedReportListResponse> {
+    const response = await apiClient.get<GeneratedReportListResponse>('/analytics/reports', { params: { limit } });
+    return response.data;
+  },
+
+  async downloadReport(reportId: string): Promise<void> {
+    const response = await apiClient.get(`/analytics/reports/${encodeURIComponent(reportId)}/download`, {
+      responseType: 'blob',
+    });
+    const url = window.URL.createObjectURL(new Blob([response.data], { type: 'text/csv' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `${reportId}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+  },
+
+  // Milestone 11 Persistence Endpoints: ML Registry, Training & Prediction History
+  async getMLModels(): Promise<MLModelRegistryListResponse> {
+    const response = await apiClient.get<MLModelRegistryListResponse>('/ml/models');
+    return response.data;
+  },
+
+  async trainMLModel(payload: MLTrainRequest): Promise<MLTrainResponse> {
+    const response = await apiClient.post<MLTrainResponse>('/ml/models/train', payload);
+    return response.data;
+  },
+
+  async activateMLModel(modelVersionId: string): Promise<MLModelRegistryItem> {
+    const response = await apiClient.post<MLModelRegistryItem>(
+      `/ml/models/${encodeURIComponent(modelVersionId)}/activate`
+    );
+    return response.data;
+  },
+
+  async getMLPredictionHistory(limit: number = 50): Promise<MLPredictionHistoryResponse> {
+    const response = await apiClient.get<MLPredictionHistoryResponse>('/ml/predictions/history', {
+      params: { limit },
     });
     return response.data;
   },

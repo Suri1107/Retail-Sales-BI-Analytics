@@ -13,6 +13,8 @@ import {
   Lock,
   Layers,
   Check,
+  Download,
+  HardDrive,
 } from 'lucide-react';
 import {
   ActiveVersionResponse,
@@ -20,6 +22,7 @@ import {
   DatasetUploadResponse,
   DatasetProcessResponse,
   DatasetActivateResponse,
+  DatasetHistoryItem,
 } from '../../types';
 import { apiService } from '../../services/api';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
@@ -38,6 +41,7 @@ export const DataManagementViews: React.FC<DataManagementViewsProps> = ({ viewTy
   // Data states
   const [activeVersion, setActiveVersion] = useState<ActiveVersionResponse | null>(null);
   const [manifests, setManifests] = useState<ManifestItem[]>([]);
+  const [uploadHistory, setUploadHistory] = useState<DatasetHistoryItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,12 +72,14 @@ export const DataManagementViews: React.FC<DataManagementViewsProps> = ({ viewTy
     setLoading(true);
     setError(null);
     try {
-      const [actResp, manResp] = await Promise.all([
+      const [actResp, manResp, histResp] = await Promise.all([
         apiService.getActiveDataset().catch(() => null),
         apiService.getManifests().catch(() => ({ items: [], total_count: 0 })),
+        apiService.getDatasetHistory().catch(() => ({ items: [], total_count: 0 })),
       ]);
       if (actResp) setActiveVersion(actResp);
       if (manResp) setManifests(manResp.items);
+      if (histResp) setUploadHistory(histResp.items);
     } catch (err: any) {
       setError(err.response?.data?.detail || err.message || 'Failed to load dataset metadata.');
     } finally {
@@ -637,6 +643,72 @@ export const DataManagementViews: React.FC<DataManagementViewsProps> = ({ viewTy
                     </tr>
                   );
                 })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* UPLOAD & SOURCE ARCHIVE RECOVERY HISTORY (Milestone 11) */}
+      <div className="bi-card p-0 overflow-hidden bg-white border border-slate-200">
+        <div className="p-4 border-b border-[#E5E9F2] flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <HardDrive className="w-4 h-4 text-[#2855B8]" />
+            <span className="text-xs font-bold text-slate-900">Dataset Upload Registry & Source File Archive</span>
+          </div>
+          <span className="text-xs font-mono text-slate-400">{uploadHistory.length} upload records</span>
+        </div>
+
+        {uploadHistory.length === 0 ? (
+          <div className="p-8 text-center text-xs text-slate-500">No dataset upload attempts registered yet.</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#F8FAFC] text-slate-500 border-b border-[#E5E9F2] font-semibold">
+                <tr>
+                  <th className="py-3 px-4">Upload ID</th>
+                  <th className="py-3 px-4">Source File</th>
+                  <th className="py-3 px-4">Type</th>
+                  <th className="py-3 px-4 text-right">Size</th>
+                  <th className="py-3 px-4">SHA-256</th>
+                  <th className="py-3 px-4 text-center">Status</th>
+                  <th className="py-3 px-4 text-center">Recovery</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F1F5F9]">
+                {uploadHistory.map((h) => (
+                  <tr key={`${h.upload_id}-${h.fencing_token}`} className="hover:bg-slate-50 transition-colors">
+                    <td className="py-3 px-4 font-mono font-bold text-[#2855B8]">{h.upload_id}</td>
+                    <td className="py-3 px-4 text-slate-800">{h.source_file_name || 'N/A'}</td>
+                    <td className="py-3 px-4 font-mono text-[11px] text-slate-600">{h.upload_source_type}</td>
+                    <td className="py-3 px-4 text-right font-mono text-slate-600">
+                      {h.source_file_size_bytes ? `${(h.source_file_size_bytes / 1024).toFixed(1)} KB` : '—'}
+                    </td>
+                    <td className="py-3 px-4 font-mono text-[11px] text-slate-500">
+                      {h.file_sha256 ? `${h.file_sha256.slice(0, 12)}...` : 'Legacy Bronze'}
+                    </td>
+                    <td className="py-3 px-4 text-center font-mono text-[10px]">
+                      <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-700 font-semibold">
+                        {h.status || 'INITIALIZING'}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-center">
+                      {h.archive_available && isAdmin ? (
+                        <button
+                          onClick={() => apiService.downloadArchivedDataset(h.upload_id, h.source_file_name || `${h.upload_id}.csv`)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-blue-50 hover:bg-blue-100 text-[#2855B8] font-semibold text-[11px] border border-blue-200 transition-colors"
+                        >
+                          <Download className="w-3 h-3" />
+                          <span>Download</span>
+                        </button>
+                      ) : (
+                        <span className="text-[11px] text-slate-400 font-mono">
+                          {h.archive_available ? 'Admin only' : 'In-DB Only'}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

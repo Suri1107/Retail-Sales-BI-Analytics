@@ -25,6 +25,10 @@ class SegmentationSummary(BaseModel):
 class CustomerSegmentationResponse(BaseModel):
     summary: SegmentationSummary
     items: List[CustomerSegmentItem]
+    model_version_id: Optional[str] = None
+    model_algorithm: Optional[str] = None
+    is_heuristic: bool = True
+    prediction_id: Optional[str] = None
 
 
 # ------------------------------------------------------------------------------
@@ -44,6 +48,10 @@ class SalesForecastResponse(BaseModel):
     historical_baseline_daily_avg: float
     trend_direction: str = Field(..., description="GROWTH, STABLE, DECLINE")
     forecast_points: List[ForecastPoint]
+    model_version_id: Optional[str] = None
+    model_algorithm: Optional[str] = None
+    is_heuristic: bool = True
+    prediction_id: Optional[str] = None
 
 
 # ------------------------------------------------------------------------------
@@ -61,6 +69,10 @@ class PurchasePredictionResponse(BaseModel):
     risk_tier: str = Field(..., description="LOW, MEDIUM, HIGH")
     predicted_order_value_next_30d: float
     key_drivers: List[str]
+    model_version_id: Optional[str] = None
+    model_algorithm: Optional[str] = None
+    is_heuristic: bool = True
+    prediction_id: Optional[str] = None
 
 
 # ------------------------------------------------------------------------------
@@ -79,3 +91,7 @@ class ProductRecommendationResponse(BaseModel):
     query_customer_id: Optional[int] = None
     recommendations: List[RecommendedProduct]
     total_recommendations: int
+    model_version_id: Optional[str] = None
+    model_algorithm: Optional[str] = None
+    is_heuristic: bool = True
+    prediction_id: Optional[str] = None

@@ -79,9 +79,25 @@ class Settings(BaseSettings):
         repr=False,
     )
 
-    # File Upload Limits
+    # File Upload Limits & Local Artifact Storage (outside Git)
     MAX_UPLOAD_SIZE_BYTES: int = 52_428_800  # 50 MB
     ALLOWED_FILE_EXTENSIONS: List[str] = [".csv", ".xlsx"]
+    STORAGE_ROOT: Path = _PROJECT_ROOT / "storage"
+
+    @computed_field
+    @property
+    def UPLOAD_ARCHIVE_DIR(self) -> Path:
+        return self.STORAGE_ROOT / "uploads"
+
+    @computed_field
+    @property
+    def REPORT_ARCHIVE_DIR(self) -> Path:
+        return self.STORAGE_ROOT / "reports"
+
+    @computed_field
+    @property
+    def MODEL_ARTIFACT_DIR(self) -> Path:
+        return self.STORAGE_ROOT / "models"
 
     @computed_field
     @property

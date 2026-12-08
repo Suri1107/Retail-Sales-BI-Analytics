@@ -194,12 +194,15 @@ export type SubTabType =
   // Administration Subtabs
   | 'admin-tenants'
   | 'admin-security'
+  | 'admin-activity'
+  | 'admin-settings'
   // Machine Learning Subtabs
   | 'ml-dashboard'
   | 'ml-forecast'
   | 'ml-segmentation'
   | 'ml-propensity'
-  | 'ml-recommendations';
+  | 'ml-recommendations'
+  | 'ml-registry';
 
 // ==============================================================================
 // Dataset Management Interfaces
@@ -339,6 +342,10 @@ export interface SegmentationSummary {
 export interface CustomerSegmentationResponse {
   summary: SegmentationSummary;
   items: CustomerSegmentItem[];
+  model_version_id?: string | null;
+  model_algorithm?: string | null;
+  is_heuristic?: boolean;
+  prediction_id?: string | null;
 }
 
 export interface ForecastPoint {
@@ -355,6 +362,10 @@ export interface SalesForecastResponse {
   historical_baseline_daily_avg: number;
   trend_direction: string;
   forecast_points: ForecastPoint[];
+  model_version_id?: string | null;
+  model_algorithm?: string | null;
+  is_heuristic?: boolean;
+  prediction_id?: string | null;
 }
 
 export interface PurchasePredictionRequest {
@@ -369,6 +380,10 @@ export interface PurchasePredictionResponse {
   risk_tier: string;
   predicted_order_value_next_30d: number;
   key_drivers: string[];
+  model_version_id?: string | null;
+  model_algorithm?: string | null;
+  is_heuristic?: boolean;
+  prediction_id?: string | null;
 }
 
 export interface RecommendedProduct {
@@ -384,4 +399,213 @@ export interface ProductRecommendationResponse {
   query_customer_id: number | null;
   recommendations: RecommendedProduct[];
   total_recommendations: number;
+  model_version_id?: string | null;
+  model_algorithm?: string | null;
+  is_heuristic?: boolean;
+  prediction_id?: string | null;
+}
+
+// ==============================================================================
+// Milestone 11 Persistence Interfaces
+// ==============================================================================
+export interface UserRegisterRequest {
+  email: string;
+  password: string;
+  full_name: string;
+  role: 'ADMIN' | 'ANALYST' | 'AUDITOR' | 'OPERATOR';
+}
+
+export interface UserSummaryItem {
+  user_id: string;
+  tenant_id: string;
+  email: string;
+  full_name: string;
+  role: string;
+  is_active: boolean;
+  created_at: string;
+  last_login_at: string | null;
+}
+
+export interface UserListResponse {
+  items: UserSummaryItem[];
+  total_count: number;
+}
+
+export interface LoginHistoryItem {
+  login_id: number;
+  tenant_id: string;
+  user_id: string | null;
+  email: string;
+  login_status: string;
+  failure_reason: string | null;
+  ip_address: string | null;
+  user_agent: string | null;
+  logged_at: string;
+}
+
+export interface LoginHistoryResponse {
+  items: LoginHistoryItem[];
+  total_count: number;
+}
+
+export interface ActivityLogItem {
+  activity_id: number;
+  tenant_id: string;
+  user_id: string;
+  user_role: string;
+  action_type: string;
+  resource_type: string;
+  resource_id: string | null;
+  details_json: Record<string, any> | null;
+  ip_address: string | null;
+  created_at: string;
+}
+
+export interface ActivityLogResponse {
+  items: ActivityLogItem[];
+  total_count: number;
+}
+
+export interface UserPreferences {
+  tenant_id?: string;
+  user_id?: string;
+  default_tab: string;
+  default_date_range: string;
+  default_sort_by: string;
+  filters_json: Record<string, any>;
+  ui_settings_json: Record<string, any>;
+  updated_at?: string | null;
+}
+
+export interface TenantSettings {
+  tenant_id?: string;
+  default_currency: string;
+  timezone: string;
+  retention_days: number;
+  max_upload_mb: number;
+  settings_json: Record<string, any>;
+  updated_by_user?: string | null;
+  updated_at?: string | null;
+}
+
+export interface DatasetHistoryItem {
+  tenant_id: string;
+  dataset_id: string;
+  upload_id: string;
+  fencing_token: number;
+  upload_source_type: string;
+  source_file_name: string | null;
+  source_file_size_bytes: number | null;
+  status: string | null;
+  staged_record_count: number;
+  valid_work_record_count: number;
+  quarantine_record_count: number;
+  archive_available: boolean;
+  file_sha256: string | null;
+  uploaded_by_user: string | null;
+  created_at: string | null;
+  activated_at: string | null;
+}
+
+export interface DatasetHistoryResponse {
+  items: DatasetHistoryItem[];
+  total_count: number;
+}
+
+export interface SavedAnalyticsConfigItem {
+  config_id: number;
+  tenant_id: string;
+  user_id: string;
+  config_name: string;
+  section_tab: string;
+  filters_json: Record<string, any>;
+  is_shared: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SavedAnalyticsConfigListResponse {
+  items: SavedAnalyticsConfigItem[];
+  total_count: number;
+}
+
+export interface GeneratedReportItem {
+  report_id: string;
+  tenant_id: string;
+  dataset_id: string;
+  active_upload_id: string | null;
+  active_fencing_token: number | null;
+  generated_by_user: string;
+  report_type: string;
+  report_title: string;
+  parameters_json: Record<string, any> | null;
+  snapshot_metrics_json: Record<string, any>;
+  file_sha256: string | null;
+  download_available: boolean;
+  generated_at: string;
+}
+
+export interface GeneratedReportListResponse {
+  items: GeneratedReportItem[];
+  total_count: number;
+}
+
+export interface MLModelRegistryItem {
+  model_version_id: string;
+  tenant_id: string;
+  model_name: string;
+  version_tag: string;
+  algorithm: string;
+  is_heuristic: boolean;
+  artifact_relative_path: string | null;
+  artifact_sha256: string | null;
+  training_dataset_upload_id: string | null;
+  training_fencing_token: number | null;
+  hyperparameters_json: Record<string, any> | null;
+  evaluation_metrics_json: Record<string, any> | null;
+  training_notes: string | null;
+  training_status: string;
+  is_active: boolean;
+  trained_by_user: string;
+  trained_at: string;
+}
+
+export interface MLModelRegistryListResponse {
+  items: MLModelRegistryItem[];
+  total_count: number;
+}
+
+export interface MLTrainRequest {
+  model_name: 'CUSTOMER_SEGMENTATION' | 'SALES_FORECAST' | 'PURCHASE_PROPENSITY' | 'PRODUCT_RECOMMENDATION';
+  version_tag?: string;
+  activate?: boolean;
+  random_seed?: number;
+  n_clusters?: number;
+}
+
+export interface MLTrainResponse {
+  model: MLModelRegistryItem;
+  message: string;
+}
+
+export interface MLPredictionHistoryItem {
+  prediction_id: string;
+  tenant_id: string;
+  model_version_id: string;
+  model_name: string | null;
+  version_tag: string | null;
+  is_heuristic: boolean | null;
+  requested_by_user: string;
+  prediction_type: string;
+  input_params_json: Record<string, any> | null;
+  output_summary_json: Record<string, any>;
+  latency_ms: number | null;
+  dataset_upload_id: string | null;
+  dataset_fencing_token: number | null;
+  created_at: string;
+}
+
+export interface MLPredictionHistoryResponse {
+  items: MLPredictionHistoryItem[];
+  total_count: number;
 }

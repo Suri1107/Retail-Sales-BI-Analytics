@@ -18,8 +18,13 @@
   - **L1 (`tenant_dataset_upload_registry`):** Monotonic fencing tokens & worker lease expiry.
   - **L2 (`tenant_dataset_prepared_manifest`):** Lifecycle status (`INITIALIZING` -> `PREPARED` -> `COMMITTED` -> `ACTIVE` / `SUPERSEDED`) and 3-stage count reconciliation.
   - **L3 (`tenant_dataset_active_version`):** Atomic pointer directing all Gold analytical views to the active `upload_id` and `fencing_token`.
-- **Dynamic Upload Flow:** `POST /api/v1/datasets/upload` parses CSV/XLSX in memory -> inserts raw lines into `raw_dataset_uploads` -> `POST /process` stages (`sp_stage_raw_transactions`), transforms (`sp_transform_to_work`), and reconciles (`sp_validate_and_prepare_manifest`) -> `POST /activate` commits to `silver_retail_transactions` and atomically swaps `tenant_dataset_active_version`.
+- **Dynamic Upload & Persistent Archive Flow:** `POST /api/v1/datasets/upload` validates CSV/XLSX -> archives original file bytes under `storage/uploads/<tenant_id>/<dataset_id>/<upload_id>/` (outside Git) with SHA-256 checksum recorded in `tenant_dataset_file_archive` -> inserts raw lines into `raw_dataset_uploads` -> `POST /process` stages (`sp_stage_raw_transactions`), transforms (`sp_transform_to_work`), and reconciles (`sp_validate_and_prepare_manifest`) -> `POST /activate` commits to `silver_retail_transactions` and atomically swaps `tenant_dataset_active_version`. Archived source files remain downloadable via path-traversal-guarded `GET /api/v1/datasets/archive/{upload_id}/download`.
 
-## 4. Analytical Latency Safeguards
+## 4. Analytical, Audit & ML Persistence Layer (Milestone 11)
+- **User & Tenant Governance:** `POST /auth/login` updates `app_users.last_login_at` and records `app_user_login_history` + `app_user_activity_logs`; `/auth/register`, `/auth/preferences`, and `/auth/tenant-settings` persist multi-tenant config and RBAC changes.
+- **Analytics & Report Persistence:** Saved filter presets (`analytics_saved_configs`) and auditable metric snapshots + CSV exports (`analytics_generated_reports`, `storage/reports/`) survive server restarts and preserve active dataset lineage (`active_upload_id`, `active_fencing_token`).
+- **ML Model Registry & Inference Lineage:** `ml_model_registry` tracks baseline heuristic models (`is_heuristic=TRUE`) and reproducible trained artifacts saved under `storage/models/` (`model_artifact.json` + `experiment_manifest.json`). Every call to `/ml/*` records its source `model_version_id`, latency, and summary in `ml_prediction_history`.
+
+## 5. Analytical Latency Safeguards
 - The restored baseline Gold views (Migration 006) remain unmodified.
 - Because `v_gold_product_affinity` executes an unoptimized self-join over `541,877` Silver rows with per-row `fn_get_effective_tenant()` evaluation, both `/api/v1/ml/recommendations` (`MAX_EXECUTION_TIME(2000)` + velocity fallback) and `/api/v1/analytics/affinity` (`MAX_EXECUTION_TIME(15000)` + clean rollback + HTTP `504`) enforce bounded query execution to prevent orphaned long-running MySQL queries.

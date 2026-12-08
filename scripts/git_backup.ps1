@@ -90,7 +90,7 @@ if (-not $stagedFiles -or $stagedFiles.Count -eq 0) {
 $forbiddenPatterns = @(
     '^\.env($|\.)',
     '\.(pem|key|secret|log|tmp|tsbuildinfo|ibd|frm|MYD|MYI|sqlite|db|dump|pkl|joblib|onnx|pt|pth|h5|csv|xlsx|xls|parquet)$',
-    '^(data|\.venv|\.tools|scratch|models|artifacts|logs)/',
+    '^(data|storage|\.venv|\.tools|scratch|models|artifacts|logs)/',
     'dashboard/(node_modules|dist)/',
     '__pycache__/'
 )

@@ -102,6 +102,7 @@ const navSections: NavSection[] = [
       { id: 'ml-segmentation', label: 'RFM Segmentation' },
       { id: 'ml-propensity', label: 'Purchase & Churn' },
       { id: 'ml-recommendations', label: 'Recommendations' },
+      { id: 'ml-registry', label: 'Models & History' },
     ],
   },
   {
@@ -111,6 +112,8 @@ const navSections: NavSection[] = [
     items: [
       { id: 'admin-tenants', label: 'Tenant Directory' },
       { id: 'admin-security', label: 'Access Control (RBAC)' },
+      { id: 'admin-activity', label: 'Activity & Logins' },
+      { id: 'admin-settings', label: 'Users & Settings' },
     ],
   },
 ];

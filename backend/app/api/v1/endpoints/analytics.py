@@ -2,6 +2,7 @@
 
 from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import FileResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,6 +29,15 @@ from backend.app.schemas.analytics import (
     DataQualityExceptionResponse,
     SalesOverviewResponse,
 )
+from backend.app.schemas.persistence import (
+    GenerateReportRequest,
+    GeneratedReportItem,
+    GeneratedReportListResponse,
+    SavedAnalyticsConfigCreate,
+    SavedAnalyticsConfigItem,
+    SavedAnalyticsConfigListResponse,
+)
+from backend.app.services.analytics_persistence_service import AnalyticsPersistenceService
 
 router = APIRouter()
 
@@ -437,3 +447,71 @@ async def get_data_quality_exceptions(
         for r in rows
     ]
     return DataQualityExceptionResponse(items=items, total_count=len(items))
+
+
+# ==============================================================================
+# Milestone 11 Persistence Endpoints: Saved Configs & Generated Report Snapshots
+# ==============================================================================
+@router.get("/configs", response_model=SavedAnalyticsConfigListResponse, summary="List Saved Analytics Configurations")
+async def list_saved_analytics_configs(
+    section_tab: Optional[str] = Query(default=None),
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    return await AnalyticsPersistenceService.list_saved_configs(
+        db, current_user.tenant_id, current_user.sub, section_tab
+    )
+
+
+@router.post("/configs", response_model=SavedAnalyticsConfigItem, status_code=status.HTTP_201_CREATED, summary="Save Analytics Configuration")
+async def save_analytics_config(
+    payload: SavedAnalyticsConfigCreate,
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    return await AnalyticsPersistenceService.save_config(
+        db, current_user.tenant_id, current_user.sub, current_user.role, payload
+    )
+
+
+@router.delete("/configs/{config_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete Saved Analytics Configuration")
+async def delete_analytics_config(
+    config_id: int,
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    await AnalyticsPersistenceService.delete_config(
+        db, current_user.tenant_id, current_user.sub, current_user.role, config_id
+    )
+
+
+@router.post("/reports/generate", response_model=GeneratedReportItem, status_code=status.HTTP_201_CREATED, summary="Generate and Persist Report Snapshot")
+async def generate_persisted_report(
+    payload: GenerateReportRequest,
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    return await AnalyticsPersistenceService.generate_and_persist_report(
+        db, current_user.tenant_id, current_user.sub, current_user.role, payload
+    )
+
+
+@router.get("/reports", response_model=GeneratedReportListResponse, summary="List Generated Report History")
+async def list_persisted_reports(
+    limit: int = Query(default=50, ge=1, le=200),
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    return await AnalyticsPersistenceService.list_reports(db, current_user.tenant_id, limit)
+
+
+@router.get("/reports/{report_id}/download", summary="Download Persisted Report CSV")
+async def download_persisted_report(
+    report_id: str,
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    file_path, download_name = await AnalyticsPersistenceService.resolve_report_file(
+        db, current_user.tenant_id, report_id
+    )
+    return FileResponse(path=file_path, filename=download_name, media_type="text/csv")

@@ -11,6 +11,11 @@ import {
   ArrowDownRight,
   ChevronRight,
   ShieldAlert,
+  Cpu,
+  History,
+  CheckCircle2,
+  Play,
+  RefreshCw,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -30,6 +35,9 @@ import {
   SalesForecastResponse,
   PurchasePredictionResponse,
   ProductRecommendationResponse,
+  MLModelRegistryItem,
+  MLPredictionHistoryItem,
+  MLTrainRequest,
   SubTabType,
 } from '../../types';
 import { apiService } from '../../services/api';
@@ -56,7 +64,8 @@ const PRESET_CUSTOMERS = [12346, 12748, 14911, 17841, 14646];
 const PRESET_PRODUCTS = ['22423', '85123A', 'POST', '20725', '22197'];
 
 export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ viewType, refreshTrigger }) => {
-  const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { isAuthenticated, isLoading: authLoading, user } = useAuth();
+  const canTrainModels = user?.role === 'ADMIN' || user?.role === 'TENANT_ADMIN' || user?.role === 'DATA_ENGINEER';
 
   // Active view tab state (if navigating inside ML hub)
   const [activeSubTab, setActiveSubTab] = useState<string>(() => {
@@ -64,8 +73,16 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
     if (viewType === 'ml-segmentation') return 'segmentation';
     if (viewType === 'ml-propensity') return 'propensity';
     if (viewType === 'ml-recommendations') return 'recommendations';
+    if (viewType === 'ml-registry') return 'registry';
     return 'overview';
   });
+
+  // Model Registry & Prediction History states (Milestone 11)
+  const [modelsList, setModelsList] = useState<MLModelRegistryItem[]>([]);
+  const [predHistory, setPredHistory] = useState<MLPredictionHistoryItem[]>([]);
+  const [trainModelName, setTrainModelName] = useState<MLTrainRequest['model_name']>('CUSTOMER_SEGMENTATION');
+  const [trainingBusy, setTrainingBusy] = useState<boolean>(false);
+  const [registryMsg, setRegistryMsg] = useState<string | null>(null);
 
   // Data states
   const [segmentation, setSegmentation] = useState<CustomerSegmentationResponse | null>(null);
@@ -94,6 +111,7 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
     else if (viewType === 'ml-segmentation') setActiveSubTab('segmentation');
     else if (viewType === 'ml-propensity') setActiveSubTab('propensity');
     else if (viewType === 'ml-recommendations') setActiveSubTab('recommendations');
+    else if (viewType === 'ml-registry') setActiveSubTab('registry');
   }, [viewType]);
 
   // Fetch ML initial data
@@ -103,15 +121,19 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
     setError(null);
 
     try {
-      const [segResp, fcResp, recResp] = await Promise.all([
+      const [segResp, fcResp, recResp, mdlResp, histResp] = await Promise.all([
         apiService.getSegmentation(50).catch(() => null),
         apiService.getForecast(forecastHorizon).catch(() => null),
         apiService.getRecommendations(targetStockCode, undefined, 6).catch(() => null),
+        apiService.getMLModels().catch(() => ({ items: [], total_count: 0 })),
+        apiService.getMLPredictionHistory(50).catch(() => ({ items: [], total_count: 0 })),
       ]);
 
       if (segResp) setSegmentation(segResp);
       if (fcResp) setForecast(fcResp);
       if (recResp) setRecommendations(recResp);
+      if (mdlResp) setModelsList(mdlResp.items);
+      if (histResp) setPredHistory(histResp.items);
 
       // Fetch initial prediction for target customer
       if (targetCustomerId) {
@@ -123,6 +145,36 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
       setError(err.response?.data?.detail || err.message || 'Failed to load machine learning analytics.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleTrainModel = async () => {
+    setTrainingBusy(true);
+    setRegistryMsg(null);
+    try {
+      const res = await apiService.trainMLModel({
+        model_name: trainModelName,
+        activate: true,
+        random_seed: 42,
+        n_clusters: 5,
+      });
+      setRegistryMsg(res.message);
+      await fetchMLData();
+    } catch (err: any) {
+      setRegistryMsg(err.response?.data?.detail || err.message || 'Model training failed.');
+    } finally {
+      setTrainingBusy(false);
+    }
+  };
+
+  const handleActivateModel = async (modelVersionId: string) => {
+    setRegistryMsg(null);
+    try {
+      const activated = await apiService.activateMLModel(modelVersionId);
+      setRegistryMsg(`Activated ${activated.model_name} (${activated.version_tag}).`);
+      await fetchMLData();
+    } catch (err: any) {
+      setRegistryMsg(err.response?.data?.detail || err.message || 'Activation failed.');
     }
   };
 
@@ -209,6 +261,7 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
             { id: 'segmentation', label: 'Segmentation' },
             { id: 'propensity', label: 'Purchase & Churn' },
             { id: 'recommendations', label: 'Recommendations' },
+            { id: 'registry', label: 'Models & History' },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -225,21 +278,51 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
         </div>
       </div>
 
-      {/* MANDATORY HEURISTIC NOTICE DISCLAIMER BANNER */}
-      <div className="p-4 rounded-xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200/80 text-xs text-amber-900 flex items-start gap-3 shadow-sm">
-        <ShieldAlert className="w-4 h-4 text-amber-600 mt-0.5 flex-shrink-0" />
-        <div className="space-y-0.5">
-          <span className="font-bold text-amber-900 flex items-center gap-1.5">
-            <span>Preliminary Heuristic Calculations</span>
-            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] uppercase font-mono font-bold tracking-wider">
-              Rule-Calibrated • Non-Trained
-            </span>
-          </span>
-          <p className="text-amber-800 text-[11px] leading-relaxed">
-            Current predictive metrics, confidence intervals, and affinity scores are generated using statistical rule-based feature heuristics derived from active Silver transactions. Full model training (XGBoost, Prophet, K-Means clustering, and FP-Growth association rules) on the 541,877 verified Silver records will be deployed in the upcoming model training phase.
-          </p>
-        </div>
-      </div>
+      {/* MODEL RUNTIME NOTICE BANNER (Heuristic vs Trained Registry State) */}
+      {(() => {
+        const activeModels = modelsList.filter((m) => m.is_active);
+        const activeTrained = activeModels.filter((m) => !m.is_heuristic);
+        const allTrained = activeModels.length > 0 && activeTrained.length === activeModels.length;
+
+        if (allTrained) {
+          return (
+            <div className="p-4 rounded-xl bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200/80 text-xs text-emerald-900 flex items-start gap-3 shadow-sm">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 mt-0.5 flex-shrink-0" />
+              <div className="space-y-1">
+                <span className="font-bold text-emerald-900 flex items-center gap-1.5 flex-wrap">
+                  <span>Persisted Trained Models Active</span>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] uppercase font-mono font-bold tracking-wider">
+                    Registry-Backed • Reproducible Artifacts
+                  </span>
+                </span>
+                <p className="text-emerald-800 text-[11px] leading-relaxed">
+                  All ML domains are currently served by active trained model versions:{' '}
+                  {activeTrained.map((m) => `${m.model_name} (${m.version_tag} / ${m.algorithm})`).join(', ')}. Predictions are logged with their source `model_version_id`.
+                </p>
+              </div>
+            </div>
+          );
+        }
+
+        return (
+          <div className="p-4 rounded-xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200/80 text-xs text-amber-900 flex items-start gap-3 shadow-sm">
+            <ShieldAlert className="w-4 h-4 text-amber-600 mt-0.5 flex-shrink-0" />
+            <div className="space-y-0.5">
+              <span className="font-bold text-amber-900 flex items-center gap-1.5 flex-wrap">
+                <span>Preliminary Heuristic Calculations</span>
+                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] uppercase font-mono font-bold tracking-wider">
+                  {activeTrained.length > 0 ? 'Mixed Heuristic + Trained' : 'Rule-Calibrated • Baseline'}
+                </span>
+              </span>
+              <p className="text-amber-800 text-[11px] leading-relaxed">
+                {activeTrained.length > 0
+                  ? `Trained registry models active for ${activeTrained.map((m) => `${m.model_name} (${m.version_tag})`).join(', ')}. Remaining domains use statistical rule-based feature heuristics derived from active Silver transactions. Train & activate all models in the Model Registry tab.`
+                  : 'Current predictive metrics, confidence intervals, and affinity scores are generated using statistical rule-based feature heuristics derived from active Silver transactions. Use the Model Registry & History tab to train, persist, and activate reproducible ML model artifacts.'}
+              </p>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* OVERVIEW / HUB VIEW */}
       {activeSubTab === 'overview' && (
@@ -835,6 +918,161 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* VIEW 6: MODEL REGISTRY, TRAINING & PREDICTION HISTORY (Milestone 11) */}
+      {activeSubTab === 'registry' && (
+        <div className="space-y-6">
+          {/* Train New Reproducible Model */}
+          <div className="bi-card p-5 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Cpu className="w-4 h-4 text-[#2855B8]" />
+                <span>Reproducible ML Model Training & Artifact Storage</span>
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Trains leakage-checked models on the active dataset, saves SHA-256 verified artifacts to local storage, and registers metrics in MySQL.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <select
+                value={trainModelName}
+                onChange={(e) => setTrainModelName(e.target.value as any)}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white font-semibold"
+              >
+                <option value="CUSTOMER_SEGMENTATION">Customer Segmentation (K-Means)</option>
+                <option value="SALES_FORECAST">Sales Forecast (Ridge Lag)</option>
+                <option value="PURCHASE_PROPENSITY">Purchase Propensity (Logistic)</option>
+                <option value="PRODUCT_RECOMMENDATION">Product Recommender (Velocity)</option>
+              </select>
+              {canTrainModels && (
+                <button
+                  onClick={handleTrainModel}
+                  disabled={trainingBusy}
+                  className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#2855B8] hover:bg-[#1E4496] text-white text-xs font-semibold disabled:opacity-50"
+                >
+                  {trainingBusy ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+                  <span>{trainingBusy ? 'Training...' : 'Train & Activate'}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {registryMsg && (
+            <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900">{registryMsg}</div>
+          )}
+
+          {/* Model Registry Table */}
+          <div className="bi-card p-0 overflow-hidden bg-white">
+            <div className="p-4 border-b border-[#E5E9F2] flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-900">ML Model Registry ({modelsList.length} versions)</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#F8FAFC] text-slate-500 border-b border-[#E5E9F2] font-semibold">
+                  <tr>
+                    <th className="py-2.5 px-4">Version ID</th>
+                    <th className="py-2.5 px-4">Model Family</th>
+                    <th className="py-2.5 px-4">Tag / Type</th>
+                    <th className="py-2.5 px-4">Algorithm & Metrics</th>
+                    <th className="py-2.5 px-4 text-center">Status</th>
+                    <th className="py-2.5 px-4 text-center">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1F5F9]">
+                  {modelsList.map((m) => (
+                    <tr key={m.model_version_id} className="hover:bg-slate-50">
+                      <td className="py-2.5 px-4 font-mono font-bold text-[#2855B8]">{m.model_version_id}</td>
+                      <td className="py-2.5 px-4 font-mono text-[11px]">{m.model_name}</td>
+                      <td className="py-2.5 px-4">
+                        <span className="font-mono text-[11px]">{m.version_tag}</span>
+                        <span
+                          className={`ml-2 px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                            m.is_heuristic ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          }`}
+                        >
+                          {m.is_heuristic ? 'Heuristic' : 'Trained'}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-4 text-[11px] text-slate-600">
+                        <div className="font-semibold text-slate-800">{m.algorithm}</div>
+                        <div className="font-mono text-[10px] text-slate-500 truncate max-w-md">
+                          {JSON.stringify(m.evaluation_metrics_json || {})}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-4 text-center">
+                        {m.is_active ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
+                            <CheckCircle2 className="w-3 h-3" /> ACTIVE
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-mono text-slate-400">{m.training_status}</span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-4 text-center">
+                        {!m.is_active && canTrainModels ? (
+                          <button
+                            onClick={() => handleActivateModel(m.model_version_id)}
+                            className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-[#2855B8] text-[11px] font-semibold"
+                          >
+                            Activate
+                          </button>
+                        ) : (
+                          <span className="text-slate-400 text-[11px]">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Prediction History Table */}
+          <div className="bi-card p-0 overflow-hidden bg-white">
+            <div className="p-4 border-b border-[#E5E9F2] flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-900 flex items-center gap-2">
+                <History className="w-4 h-4 text-[#25B8BA]" />
+                <span>ML Prediction History ({predHistory.length} recorded inferences)</span>
+              </span>
+            </div>
+            <div className="overflow-x-auto max-h-[380px]">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#F8FAFC] text-slate-500 border-b border-[#E5E9F2] font-semibold sticky top-0">
+                  <tr>
+                    <th className="py-2.5 px-4">Prediction ID</th>
+                    <th className="py-2.5 px-4">Type</th>
+                    <th className="py-2.5 px-4">Model Version</th>
+                    <th className="py-2.5 px-4">Summary</th>
+                    <th className="py-2.5 px-4 text-right">Latency</th>
+                    <th className="py-2.5 px-4">Created At</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1F5F9]">
+                  {predHistory.map((p) => (
+                    <tr key={p.prediction_id} className="hover:bg-slate-50">
+                      <td className="py-2 px-4 font-mono font-bold text-[#2855B8]">{p.prediction_id}</td>
+                      <td className="py-2 px-4 font-mono text-[11px]">{p.prediction_type}</td>
+                      <td className="py-2 px-4 font-mono text-[11px]">
+                        {p.model_version_id}
+                        {p.is_heuristic !== null && (
+                          <span className="ml-1.5 text-[10px] text-slate-500">({p.is_heuristic ? 'Heuristic' : 'Trained'})</span>
+                        )}
+                      </td>
+                      <td className="py-2 px-4 font-mono text-[10px] text-slate-600 max-w-xs truncate">
+                        {JSON.stringify(p.output_summary_json)}
+                      </td>
+                      <td className="py-2 px-4 text-right font-mono text-slate-600">
+                        {p.latency_ms !== null ? `${p.latency_ms.toFixed(1)} ms` : '—'}
+                      </td>
+                      <td className="py-2 px-4 text-slate-500 text-[11px]">{p.created_at}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>

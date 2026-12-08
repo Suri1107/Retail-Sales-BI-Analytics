@@ -39,3 +39,12 @@
 ## 3. Stored Routines (`004` & `005`)
 - **Tenant Context:** `fn_get_effective_tenant()`, `sp_set_app_tenant_context`, `sp_clear_app_tenant_context`
 - **Pipeline:** `sp_init_upload_attempt`, `sp_claim_upload_attempt`, `sp_renew_worker_lease`, `sp_stage_raw_transactions`, `sp_stage_legacy_bronze_transactions`, `sp_transform_to_work`, `sp_validate_and_prepare_manifest`, `sp_commit_work_to_silver`, `sp_set_active_dataset_version`, `sp_cleanup_superseded_attempts`
+
+## 4. Persistence Architecture Tables (`007_create_persistence_architecture.sql` & `04_grant_persistence_tables.sql`)
+Nine strictly additive `InnoDB` (`utf8mb4_bin`) tables scoped by `tenant_id` (foreign-keyed to `app_tenants`):
+- **User Audit & Preferences:** `app_user_login_history`, `app_user_activity_logs`, `app_user_preferences`, `app_tenant_settings`
+- **Dataset Archival:** `tenant_dataset_file_archive` (links `(tenant_id, dataset_id, upload_id, fencing_token)` to relative path under `storage/uploads/` and `file_sha256`)
+- **Analytics & Reports:** `analytics_saved_configs`, `analytics_generated_reports`
+- **ML Registry & Inference Audit:** `ml_model_registry` (seeded with 4 baseline `MDL_*_HEURISTIC_V1` entries), `ml_prediction_history` (foreign-keyed to `ml_model_registry.model_version_id`)
+
+`fastapi_app@localhost` receives least-privilege `SELECT, INSERT, UPDATE` (plus `DELETE` only on `analytics_saved_configs`, and append-only `SELECT, INSERT` on `app_user_activity_logs` and `ml_prediction_history`), while Bronze (`541,909`), Silver (`541,877`), and the 10 baseline `v_gold_*` views remain untouched.

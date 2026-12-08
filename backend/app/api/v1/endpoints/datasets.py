@@ -1,6 +1,8 @@
-"""FastAPI endpoints for Dataset Lifecycle and Dynamic File Ingestion."""
+"""FastAPI endpoints for Dataset Lifecycle, Dynamic File Ingestion, and Archive Recovery."""
 
+from typing import Optional
 from fastapi import APIRouter, Depends, File, Form, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.api.deps import get_current_active_user, get_tenant_db_session, require_roles
@@ -14,6 +16,7 @@ from backend.app.schemas.dataset import (
     DatasetUploadResponse,
     ManifestListResponse,
 )
+from backend.app.schemas.persistence import DatasetHistoryResponse
 from backend.app.services.dataset_service import DatasetService
 
 router = APIRouter()
@@ -39,12 +42,37 @@ async def list_dataset_manifests(
     return await DatasetService.list_manifests(db, current_user.tenant_id, dataset_id)
 
 
+@router.get("/history", response_model=DatasetHistoryResponse, summary="List Dataset Upload & Archive History")
+async def list_dataset_upload_history(
+    dataset_id: Optional[str] = None,
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    """Lists full upload registry, manifest status, and archived file metadata."""
+    return await DatasetService.list_upload_history(db, current_user.tenant_id, dataset_id)
+
+
+@router.get(
+    "/archive/{upload_id}/download",
+    dependencies=[Depends(require_roles(["ADMIN", "TENANT_ADMIN", "AUDITOR", "DATA_ENGINEER"]))],
+    summary="Download Archived Original Dataset File",
+)
+async def download_archived_dataset_file(
+    upload_id: str,
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    """Recovers and downloads the original archived CSV/XLSX source file for the tenant."""
+    file_path, orig_name = await DatasetService.resolve_archived_file(db, current_user.tenant_id, upload_id)
+    return FileResponse(path=file_path, filename=orig_name)
+
+
 @router.post(
     "/upload",
     response_model=DatasetUploadResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Upload and Register Raw Dataset File",
-    dependencies=[Depends(require_roles(["TENANT_ADMIN", "DATA_ENGINEER"]))],
+    dependencies=[Depends(require_roles(["ADMIN", "TENANT_ADMIN", "DATA_ENGINEER", "OPERATOR"]))],
 )
 async def upload_dataset_file(
     file: UploadFile = File(..., description="Multipart CSV or XLSX dataset file (<50MB)"),
@@ -53,8 +81,8 @@ async def upload_dataset_file(
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
     """
-    Accepts raw multipart CSV/XLSX, validates file format and size, initializes upload attempt
-    via sp_init_upload_attempt, and streams raw records into raw_dataset_uploads.
+    Validates multipart CSV/XLSX, archives original file under storage/uploads/,
+    initializes fencing token, and inserts raw lines into raw_dataset_uploads.
     """
     return await DatasetService.upload_and_register_file(
         db=db,
@@ -62,6 +90,7 @@ async def upload_dataset_file(
         tenant_id=current_user.tenant_id,
         user_id=current_user.sub,
         dataset_id=dataset_id,
+        user_role=current_user.role,
     )
 
 
@@ -70,25 +99,22 @@ async def upload_dataset_file(
     response_model=DatasetProcessResponse,
     status_code=status.HTTP_200_OK,
     summary="Process Raw Ingestion through Medallion Pipeline",
-    dependencies=[Depends(require_roles(["TENANT_ADMIN", "DATA_ENGINEER"]))],
+    dependencies=[Depends(require_roles(["ADMIN", "TENANT_ADMIN", "DATA_ENGINEER", "OPERATOR"]))],
 )
 async def process_dataset_pipeline(
     payload: DatasetProcessRequest,
     current_user: TokenPayload = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
-    """
-    Executes 3-stage Medallion processing:
-    1. sp_stage_raw_transactions (Staging with SHA-256 fingerprinting and quarantine identification)
-    2. sp_transform_to_work (Conformed domain casting and validation bitmask classification)
-    3. sp_validate_and_prepare_manifest (3-stage reconciliation audit and manifest preparation)
-    """
+    """Executes 3-stage Medallion staging, work transformation, and reconciliation."""
     return await DatasetService.process_dataset(
         db=db,
         tenant_id=current_user.tenant_id,
         dataset_id=payload.dataset_id,
         upload_id=payload.upload_id,
         fencing_token=payload.fencing_token,
+        user_id=current_user.sub,
+        user_role=current_user.role,
     )
 
 
@@ -97,17 +123,14 @@ async def process_dataset_pipeline(
     response_model=DatasetActivateResponse,
     status_code=status.HTTP_200_OK,
     summary="Commit to Silver and Atomically Swap Active Pointer",
-    dependencies=[Depends(require_roles(["TENANT_ADMIN"]))],
+    dependencies=[Depends(require_roles(["ADMIN", "TENANT_ADMIN"]))],
 )
 async def activate_dataset_version(
     payload: DatasetActivateRequest,
     current_user: TokenPayload = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
-    """
-    Commits validated work transactions to immutable Silver ledger (sp_commit_work_to_silver)
-    and executes atomic swap of active pointer (sp_set_active_dataset_version).
-    """
+    """Commits validated work transactions to immutable Silver and swaps active pointer."""
     return await DatasetService.activate_dataset(
         db=db,
         tenant_id=current_user.tenant_id,
@@ -115,4 +138,5 @@ async def activate_dataset_version(
         dataset_id=payload.dataset_id,
         upload_id=payload.upload_id,
         fencing_token=payload.fencing_token,
+        user_role=current_user.role,
     )

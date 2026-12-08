@@ -1,22 +1,47 @@
-"""Authentication and user session endpoints."""
+"""Authentication, User Management, Login History, Activity Audit, Preferences & Tenant Settings."""
 
+import json
+import uuid
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.api.deps import get_current_active_user
+from backend.app.api.deps import get_current_active_user, get_tenant_db_session, require_roles
 from backend.app.core.config import settings
 from backend.app.core.database import get_db_session
 from backend.app.core.security import (
     TokenPayload,
     create_access_token,
+    hash_password,
+    validate_password_strength,
     verify_password,
+)
+from backend.app.schemas.persistence import (
+    ActivityLogItem,
+    ActivityLogResponse,
+    LoginHistoryItem,
+    LoginHistoryResponse,
+    TenantSettingsRequest,
+    TenantSettingsResponse,
+    UserListResponse,
+    UserPreferencesRequest,
+    UserPreferencesResponse,
+    UserRegisterRequest,
+    UserRoleUpdateRequest,
+    UserSummaryItem,
+)
+from backend.app.services.audit_service import (
+    parse_json_field,
+    record_activity,
+    record_login_event,
 )
 
 router = APIRouter()
+
+PRIVILEGED_ROLES = ("ADMIN", "TENANT_ADMIN", "AUDITOR")
 
 
 class TokenResponse(BaseModel):
@@ -44,17 +69,19 @@ class DirectLoginRequest(BaseModel):
 
 @router.post("/login", response_model=TokenResponse)
 async def login_for_access_token(
+    request: Request,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: AsyncSession = Depends(get_db_session),
 ):
     """
-    OAuth2 compatible token login, getting an access token for future requests.
-    Extracts user by email (username), validates Argon2id password hash, and issues signed JWT.
+    OAuth2 compatible token login, validating Argon2id hash, updating last_login_at,
+    persisting login history & audit log, and issuing signed HS256 JWT.
     """
     email = form_data.username.strip()
     password = form_data.password
+    ip_addr = request.client.host if request and request.client else None
+    user_agent = request.headers.get("user-agent") if request else None
 
-    # Query user from app_users table
     try:
         query = text(
             """
@@ -82,25 +109,70 @@ async def login_for_access_token(
         )
 
     if not user["is_active"]:
+        try:
+            await record_login_event(
+                db, user["tenant_id"], email, "ACCOUNT_DISABLED",
+                user_id=user["user_id"], failure_reason="User account deactivated",
+                ip_address=ip_addr, user_agent=user_agent,
+            )
+            await db.commit()
+        except Exception:
+            await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="User account is deactivated.",
         )
 
     if not user["tenant_is_active"]:
+        try:
+            await record_login_event(
+                db, user["tenant_id"], email, "TENANT_DISABLED",
+                user_id=user["user_id"], failure_reason="Tenant account deactivated",
+                ip_address=ip_addr, user_agent=user_agent,
+            )
+            await db.commit()
+        except Exception:
+            await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Tenant account is deactivated.",
         )
 
     if not verify_password(password, user["password_hash"]):
+        try:
+            await record_login_event(
+                db, user["tenant_id"], email, "FAILED_CREDENTIALS",
+                user_id=user["user_id"], failure_reason="Invalid password",
+                ip_address=ip_addr, user_agent=user_agent,
+            )
+            await db.commit()
+        except Exception:
+            await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password.",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # Issue JWT with server-side derived tenant context
+    # Persist successful login timestamp, login history, and activity log
+    try:
+        await db.execute(
+            text("UPDATE app_users SET last_login_at = NOW(6) WHERE user_id = :user_id;"),
+            {"user_id": user["user_id"]},
+        )
+        await record_login_event(
+            db, user["tenant_id"], user["email"], "SUCCESS",
+            user_id=user["user_id"], ip_address=ip_addr, user_agent=user_agent,
+        )
+        await record_activity(
+            db, user["tenant_id"], user["user_id"], user["user_role"],
+            action_type="LOGIN", resource_type="AUTH_SESSION", resource_id=user["user_id"],
+            details={"email": user["email"]}, ip_address=ip_addr,
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+
     access_token = create_access_token(
         subject=user["user_id"],
         tenant_id=user["tenant_id"],
@@ -130,3 +202,445 @@ async def get_current_user_profile(
         tenant_id=current_user.tenant_id,
         role=current_user.role,
     )
+
+
+@router.post(
+    "/register",
+    response_model=UserSummaryItem,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles(["ADMIN", "TENANT_ADMIN"]))],
+    summary="Register a new tenant user (Admin only)",
+)
+async def register_tenant_user(
+    request: Request,
+    payload: UserRegisterRequest,
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    """Creates a persisted user inside the caller's tenant boundary using Argon2id."""
+    is_valid_pw, pw_msg = validate_password_strength(payload.password)
+    if not is_valid_pw:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=pw_msg)
+
+    email = payload.email.strip().lower()
+    dup = await db.execute(
+        text("SELECT user_id FROM app_users WHERE email = :email LIMIT 1;"),
+        {"email": email},
+    )
+    if dup.mappings().first():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"User with email '{email}' already exists.",
+        )
+
+    new_user_id = f"usr_{uuid.uuid4().hex[:12]}"
+    pw_hash = hash_password(payload.password)
+    ip_addr = request.client.host if request and request.client else None
+
+    await db.execute(
+        text(
+            """
+            INSERT INTO app_users (
+                user_id, tenant_id, email, password_hash, full_name, user_role, is_active
+            ) VALUES (
+                :user_id, :tenant_id, :email, :password_hash, :full_name, :user_role, TRUE
+            );
+            """
+        ),
+        {
+            "user_id": new_user_id,
+            "tenant_id": current_user.tenant_id,
+            "email": email,
+            "password_hash": pw_hash,
+            "full_name": payload.full_name.strip(),
+            "user_role": payload.role,
+        },
+    )
+    await record_activity(
+        db, current_user.tenant_id, current_user.sub, current_user.role,
+        action_type="USER_REGISTER", resource_type="USER", resource_id=new_user_id,
+        details={"email": email, "assigned_role": payload.role}, ip_address=ip_addr,
+    )
+    await db.commit()
+
+    row_res = await db.execute(
+        text(
+            """
+            SELECT user_id, tenant_id, email, full_name, user_role, is_active, created_at, last_login_at
+            FROM app_users WHERE user_id = :user_id AND tenant_id = :tenant_id LIMIT 1;
+            """
+        ),
+        {"user_id": new_user_id, "tenant_id": current_user.tenant_id},
+    )
+    created = row_res.mappings().first()
+    if not created:
+        return UserSummaryItem(
+            user_id=new_user_id,
+            tenant_id=current_user.tenant_id,
+            email=email,
+            full_name=payload.full_name.strip(),
+            role=payload.role,
+            is_active=True,
+            created_at="",
+            last_login_at=None,
+        )
+    return UserSummaryItem(
+        user_id=created["user_id"],
+        tenant_id=created["tenant_id"],
+        email=created["email"],
+        full_name=created["full_name"],
+        role=created["user_role"],
+        is_active=bool(created["is_active"]),
+        created_at=str(created["created_at"]),
+        last_login_at=str(created["last_login_at"]) if created["last_login_at"] else None,
+    )
+
+
+@router.get(
+    "/users",
+    response_model=UserListResponse,
+    dependencies=[Depends(require_roles(["ADMIN", "TENANT_ADMIN", "AUDITOR"]))],
+    summary="List registered users in active tenant",
+)
+async def list_tenant_users(
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    res = await db.execute(
+        text(
+            """
+            SELECT user_id, tenant_id, email, full_name, user_role, is_active, created_at, last_login_at
+            FROM app_users
+            WHERE tenant_id = :tenant_id
+            ORDER BY created_at DESC;
+            """
+        ),
+        {"tenant_id": current_user.tenant_id},
+    )
+    rows = res.mappings().all()
+    items = [
+        UserSummaryItem(
+            user_id=r["user_id"],
+            tenant_id=r["tenant_id"],
+            email=r["email"],
+            full_name=r["full_name"],
+            role=r["user_role"],
+            is_active=bool(r["is_active"]),
+            created_at=str(r["created_at"]),
+            last_login_at=str(r["last_login_at"]) if r["last_login_at"] else None,
+        )
+        for r in rows
+    ]
+    return UserListResponse(items=items, total_count=len(items))
+
+
+@router.patch(
+    "/users/{target_user_id}",
+    response_model=UserSummaryItem,
+    dependencies=[Depends(require_roles(["ADMIN", "TENANT_ADMIN"]))],
+    summary="Update user role or active status",
+)
+async def update_tenant_user(
+    target_user_id: str,
+    payload: UserRoleUpdateRequest,
+    request: Request,
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    existing_res = await db.execute(
+        text(
+            """
+            SELECT user_id, tenant_id, email, full_name, user_role, is_active, created_at, last_login_at
+            FROM app_users WHERE user_id = :uid AND tenant_id = :tenant_id LIMIT 1;
+            """
+        ),
+        {"uid": target_user_id, "tenant_id": current_user.tenant_id},
+    )
+    existing = existing_res.mappings().first()
+    if not existing:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found in tenant.")
+
+    new_role = payload.role if payload.role is not None else existing["user_role"]
+    new_active = payload.is_active if payload.is_active is not None else bool(existing["is_active"])
+    ip_addr = request.client.host if request and request.client else None
+
+    await db.execute(
+        text(
+            """
+            UPDATE app_users
+            SET user_role = :user_role, is_active = :is_active
+            WHERE user_id = :uid AND tenant_id = :tenant_id;
+            """
+        ),
+        {
+            "user_role": new_role,
+            "is_active": new_active,
+            "uid": target_user_id,
+            "tenant_id": current_user.tenant_id,
+        },
+    )
+    await record_activity(
+        db, current_user.tenant_id, current_user.sub, current_user.role,
+        action_type="USER_UPDATE", resource_type="USER", resource_id=target_user_id,
+        details={"role": new_role, "is_active": new_active}, ip_address=ip_addr,
+    )
+    await db.commit()
+
+    return UserSummaryItem(
+        user_id=existing["user_id"],
+        tenant_id=existing["tenant_id"],
+        email=existing["email"],
+        full_name=existing["full_name"],
+        role=new_role,
+        is_active=bool(new_active),
+        created_at=str(existing["created_at"]),
+        last_login_at=str(existing["last_login_at"]) if existing["last_login_at"] else None,
+    )
+
+
+@router.get("/login-history", response_model=LoginHistoryResponse, summary="Get Login History")
+async def get_login_history(
+    limit: int = Query(default=50, ge=1, le=200),
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    if current_user.role in PRIVILEGED_ROLES:
+        stmt = text(
+            """
+            SELECT login_id, tenant_id, user_id, email, login_status, failure_reason, ip_address, user_agent, logged_at
+            FROM app_user_login_history
+            WHERE tenant_id = :tenant_id
+            ORDER BY logged_at DESC
+            LIMIT :limit;
+            """
+        )
+        params = {"tenant_id": current_user.tenant_id, "limit": limit}
+    else:
+        stmt = text(
+            """
+            SELECT login_id, tenant_id, user_id, email, login_status, failure_reason, ip_address, user_agent, logged_at
+            FROM app_user_login_history
+            WHERE tenant_id = :tenant_id AND user_id = :user_id
+            ORDER BY logged_at DESC
+            LIMIT :limit;
+            """
+        )
+        params = {"tenant_id": current_user.tenant_id, "user_id": current_user.sub, "limit": limit}
+
+    res = await db.execute(stmt, params)
+    rows = res.mappings().all()
+    items = [
+        LoginHistoryItem(
+            login_id=int(r["login_id"]),
+            tenant_id=r["tenant_id"],
+            user_id=r["user_id"],
+            email=r["email"],
+            login_status=r["login_status"],
+            failure_reason=r["failure_reason"],
+            ip_address=r["ip_address"],
+            user_agent=r["user_agent"],
+            logged_at=str(r["logged_at"]),
+        )
+        for r in rows
+    ]
+    return LoginHistoryResponse(items=items, total_count=len(items))
+
+
+@router.get("/activity", response_model=ActivityLogResponse, summary="Get User Activity Audit Logs")
+async def get_activity_logs(
+    limit: int = Query(default=50, ge=1, le=200),
+    action_type: Optional[str] = Query(default=None),
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    query = """
+        SELECT activity_id, tenant_id, user_id, user_role, action_type, resource_type, resource_id, details_json, ip_address, created_at
+        FROM app_user_activity_logs
+        WHERE tenant_id = :tenant_id
+    """
+    params: dict = {"tenant_id": current_user.tenant_id, "limit": limit}
+    if current_user.role not in PRIVILEGED_ROLES:
+        query += " AND user_id = :user_id"
+        params["user_id"] = current_user.sub
+    if action_type:
+        query += " AND action_type = :action_type"
+        params["action_type"] = action_type
+    query += " ORDER BY created_at DESC LIMIT :limit;"
+
+    res = await db.execute(text(query), params)
+    rows = res.mappings().all()
+    items = [
+        ActivityLogItem(
+            activity_id=int(r["activity_id"]),
+            tenant_id=r["tenant_id"],
+            user_id=r["user_id"],
+            user_role=r["user_role"],
+            action_type=r["action_type"],
+            resource_type=r["resource_type"],
+            resource_id=r["resource_id"],
+            details_json=parse_json_field(r["details_json"], {}),
+            ip_address=r["ip_address"],
+            created_at=str(r["created_at"]),
+        )
+        for r in rows
+    ]
+    return ActivityLogResponse(items=items, total_count=len(items))
+
+
+@router.get("/preferences", response_model=UserPreferencesResponse, summary="Get User Dashboard Preferences")
+async def get_user_preferences(
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    res = await db.execute(
+        text(
+            """
+            SELECT tenant_id, user_id, default_tab, default_date_range, default_sort_by, filters_json, ui_settings_json, updated_at
+            FROM app_user_preferences
+            WHERE tenant_id = :tenant_id AND user_id = :user_id
+            LIMIT 1;
+            """
+        ),
+        {"tenant_id": current_user.tenant_id, "user_id": current_user.sub},
+    )
+    row = res.mappings().first()
+    if not row:
+        return UserPreferencesResponse(
+            tenant_id=current_user.tenant_id,
+            user_id=current_user.sub,
+        )
+    return UserPreferencesResponse(
+        tenant_id=row["tenant_id"],
+        user_id=row["user_id"],
+        default_tab=row["default_tab"],
+        default_date_range=row["default_date_range"],
+        default_sort_by=row["default_sort_by"],
+        filters_json=parse_json_field(row["filters_json"], {}),
+        ui_settings_json=parse_json_field(row["ui_settings_json"], {}),
+        updated_at=str(row["updated_at"]) if row["updated_at"] else None,
+    )
+
+
+@router.put("/preferences", response_model=UserPreferencesResponse, summary="Save User Dashboard Preferences")
+async def save_user_preferences(
+    payload: UserPreferencesRequest,
+    request: Request,
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    await db.execute(
+        text(
+            """
+            INSERT INTO app_user_preferences (
+                tenant_id, user_id, default_tab, default_date_range, default_sort_by, filters_json, ui_settings_json
+            ) VALUES (
+                :tenant_id, :user_id, :default_tab, :default_date_range, :default_sort_by, :filters_json, :ui_settings_json
+            )
+            ON DUPLICATE KEY UPDATE
+                default_tab = VALUES(default_tab),
+                default_date_range = VALUES(default_date_range),
+                default_sort_by = VALUES(default_sort_by),
+                filters_json = VALUES(filters_json),
+                ui_settings_json = VALUES(ui_settings_json);
+            """
+        ),
+        {
+            "tenant_id": current_user.tenant_id,
+            "user_id": current_user.sub,
+            "default_tab": payload.default_tab,
+            "default_date_range": payload.default_date_range,
+            "default_sort_by": payload.default_sort_by,
+            "filters_json": json.dumps(payload.filters_json),
+            "ui_settings_json": json.dumps(payload.ui_settings_json),
+        },
+    )
+    ip_addr = request.client.host if request and request.client else None
+    await record_activity(
+        db, current_user.tenant_id, current_user.sub, current_user.role,
+        action_type="PREFERENCE_UPDATE", resource_type="USER_PREFERENCES", resource_id=current_user.sub,
+        details={"default_tab": payload.default_tab, "default_sort_by": payload.default_sort_by},
+        ip_address=ip_addr,
+    )
+    await db.commit()
+    return await get_user_preferences(current_user=current_user, db=db)
+
+
+@router.get("/tenant-settings", response_model=TenantSettingsResponse, summary="Get Tenant Settings")
+async def get_tenant_settings(
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    res = await db.execute(
+        text(
+            """
+            SELECT tenant_id, default_currency, timezone, retention_days, max_upload_mb, settings_json, updated_by_user, updated_at
+            FROM app_tenant_settings
+            WHERE tenant_id = :tenant_id
+            LIMIT 1;
+            """
+        ),
+        {"tenant_id": current_user.tenant_id},
+    )
+    row = res.mappings().first()
+    if not row:
+        return TenantSettingsResponse(tenant_id=current_user.tenant_id)
+    return TenantSettingsResponse(
+        tenant_id=row["tenant_id"],
+        default_currency=row["default_currency"],
+        timezone=row["timezone"],
+        retention_days=int(row["retention_days"]),
+        max_upload_mb=int(row["max_upload_mb"]),
+        settings_json=parse_json_field(row["settings_json"], {}),
+        updated_by_user=row["updated_by_user"],
+        updated_at=str(row["updated_at"]) if row["updated_at"] else None,
+    )
+
+
+@router.put(
+    "/tenant-settings",
+    response_model=TenantSettingsResponse,
+    dependencies=[Depends(require_roles(["ADMIN", "TENANT_ADMIN"]))],
+    summary="Update Tenant Settings (Admin only)",
+)
+async def update_tenant_settings(
+    payload: TenantSettingsRequest,
+    request: Request,
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    await db.execute(
+        text(
+            """
+            INSERT INTO app_tenant_settings (
+                tenant_id, default_currency, timezone, retention_days, max_upload_mb, settings_json, updated_by_user
+            ) VALUES (
+                :tenant_id, :default_currency, :timezone, :retention_days, :max_upload_mb, :settings_json, :updated_by_user
+            )
+            ON DUPLICATE KEY UPDATE
+                default_currency = VALUES(default_currency),
+                timezone = VALUES(timezone),
+                retention_days = VALUES(retention_days),
+                max_upload_mb = VALUES(max_upload_mb),
+                settings_json = VALUES(settings_json),
+                updated_by_user = VALUES(updated_by_user);
+            """
+        ),
+        {
+            "tenant_id": current_user.tenant_id,
+            "default_currency": payload.default_currency,
+            "timezone": payload.timezone,
+            "retention_days": payload.retention_days,
+            "max_upload_mb": payload.max_upload_mb,
+            "settings_json": json.dumps(payload.settings_json),
+            "updated_by_user": current_user.sub,
+        },
+    )
+    ip_addr = request.client.host if request and request.client else None
+    await record_activity(
+        db, current_user.tenant_id, current_user.sub, current_user.role,
+        action_type="TENANT_SETTINGS_UPDATE", resource_type="TENANT_SETTINGS", resource_id=current_user.tenant_id,
+        details={"default_currency": payload.default_currency, "timezone": payload.timezone},
+        ip_address=ip_addr,
+    )
+    await db.commit()
+    return await get_tenant_settings(current_user=current_user, db=db)

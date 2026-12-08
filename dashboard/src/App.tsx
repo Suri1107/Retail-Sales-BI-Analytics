@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { SubTabType } from './types';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { apiService } from './services/api';
 import { AuroraBackground } from './components/common/AuroraBackground';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
@@ -21,10 +22,23 @@ import { AdminViews } from './components/views/AdminViews';
 import { MachineLearningViews } from './components/views/MachineLearningViews';
 
 const DashboardContent: React.FC = () => {
-  const { isLoginModalOpen, openLoginModal, closeLoginModal } = useAuth();
+  const { isAuthenticated, isLoginModalOpen, openLoginModal, closeLoginModal } = useAuth();
   const [activeTab, setActiveTab] = useState<SubTabType>('overview');
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+
+  // Restore saved default tab preference from MySQL upon authentication
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    apiService
+      .getUserPreferences()
+      .then((prefs) => {
+        if (prefs?.default_tab) {
+          setActiveTab(prefs.default_tab as SubTabType);
+        }
+      })
+      .catch(() => {});
+  }, [isAuthenticated]);
 
   const handleRefresh = () => {
     setIsRefreshing(true);
@@ -80,7 +94,9 @@ const DashboardContent: React.FC = () => {
       // 7. Administration Subtabs
       case 'admin-tenants':
       case 'admin-security':
-        return <AdminViews viewType={activeTab} />;
+      case 'admin-activity':
+      case 'admin-settings':
+        return <AdminViews viewType={activeTab} refreshTrigger={refreshTrigger} />;
 
       // 8. Machine Learning Subtabs
       case 'ml-dashboard':
@@ -88,6 +104,7 @@ const DashboardContent: React.FC = () => {
       case 'ml-segmentation':
       case 'ml-propensity':
       case 'ml-recommendations':
+      case 'ml-registry':
         return <MachineLearningViews viewType={activeTab} refreshTrigger={refreshTrigger} />;
 
       default:

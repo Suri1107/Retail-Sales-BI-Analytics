@@ -1,6 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { FileText, Download, ShieldCheck, CheckCircle2 } from 'lucide-react';
-import { SalesOverview } from '../../types';
+import {
+  FileText,
+  Download,
+  ShieldCheck,
+  CheckCircle2,
+  Bookmark,
+  Trash2,
+  Save,
+  Clock,
+  RefreshCw,
+} from 'lucide-react';
+import {
+  SalesOverview,
+  GeneratedReportItem,
+  SavedAnalyticsConfigItem,
+} from '../../types';
 import { apiService } from '../../services/api';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState, EmptyState } from '../common/ErrorState';
@@ -15,16 +29,31 @@ interface ReportsViewsProps {
 export const ReportsViews: React.FC<ReportsViewsProps> = ({ viewType, refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const [overview, setOverview] = useState<SalesOverview | null>(null);
+  const [reports, setReports] = useState<GeneratedReportItem[]>([]);
+  const [configs, setConfigs] = useState<SavedAnalyticsConfigItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [savingReport, setSavingReport] = useState<boolean>(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  // Saved configuration quick form
+  const [configName, setConfigName] = useState<string>('');
+  const [configTab, setConfigTab] = useState<string>('overview');
+  const [savingConfig, setSavingConfig] = useState<boolean>(false);
 
   const fetchReportData = async () => {
     if (!isAuthenticated) return;
     setLoading(true);
     setError(null);
     try {
-      const resp = await apiService.getOverview();
-      setOverview(resp);
+      const [ovResp, rptResp, cfgResp] = await Promise.all([
+        apiService.getOverview(),
+        apiService.getGeneratedReports(50).catch(() => ({ items: [], total_count: 0 })),
+        apiService.getSavedConfigs().catch(() => ({ items: [], total_count: 0 })),
+      ]);
+      setOverview(ovResp);
+      setReports(rptResp.items);
+      setConfigs(cfgResp.items);
     } catch (err: any) {
       setError(err.response?.data?.detail || err.message || 'Failed to generate financial report.');
     } finally {
@@ -40,13 +69,61 @@ export const ReportsViews: React.FC<ReportsViewsProps> = ({ viewType, refreshTri
     }
   }, [isAuthenticated, refreshTrigger]);
 
+  const handlePersistReport = async () => {
+    setSavingReport(true);
+    setStatusMessage(null);
+    try {
+      const reportType = viewType === 'reports-financial' ? 'FINANCIAL_STATEMENT' : 'AUDIT_LINEAGE';
+      const created = await apiService.generateReport({
+        report_type: reportType,
+        parameters_json: { source_view: viewType },
+      });
+      setReports((prev) => [created, ...prev]);
+      setStatusMessage(`Persisted report ${created.report_id} to MySQL & archive storage.`);
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || 'Failed to persist report.');
+    } finally {
+      setSavingReport(false);
+    }
+  };
+
+  const handleSaveConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!configName.trim()) return;
+    setSavingConfig(true);
+    try {
+      const saved = await apiService.saveConfig({
+        config_name: configName.trim(),
+        section_tab: configTab,
+        filters_json: { date_range: 'LAST_30_DAYS', saved_from: viewType },
+        is_shared: false,
+      });
+      setConfigs((prev) => [saved, ...prev.filter((c) => c.config_id !== saved.config_id)]);
+      setConfigName('');
+      setStatusMessage(`Saved analytics preset '${saved.config_name}'.`);
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || 'Failed to save analytics configuration.');
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  const handleDeleteConfig = async (configId: number) => {
+    try {
+      await apiService.deleteConfig(configId);
+      setConfigs((prev) => prev.filter((c) => c.config_id !== configId));
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || 'Failed to delete configuration.');
+    }
+  };
+
   if (authLoading || (isAuthenticated && loading)) return <LoadingSkeleton rows={6} className="p-6" />;
 
   if (!isAuthenticated) {
     return (
       <AuthRequiredState
         title="Financial Reports Authentication Required"
-        description="Please sign in to view executive P&L financial statements, balance reconciliations, and commercial CSV export manifests."
+        description="Please sign in to view executive P&L financial statements, persisted report snapshots, and saved analytics configurations."
       />
     );
   }
@@ -83,19 +160,37 @@ export const ReportsViews: React.FC<ReportsViewsProps> = ({ viewType, refreshTri
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             {viewType === 'reports-financial'
-              ? 'GAAP-compliant reconciled commercial sales, credit note returns, and net turnover'
-              : 'End-to-end data provenance tracking from raw Bronze ingestion through Gold view aggregations'}
+              ? 'GAAP-compliant reconciled commercial sales, credit note returns, and persisted snapshots'
+              : 'End-to-end data provenance tracking and auditable archived report generation'}
           </p>
         </div>
 
-        <button
-          onClick={downloadCSV}
-          className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-[#152747] hover:bg-[#1E3764] text-white text-xs font-semibold shadow-sm transition-all"
-        >
-          <Download className="w-3.5 h-3.5" />
-          <span>Export Statement (.csv)</span>
-        </button>
+        <div className="flex items-center gap-2.5">
+          <button
+            onClick={handlePersistReport}
+            disabled={savingReport}
+            className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-[#2855B8] hover:bg-[#1E4496] text-white text-xs font-semibold shadow-sm transition-all disabled:opacity-50"
+          >
+            {savingReport ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+            <span>{savingReport ? 'Saving...' : 'Save Report Snapshot'}</span>
+          </button>
+
+          <button
+            onClick={downloadCSV}
+            className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-[#152747] hover:bg-[#1E3764] text-white text-xs font-semibold shadow-sm transition-all"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Quick Export (.csv)</span>
+          </button>
+        </div>
       </div>
+
+      {statusMessage && (
+        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+          <span>{statusMessage}</span>
+        </div>
+      )}
 
       <div className="bi-card p-6 bg-white space-y-6">
         <div className="flex justify-between items-start border-b border-[#E5E9F2] pb-4">
@@ -146,6 +241,124 @@ export const ReportsViews: React.FC<ReportsViewsProps> = ({ viewType, refreshTri
           <ShieldCheck className="w-4 h-4 text-[#10B981]" />
           <span>Certification: Derived from tamper-evident SQL Security Definer views (`v_gold_sales_overview`).</span>
         </div>
+      </div>
+
+      {/* Persisted Report Generation History */}
+      <div className="bi-card p-0 overflow-hidden bg-white">
+        <div className="p-4 border-b border-[#E5E9F2] flex items-center justify-between">
+          <span className="text-xs font-bold text-slate-900 flex items-center gap-2">
+            <Clock className="w-4 h-4 text-[#2855B8]" />
+            <span>Persisted Report History</span>
+          </span>
+          <span className="text-xs font-mono text-slate-400">{reports.length} saved snapshots</span>
+        </div>
+
+        {reports.length === 0 ? (
+          <div className="p-6 text-center text-xs text-slate-500">
+            No persisted report snapshots yet. Click "Save Report Snapshot" above to archive a point-in-time report.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#F8FAFC] text-slate-500 border-b border-[#E5E9F2] font-semibold">
+                <tr>
+                  <th className="py-3 px-4">Report ID</th>
+                  <th className="py-3 px-4">Title</th>
+                  <th className="py-3 px-4">Type</th>
+                  <th className="py-3 px-4">Dataset Version</th>
+                  <th className="py-3 px-4 text-right">Net Sales Snapshot</th>
+                  <th className="py-3 px-4">Generated At</th>
+                  <th className="py-3 px-4 text-center">Download</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F1F5F9]">
+                {reports.map((r) => (
+                  <tr key={r.report_id} className="hover:bg-slate-50">
+                    <td className="py-2.5 px-4 font-mono font-bold text-[#2855B8]">{r.report_id}</td>
+                    <td className="py-2.5 px-4 text-slate-800">{r.report_title}</td>
+                    <td className="py-2.5 px-4 font-mono text-[11px]">{r.report_type}</td>
+                    <td className="py-2.5 px-4 font-mono text-[11px] text-slate-600">{r.active_upload_id || 'N/A'}</td>
+                    <td className="py-2.5 px-4 text-right font-mono font-semibold text-slate-900">
+                      £{Number(r.snapshot_metrics_json?.net_sales || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    </td>
+                    <td className="py-2.5 px-4 text-slate-500 text-[11px]">{r.generated_at}</td>
+                    <td className="py-2.5 px-4 text-center">
+                      {r.download_available ? (
+                        <button
+                          onClick={() => apiService.downloadReport(r.report_id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-blue-50 hover:bg-blue-100 text-[#2855B8] font-semibold text-[11px] border border-blue-200"
+                        >
+                          <Download className="w-3 h-3" />
+                          <span>CSV</span>
+                        </button>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Saved Analytics Configurations */}
+      <div className="bi-card p-5 bg-white space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E9F2] pb-3">
+          <div className="flex items-center gap-2">
+            <Bookmark className="w-4 h-4 text-[#25B8BA]" />
+            <span className="text-xs font-bold text-slate-900">Saved Analytics Filter Configurations</span>
+          </div>
+          <form onSubmit={handleSaveConfig} className="flex items-center gap-2">
+            <input
+              type="text"
+              value={configName}
+              onChange={(e) => setConfigName(e.target.value)}
+              placeholder="Preset name..."
+              className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[#2855B8]"
+            />
+            <select
+              value={configTab}
+              onChange={(e) => setConfigTab(e.target.value)}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+            >
+              <option value="overview">Overview</option>
+              <option value="trends">Trends</option>
+              <option value="products">Products</option>
+              <option value="customers">Customers</option>
+            </select>
+            <button
+              type="submit"
+              disabled={savingConfig || !configName.trim()}
+              className="px-3 py-1.5 rounded-lg bg-[#152747] text-white text-xs font-semibold disabled:opacity-50"
+            >
+              Save Preset
+            </button>
+          </form>
+        </div>
+
+        {configs.length === 0 ? (
+          <div className="text-xs text-slate-500">No saved analytics configurations yet.</div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {configs.map((c) => (
+              <div key={c.config_id} className="p-3 rounded-xl bg-[#F8FAFC] border border-slate-200 flex items-center justify-between text-xs">
+                <div>
+                  <div className="font-bold text-slate-900">{c.config_name}</div>
+                  <div className="text-[11px] font-mono text-slate-500">Tab: {c.section_tab}</div>
+                </div>
+                <button
+                  onClick={() => handleDeleteConfig(c.config_id)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
+                  title="Delete Preset"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

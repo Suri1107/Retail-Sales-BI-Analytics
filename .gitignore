@@ -89,6 +89,9 @@ data/
 *.xls
 *.parquet
 
+# Local persistent file/artifact storage (kept securely outside GitHub)
+storage/
+
 # Future trained ML model artifacts (metadata & schema tracked separately)
 models/
 artifacts/
