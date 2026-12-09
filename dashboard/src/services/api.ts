@@ -38,6 +38,11 @@ import {
   MLTrainRequest,
   MLTrainResponse,
   MLPredictionHistoryResponse,
+  AgentAskResponse,
+  AnomalyDetectionResponse,
+  AIRecommendationsResponse,
+  AgentWorkflowRunResponse,
+  AgentHistoryResponse,
 } from '../types';
 
 const API_BASE_URL = '/api/v1';
@@ -423,6 +428,69 @@ export const apiService = {
 
   async getMLPredictionHistory(limit: number = 50): Promise<MLPredictionHistoryResponse> {
     const response = await apiClient.get<MLPredictionHistoryResponse>('/ml/predictions/history', {
+      params: { limit },
+    });
+    return response.data;
+  },
+
+  // Milestone 13 Agentic AI Intelligence Layer Endpoints
+  async askBIAssistant(question: string, includeMlContext: boolean = true): Promise<AgentAskResponse> {
+    const response = await apiClient.post<AgentAskResponse>('/agent/ask', {
+      question,
+      include_ml_context: includeMlContext,
+    }, { timeout: 90000 });
+    return response.data;
+  },
+
+  async getBusinessAnomalies(includeAcknowledged: boolean = false): Promise<AnomalyDetectionResponse> {
+    const response = await apiClient.get<AnomalyDetectionResponse>('/agent/anomalies', {
+      params: { include_acknowledged: includeAcknowledged },
+      timeout: 90000,
+    });
+    return response.data;
+  },
+
+  async acknowledgeAnomaly(fingerprint: string): Promise<{ fingerprint: string; acknowledged: boolean }> {
+    const response = await apiClient.post(`/agent/anomalies/${encodeURIComponent(fingerprint)}/acknowledge`);
+    return response.data;
+  },
+
+  async getAIRecommendations(): Promise<AIRecommendationsResponse> {
+    const response = await apiClient.get<AIRecommendationsResponse>('/agent/recommendations', {
+      timeout: 90000,
+    });
+    return response.data;
+  },
+
+  async runAgenticWorkflow(
+    objective: string,
+    taskScope: 'AUTO' | 'EXECUTIVE_SUMMARY' | 'ANOMALY_AUDIT' | 'RETENTION_STRATEGY' | 'MERCHANDISING_STRATEGY' = 'AUTO',
+    includeAnomalies: boolean = true,
+    includeMl: boolean = true
+  ): Promise<AgentWorkflowRunResponse> {
+    const response = await apiClient.post<AgentWorkflowRunResponse>('/agent/workflows/run', {
+      objective,
+      task_scope: taskScope,
+      include_anomalies: includeAnomalies,
+      include_ml: includeMl,
+    }, { timeout: 90000 });
+    return response.data;
+  },
+
+  async decideAgentWorkflow(
+    runId: string,
+    decision: 'APPROVED' | 'REJECTED',
+    reviewerNotes?: string
+  ): Promise<{ run_id: string; status: string; reviewer_user_id: string; reviewer_notes?: string; reviewed_at: string }> {
+    const response = await apiClient.post(`/agent/workflows/${encodeURIComponent(runId)}/decision`, {
+      decision,
+      reviewer_notes: reviewerNotes || undefined,
+    });
+    return response.data;
+  },
+
+  async getAgentHistory(limit: number = 40): Promise<AgentHistoryResponse> {
+    const response = await apiClient.get<AgentHistoryResponse>('/agent/history', {
       params: { limit },
     });
     return response.data;

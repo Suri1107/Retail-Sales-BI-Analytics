@@ -1,7 +1,7 @@
 """Application settings and environment configuration."""
 
 from pathlib import Path
-from typing import List, Union
+from typing import List, Optional, Union
 from pydantic import AliasChoices, AnyHttpUrl, Field, computed_field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -83,6 +83,14 @@ class Settings(BaseSettings):
     MAX_UPLOAD_SIZE_BYTES: int = 52_428_800  # 50 MB
     ALLOWED_FILE_EXTENSIONS: List[str] = [".csv", ".xlsx"]
     STORAGE_ROOT: Path = _PROJECT_ROOT / "storage"
+
+    # Optional External AI Provider Configuration (Deterministic Analytical Fallback when unset)
+    AI_PROVIDER: str = "deterministic"
+    GEMINI_API_KEY: Optional[str] = Field(default=None, repr=False)
+    GEMINI_MODEL: str = "gemini-2.0-flash"
+    OPENAI_API_KEY: Optional[str] = Field(default=None, repr=False)
+    OPENAI_MODEL: str = "gpt-4o-mini"
+    AI_TIMEOUT_SECONDS: int = 12
 
     @computed_field
     @property

@@ -2,7 +2,7 @@
 
 **Last Verified Date:** 2026-12-09  
 **Active Branch:** `main` (`https://github.com/Suri1107/Retail-Sales-BI-Analytics.git`)  
-**Current Milestone:** Milestone 12 Complete (Migration 008 Live; All 4 ML Domains Evaluated; Propensity `MDL_PURC_066F4C22AE` & Basket CF `MDL_PROD_289B3943D6` Awaiting Activation Approval)
+**Current Milestone:** Milestone 13 Complete — Agentic AI Intelligence Layer (`DETERMINISTIC_ANALYTICAL_ENGINE`, Anomaly Detection, Advisory ML Recommendations, 8-Step Controlled Workflow & Human Approval UI)
 
 ---
 
@@ -22,11 +22,13 @@
 | **M10** | Frontend & Backend Full Integration | Complete | `DataManagementViews`, `MachineLearningViews`, Phase 3 `ProductsTab`/`DataQualityTab` |
 | **M11** | Complete Data Persistence Architecture | Complete | Migration `007` (9 tables) + Grant `04`, external `storage/` archival, UI integration, `a2844b8` pushed |
 | **M12** | Actual ML Training, Evaluation & Migration 008 | Complete (Part C & D Registered) | Controlled activation of `MDL_CUST_5906AFE772`, `MDL_PROD_B372BF8302`, `MDL_FC_HEURISTIC_V1`; Migration 008 (`v_gold_ml_customer_daily_activity`, `v_gold_ml_invoice_baskets`) verified; temporal Propensity `MDL_PURC_066F4C22AE` (`ROC-AUC=0.7442`) & Basket CF `MDL_PROD_289B3943D6` (`NDCG@5=0.1587`) trained and awaiting activation approval |
+| **M13** | Agentic AI Intelligence Layer | Complete | `/api/v1/agent/*` endpoints, lazy `300s` cached Gold Q&A, Modified Z-Score anomalies (`6` live), ML-backed recommendations, `PENDING_REVIEW` 8-step workflow + RBAC approval, `AgenticAIViews` dashboard integration |
 
 ## 2. Verified Integrity & Test Snapshot
-- **Backend Test Suite (`pytest backend/tests/`):** `124 passed` (`39.65s` standalone; re-verified in `git_backup.ps1`)
+- **Backend Test Suite (`pytest backend/tests/`):** `130 passed` (`5` new Milestone 13 unit/security tests; full suite re-verified via `scripts/git_backup.ps1`)
 - **Frontend TypeScript (`tsc --noEmit`):** Exit code `0` (zero errors)
-- **Frontend Production Build (`vite build`):** `2,431` modules transformed cleanly (`38.47s`)
+- **Frontend Production Build (`vite build`):** `2,432` modules transformed cleanly (`29.17s`)
+- **Live Agentic AI Smoke Check (`scratch/verify_milestone13_live.py`):** Passed end-to-end against live FastAPI + MySQL 8.4 (`19,865` orders / `4,372` customers summary, `6` anomalies, ML recommendations, workflow approval history, cross-tenant block, pending models unchanged)
 - **MySQL Live Baseline Immutability (`retail_sales_db`):**
   - Bronze (`retail_transactions`): `541,909` rows preserved
   - Valid Silver (`silver_retail_transactions`): `541,877` rows preserved

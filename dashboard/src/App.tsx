@@ -20,6 +20,7 @@ import { DataManagementViews } from './components/views/DataManagementViews';
 import { ReportsViews } from './components/views/ReportsViews';
 import { AdminViews } from './components/views/AdminViews';
 import { MachineLearningViews } from './components/views/MachineLearningViews';
+import { AgenticAIViews } from './components/views/AgenticAIViews';
 
 const DashboardContent: React.FC = () => {
   const { isAuthenticated, isLoginModalOpen, openLoginModal, closeLoginModal } = useAuth();
@@ -106,6 +107,14 @@ const DashboardContent: React.FC = () => {
       case 'ml-recommendations':
       case 'ml-registry':
         return <MachineLearningViews viewType={activeTab} refreshTrigger={refreshTrigger} />;
+
+      // 9. Agentic AI Subtabs (Milestone 13)
+      case 'agent-assistant':
+      case 'agent-anomalies':
+      case 'agent-recommendations':
+      case 'agent-workflows':
+      case 'agent-history':
+        return <AgenticAIViews viewType={activeTab} refreshTrigger={refreshTrigger} />;
 
       default:
         return <OverviewTab refreshTrigger={refreshTrigger} onNavigateTab={setActiveTab} />;

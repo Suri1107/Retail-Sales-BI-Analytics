@@ -28,3 +28,10 @@
 ## 5. Analytical Latency Safeguards
 - The restored baseline Gold views (Migration 006) remain unmodified.
 - Because `v_gold_product_affinity` executes an unoptimized self-join over `541,877` Silver rows with per-row `fn_get_effective_tenant()` evaluation, both `/api/v1/ml/recommendations` (`MAX_EXECUTION_TIME(2000)` + velocity fallback) and `/api/v1/analytics/affinity` (`MAX_EXECUTION_TIME(15000)` + clean rollback + HTTP `504`) enforce bounded query execution to prevent orphaned long-running MySQL queries.
+
+## 6. Agentic AI Intelligence Layer (Milestone 13)
+- **Service Module:** `backend/app/services/agent_service.py` (`AgentService`) mounted at `/api/v1/agent` (`backend/app/api/v1/endpoints/agent.py`) and typed via `backend/app/schemas/agent.py`.
+- **Execution Mode & Transparency:** Environment-configured `AI_PROVIDER` (`deterministic`, `gemini`, or `openai`), defaulting safely to `DETERMINISTIC_ANALYTICAL_ENGINE` using live MySQL Gold analytics and registered `MLService` inferences when no external API key is present.
+- **Lazy Section Caching & Guardrails:** Per-tenant, per-intent `300s` lazy view cache (`_TENANT_VIEW_CACHE`) paired with `MAX_EXECUTION_TIME(120000)` prevents redundant Gold scans; regex input guards (`validate_safe_business_query`) reject prompt/SQL injection payloads; zero-query short-circuit handles out-of-scope prompts.
+- **Controlled Advisory Workflow & Persistence:** Reuses Milestone 11 `app_user_activity_logs` (zero DDL changes) to persist AI queries, anomaly scans/acknowledgments (`suppress_acknowledged` duplicate suppression), recommendations (`advisory_only = True`), 8-step workflow stages (`PENDING_REVIEW`), and RBAC-gated human approvals/rejections (`ADMIN`, `TENANT_ADMIN`, `ANALYST`).
+- **Frontend Views:** `dashboard/src/components/views/AgenticAIViews.tsx` integrated under the `Agentic AI` navigation group (`agent-assistant`, `agent-anomalies`, `agent-recommendations`, `agent-workflows`, `agent-history`).

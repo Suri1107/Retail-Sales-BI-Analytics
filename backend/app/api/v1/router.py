@@ -1,7 +1,7 @@
 """API v1 master router."""
 
 from fastapi import APIRouter
-from backend.app.api.v1.endpoints import analytics, auth, datasets, health, ml
+from backend.app.api.v1.endpoints import agent, analytics, auth, datasets, health, ml
 
 api_router = APIRouter()
 
@@ -19,3 +19,6 @@ api_router.include_router(datasets.router, prefix="/datasets", tags=["Dataset Ma
 
 # Mount Machine Learning prediction endpoints
 api_router.include_router(ml.router, prefix="/ml", tags=["Machine Learning"])
+
+# Mount Agentic AI Intelligence Layer endpoints
+api_router.include_router(agent.router, prefix="/agent", tags=["Agentic AI"])

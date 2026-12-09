@@ -171,7 +171,8 @@ export type SectionType =
   | 'data-management'
   | 'reports'
   | 'administration'
-  | 'machine-learning';
+  | 'machine-learning'
+  | 'agentic-ai';
 
 export type SubTabType =
   // Dashboard Subtabs (7 original)
@@ -202,7 +203,13 @@ export type SubTabType =
   | 'ml-segmentation'
   | 'ml-propensity'
   | 'ml-recommendations'
-  | 'ml-registry';
+  | 'ml-registry'
+  // Agentic AI Subtabs (Milestone 13)
+  | 'agent-assistant'
+  | 'agent-anomalies'
+  | 'agent-recommendations'
+  | 'agent-workflows'
+  | 'agent-history';
 
 // ==============================================================================
 // Dataset Management Interfaces
@@ -618,5 +625,126 @@ export interface MLPredictionHistoryItem {
 
 export interface MLPredictionHistoryResponse {
   items: MLPredictionHistoryItem[];
+  total_count: number;
+}
+
+// ==============================================================================
+// Milestone 13 Agentic AI Intelligence Layer Interfaces
+// ==============================================================================
+export interface AgentEvidenceMetric {
+  label: string;
+  value: string;
+  source: string;
+}
+
+export interface AgentAskResponse {
+  tenant_id: string;
+  question: string;
+  detected_intent: string;
+  provider_mode: string;
+  provider_disclaimer: string;
+  analysis_period: string | null;
+  data_available: boolean;
+  answer: string;
+  evidence_metrics: AgentEvidenceMetric[];
+  ml_models_consulted: string[];
+  advisory_only: boolean;
+  generated_at: string;
+}
+
+export interface AnomalyItem {
+  fingerprint: string;
+  category: 'SALES_SPIKE' | 'SALES_DROP' | 'PRODUCT_REFUND_ANOMALY' | 'CUSTOMER_BEHAVIOR_SHIFT';
+  severity: 'LOW' | 'MEDIUM' | 'HIGH';
+  title: string;
+  entity_id: string | null;
+  metric_name: string;
+  observed_value: number;
+  baseline_value: number;
+  deviation_score: number;
+  explanation: string;
+  period_or_date: string | null;
+  acknowledged: boolean;
+}
+
+export interface AnomalyDetectionResponse {
+  tenant_id: string;
+  scanned_at: string;
+  analysis_period: string | null;
+  total_detected: number;
+  suppressed_duplicates_count: number;
+  anomalies: AnomalyItem[];
+}
+
+export interface AIRecommendationItem {
+  recommendation_id: string;
+  category: 'REVENUE_OPTIMIZATION' | 'RETENTION_RISK' | 'MERCHANDISING' | 'QUALITY_MITIGATION';
+  priority: 'LOW' | 'MEDIUM' | 'HIGH';
+  confidence_level: 'LOW' | 'MODERATE' | 'HIGH';
+  confidence_score: number | null;
+  title: string;
+  summary: string;
+  reasoning: string;
+  supporting_evidence: AgentEvidenceMetric[];
+  source_model_version_id: string | null;
+  source_model_is_heuristic: boolean | null;
+  outcome_disclaimer: string;
+  advisory_only: boolean;
+}
+
+export interface AIRecommendationsResponse {
+  tenant_id: string;
+  generated_at: string;
+  provider_mode: string;
+  recommendations: AIRecommendationItem[];
+  total_count: number;
+}
+
+export interface AgentWorkflowStep {
+  step_number: number;
+  step_name: string;
+  status: 'COMPLETED' | 'SKIPPED' | 'FAILED';
+  duration_ms: number;
+  detail: string;
+}
+
+export interface AgentWorkflowRunResponse {
+  run_id: string;
+  tenant_id: string;
+  requested_by_user: string;
+  objective: string;
+  detected_intent: string;
+  provider_mode: string;
+  status: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
+  advisory_only: boolean;
+  steps: AgentWorkflowStep[];
+  executive_explanation: string;
+  evidence_metrics: AgentEvidenceMetric[];
+  anomalies_detected: AnomalyItem[];
+  recommendations: AIRecommendationItem[];
+  ml_models_consulted: string[];
+  reviewer_user_id: string | null;
+  reviewer_notes: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface AgentHistoryItem {
+  activity_id: number;
+  run_id: string | null;
+  action_type: string;
+  user_id: string;
+  user_role: string;
+  objective_or_question: string;
+  detected_intent: string | null;
+  provider_mode: string | null;
+  approval_status: string | null;
+  reviewer_notes: string | null;
+  created_at: string;
+}
+
+export interface AgentHistoryResponse {
+  tenant_id: string;
+  items: AgentHistoryItem[];
   total_count: number;
 }

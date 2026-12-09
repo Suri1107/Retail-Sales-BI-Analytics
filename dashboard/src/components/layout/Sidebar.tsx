@@ -8,6 +8,7 @@ import {
   FileText,
   Settings,
   Sparkles,
+  Bot,
   ChevronDown,
   ChevronRight,
   ChevronsLeft,
@@ -106,6 +107,18 @@ const navSections: NavSection[] = [
     ],
   },
   {
+    id: 'agentic-ai',
+    label: 'Agentic AI',
+    icon: Bot,
+    items: [
+      { id: 'agent-assistant', label: 'AI BI Assistant' },
+      { id: 'agent-anomalies', label: 'Anomaly Detection' },
+      { id: 'agent-recommendations', label: 'AI Recommendations' },
+      { id: 'agent-workflows', label: 'Workflow & Approvals' },
+      { id: 'agent-history', label: 'Execution History' },
+    ],
+  },
+  {
     id: 'administration',
     label: 'Administration',
     icon: Settings,
@@ -130,6 +143,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange }) => {
     'data-management': false,
     reports: false,
     'machine-learning': false,
+    'agentic-ai': false,
     administration: false,
   });
 

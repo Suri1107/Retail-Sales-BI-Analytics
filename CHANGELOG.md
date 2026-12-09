@@ -2,6 +2,14 @@
 
 All notable milestones and verified changes for the **Retail Sales BI Analytics Platform** are documented below.
 
+## [Milestone 13] — Agentic AI Intelligence Layer
+- Added environment-configured AI provider settings (`AI_PROVIDER=deterministic|gemini|openai`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `AI_TIMEOUT_SECONDS`) in `backend/app/core/config.py` and `.env.example`, defaulting to an explicitly labeled `DETERMINISTIC_ANALYTICAL_ENGINE` when no LLM key is configured.
+- Created modular Agentic AI backend services & schemas (`backend/app/schemas/agent.py`, `backend/app/services/agent_service.py`, `backend/app/api/v1/endpoints/agent.py`, mounted at `/api/v1/agent` in `backend/app/api/v1/router.py`) reusing Gold views, `MLService`, and `app_user_activity_logs` (zero unapproved schema DDL).
+- Implemented natural-language BI Assistant Q&A (`/agent/ask` with prompt/SQL injection validation & out-of-scope honesty), Modified Z-Score anomaly detection (`/agent/anomalies` & `/anomalies/{fingerprint}/acknowledge` duplicate suppression), ML-grounded recommendations (`/agent/recommendations`), controlled 8-step workflow execution (`/agent/workflows/run`), human approval decisions (`/agent/workflows/{run_id}/decision` RBAC-guarded), and persisted audit history (`/agent/history`), with `300s` per-tenant per-view lazy caching.
+- Integrated interactive `Agentic AI` section and 5 sub-views (`dashboard/src/components/views/AgenticAIViews.tsx`, `Sidebar.tsx`, `App.tsx`, `api.ts`, `types/index.ts`).
+- Preserved pending ML candidates (`MDL_PURC_066F4C22AE`, `MDL_PROD_289B3943D6` remain `is_active=FALSE`), Bronze (`541,909`), Silver (`541,877`), and baseline Gold views.
+- Verified `130` pytest tests passing (including `backend/tests/test_milestone13_agent.py`), live API/MySQL Agentic AI integration tests, TypeScript `--noEmit` clean, and Vite production build (`2,432` modules).
+
 ## [Milestone 12] — Actual Machine Learning Training, Evaluation & Agentic AI Readiness
 - Pinned core ML dependencies (`scikit-learn==1.9.1`, `scipy==1.18.1`, `statsmodels==0.15.0`, `joblib==1.6.0`) and runtime packages in `backend/requirements.txt`.
 - Replaced single-model training prototypes with modular benchmarked suites under `backend/app/services/ml_trainers/` (`forecasting.py`, `segmentation.py`, `propensity.py`, `recommendation.py`, `common.py`), generating `.joblib` pipelines + JSON manifests + charts under `storage/models/` (excluded from Git) and verifying SHA-256 checksums before loading artifacts in `backend/app/services/ml_service.py`.
