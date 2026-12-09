@@ -31,8 +31,10 @@ const DashboardContent: React.FC = () => {
   const [activeTab, setActiveTab] = useState<SubTabType>('overview');
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
 
   const handleTabChange = (tab: SubTabType) => {
+    setMobileMenuOpen(false);
     if (tab !== activeTab) {
       playSound('droplet');
       setActiveTab(tab);
@@ -139,8 +141,13 @@ const DashboardContent: React.FC = () => {
 
       {/* Main Two-Column Structure: Navy Sidebar + Content Canvas */}
       <div className="relative z-10 flex min-h-screen w-full">
-        {/* Navigation Sidebar (stays mounted across tab changes) */}
-        <Sidebar activeTab={activeTab} onTabChange={handleTabChange} />
+        {/* Navigation Sidebar (desktop persistent + mobile drawer) */}
+        <Sidebar
+          activeTab={activeTab}
+          onTabChange={handleTabChange}
+          mobileOpen={mobileMenuOpen}
+          onMobileClose={() => setMobileMenuOpen(false)}
+        />
 
         {/* Primary Content Canvas */}
         <div className="flex-1 flex flex-col min-w-0">
@@ -148,6 +155,7 @@ const DashboardContent: React.FC = () => {
             onRefresh={handleRefresh}
             isRefreshing={isRefreshing}
             onOpenLoginModal={openLoginModal}
+            onOpenMobileMenu={() => setMobileMenuOpen(true)}
           />
 
           <main className="flex-1 overflow-y-auto">

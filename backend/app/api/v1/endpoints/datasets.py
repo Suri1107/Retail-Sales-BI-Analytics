@@ -6,6 +6,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.api.deps import get_current_active_user, get_tenant_db_session, require_roles
+from backend.app.core.cache import invalidate_tenant_caches
 from backend.app.core.security import TokenPayload
 from backend.app.schemas.dataset import (
     ActiveVersionResponse,
@@ -131,7 +132,7 @@ async def activate_dataset_version(
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
     """Commits validated work transactions to immutable Silver and swaps active pointer."""
-    return await DatasetService.activate_dataset(
+    res = await DatasetService.activate_dataset(
         db=db,
         tenant_id=current_user.tenant_id,
         user_id=current_user.sub,
@@ -140,3 +141,5 @@ async def activate_dataset_version(
         fencing_token=payload.fencing_token,
         user_role=current_user.role,
     )
+    invalidate_tenant_caches(current_user.tenant_id)
+    return res

@@ -93,6 +93,26 @@ class Settings(BaseSettings):
     AI_TIMEOUT_SECONDS: int = 15
     AI_MAX_RETRIES: int = 1
 
+    # Production Readiness, Logging, Rate Limiting & Caching (Milestone 15)
+    LOG_LEVEL: str = "INFO"
+    ENABLE_DOCS: bool = True
+    ANALYTICS_CACHE_TTL_SECONDS: int = 60
+    AUTH_RATE_LIMIT_MAX_ATTEMPTS: int = 10
+    AUTH_RATE_LIMIT_WINDOW_SECONDS: int = 300
+
+    def validate_production_secrets(self) -> List[str]:
+        """Validates security-sensitive configuration and blocks insecure defaults in production."""
+        issues: List[str] = []
+        if "insecure_dev" in self.JWT_SECRET_KEY or len(self.JWT_SECRET_KEY) < 32:
+            issues.append("JWT_SECRET_KEY must be replaced with a cryptographically random >=32-byte secret.")
+        if "insecure_dev" in self.APP_INTERNAL_SECRET or len(self.APP_INTERNAL_SECRET) < 16:
+            issues.append("APP_INTERNAL_SECRET must be replaced with a strong internal secret.")
+        if "change_this" in self.MYSQL_PASSWORD:
+            issues.append("MYSQL_PASSWORD is still using a placeholder default.")
+        if self.ENVIRONMENT.strip().lower() == "production" and issues:
+            raise RuntimeError("Production configuration blocked due to insecure secrets: " + " | ".join(issues))
+        return issues
+
     @computed_field
     @property
     def UPLOAD_ARCHIVE_DIR(self) -> Path:

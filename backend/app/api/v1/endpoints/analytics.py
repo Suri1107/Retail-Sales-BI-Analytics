@@ -7,6 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.api.deps import get_current_active_user, get_tenant_db_session
+from backend.app.core.cache import analytics_cache, is_cacheable_db_session
 from backend.app.core.security import TokenPayload
 from backend.app.schemas.analytics import (
     CancellationChurnMetric,
@@ -51,6 +52,12 @@ async def get_sales_overview(
 
     computed from the active dataset version within the caller's tenant boundary.
     """
+    cache_enabled = is_cacheable_db_session(db)
+    if cache_enabled:
+        cached = analytics_cache.get(current_user.tenant_id, "overview", "default")
+        if cached is not None:
+            return cached
+
     stmt = text(
         """
         SELECT 
@@ -72,7 +79,7 @@ async def get_sales_overview(
     row = result.mappings().first()
 
     if not row:
-        return SalesOverviewResponse(
+        resp = SalesOverviewResponse(
             tenant_id=current_user.tenant_id,
             total_orders=0,
             total_customers=0,
@@ -84,19 +91,22 @@ async def get_sales_overview(
             average_order_value=0.0,
             return_rate_pct=0.0,
         )
-
-    return SalesOverviewResponse(
-        tenant_id=row["tenant_id"],
-        total_orders=int(row["total_orders"]),
-        total_customers=int(row["total_customers"]),
-        guest_orders=int(row["guest_orders"]),
-        total_units_sold=int(row["total_units_sold"]),
-        gross_sales=float(row["gross_sales"]),
-        credit_note_refunds=float(row["credit_note_refunds"]),
-        net_sales=float(row["net_sales"]),
-        average_order_value=float(row["average_order_value"]),
-        return_rate_pct=float(row["return_rate_pct"]),
-    )
+    else:
+        resp = SalesOverviewResponse(
+            tenant_id=row["tenant_id"],
+            total_orders=int(row["total_orders"]),
+            total_customers=int(row["total_customers"]),
+            guest_orders=int(row["guest_orders"]),
+            total_units_sold=int(row["total_units_sold"]),
+            gross_sales=float(row["gross_sales"]),
+            credit_note_refunds=float(row["credit_note_refunds"]),
+            net_sales=float(row["net_sales"]),
+            average_order_value=float(row["average_order_value"]),
+            return_rate_pct=float(row["return_rate_pct"]),
+        )
+    if cache_enabled:
+        analytics_cache.set(current_user.tenant_id, "overview", "default", resp)
+    return resp
 
 
 @router.get("/daily", response_model=DailySalesResponse, summary="Get Daily Sales Trends")
@@ -109,6 +119,13 @@ async def get_daily_sales(
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
     """Returns daily revenue, volume, and customer trends for the active dataset."""
+    cache_enabled = is_cacheable_db_session(db)
+    cache_key = f"{start_date or ''}:{end_date or ''}:{limit}:{offset}"
+    if cache_enabled:
+        cached = analytics_cache.get(current_user.tenant_id, "daily", cache_key)
+        if cached is not None:
+            return cached
+
     query = "SELECT * FROM v_gold_executive_daily_sales WHERE 1=1"
     params = {"limit": limit, "offset": offset}
 
@@ -138,7 +155,10 @@ async def get_daily_sales(
         )
         for r in rows
     ]
-    return DailySalesResponse(items=items, total_count=len(items))
+    resp = DailySalesResponse(items=items, total_count=len(items))
+    if cache_enabled:
+        analytics_cache.set(current_user.tenant_id, "daily", cache_key, resp)
+    return resp
 
 
 @router.get("/monthly", response_model=MonthlySalesResponse, summary="Get Monthly Sales Trends")
@@ -147,6 +167,12 @@ async def get_monthly_sales(
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
     """Returns monthly aggregated revenue trends and average order values."""
+    cache_enabled = is_cacheable_db_session(db)
+    if cache_enabled:
+        cached = analytics_cache.get(current_user.tenant_id, "monthly", "default")
+        if cached is not None:
+            return cached
+
     stmt = text(
         """
         SELECT * FROM v_gold_monthly_sales_trends
@@ -172,7 +198,10 @@ async def get_monthly_sales(
         )
         for r in rows
     ]
-    return MonthlySalesResponse(items=items, total_count=len(items))
+    resp = MonthlySalesResponse(items=items, total_count=len(items))
+    if cache_enabled:
+        analytics_cache.set(current_user.tenant_id, "monthly", "default", resp)
+    return resp
 
 
 @router.get("/products", response_model=ProductPerformanceResponse, summary="Get Product Sales & Velocity")
@@ -186,6 +215,13 @@ async def get_product_performance(
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
     """Returns product-level performance, quantities sold, revenue, and ASP."""
+    cache_enabled = is_cacheable_db_session(db)
+    cache_key = f"{sort_by}:{limit}:{offset}"
+    if cache_enabled:
+        cached = analytics_cache.get(current_user.tenant_id, "products", cache_key)
+        if cached is not None:
+            return cached
+
     allowed_sorts = {
         "gross_revenue": "gross_revenue DESC",
         "net_revenue": "net_revenue DESC",
@@ -219,7 +255,10 @@ async def get_product_performance(
         )
         for r in rows
     ]
-    return ProductPerformanceResponse(items=items, total_count=len(items))
+    resp = ProductPerformanceResponse(items=items, total_count=len(items))
+    if cache_enabled:
+        analytics_cache.set(current_user.tenant_id, "products", cache_key, resp)
+    return resp
 
 
 @router.get("/customers", response_model=CustomerRFMResponse, summary="Get Customer RFM Analytics")
@@ -267,6 +306,12 @@ async def get_country_performance(
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
     """Returns country-wise sales volume, order counts, and net revenue."""
+    cache_enabled = is_cacheable_db_session(db)
+    if cache_enabled:
+        cached = analytics_cache.get(current_user.tenant_id, "countries", "default")
+        if cached is not None:
+            return cached
+
     stmt = text(
         """
         SELECT * FROM v_gold_country_performance
@@ -290,7 +335,10 @@ async def get_country_performance(
         )
         for r in rows
     ]
-    return CountryPerformanceResponse(items=items, total_count=len(items))
+    resp = CountryPerformanceResponse(items=items, total_count=len(items))
+    if cache_enabled:
+        analytics_cache.set(current_user.tenant_id, "countries", "default", resp)
+    return resp
 
 
 @router.get("/cancellations", response_model=CancellationChurnResponse, summary="Get Cancellation & Churn Analysis")
@@ -299,6 +347,12 @@ async def get_cancellations_analysis(
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
     """Returns credit note returns, cancellations, and segregated accounting adjustments."""
+    cache_enabled = is_cacheable_db_session(db)
+    if cache_enabled:
+        cached = analytics_cache.get(current_user.tenant_id, "cancellations", "default")
+        if cached is not None:
+            return cached
+
     stmt = text(
         """
         SELECT * FROM v_gold_cancellation_and_churn_analysis
@@ -323,7 +377,10 @@ async def get_cancellations_analysis(
         )
         for r in rows
     ]
-    return CancellationChurnResponse(items=items, total_count=len(items))
+    resp = CancellationChurnResponse(items=items, total_count=len(items))
+    if cache_enabled:
+        analytics_cache.set(current_user.tenant_id, "cancellations", "default", resp)
+    return resp
 
 
 @router.get("/data-quality", response_model=DataQualityResponse, summary="Get Data Quality Audit Metrics")
@@ -332,6 +389,12 @@ async def get_data_quality_metrics(
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
     """Returns staging data quality statistics, quarantine counts, and validation checks."""
+    cache_enabled = is_cacheable_db_session(db)
+    if cache_enabled:
+        cached = analytics_cache.get(current_user.tenant_id, "data_quality", "default")
+        if cached is not None:
+            return cached
+
     stmt = text(
         """
         SELECT * FROM v_gold_data_quality_metrics;
@@ -354,7 +417,10 @@ async def get_data_quality_metrics(
         )
         for r in rows
     ]
-    return DataQualityResponse(items=items, total_count=len(items))
+    resp = DataQualityResponse(items=items, total_count=len(items))
+    if cache_enabled:
+        analytics_cache.set(current_user.tenant_id, "data_quality", "default", resp)
+    return resp
 
 
 @router.get("/affinity", response_model=ProductAffinityResponse, summary="Get Product Affinity Pairs")

@@ -1,0 +1,17 @@
+.git/
+.venv/
+.tools/
+.pytest_cache/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+data/
+storage/
+scratch/
+logs/
+reports/
+notebooks/
+dashboard/node_modules/
+dashboard/dist/

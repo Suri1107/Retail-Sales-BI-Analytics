@@ -2,7 +2,7 @@
 
 **Last Verified Date:** 2026-12-09  
 **Active Branch:** `main` (`https://github.com/Suri1107/Retail-Sales-BI-Analytics.git`)  
-**Current Milestone:** Milestone 14 Complete — Production-Grade AI Intelligence (Gemini API Integration, Multi-Turn Conversations, Explainable ML Insights, Anomaly Root-Cause Investigation & Response Evaluation)
+**Current Milestone:** Milestone 15 Complete — Production Readiness & Deployment Audit Verified (`140` tests, fail-closed secret & tenant security, `/health/ready`, `3.7ms` cached analytics, mobile drawer, Docker/Nginx packaging)
 
 ---
 
@@ -25,12 +25,13 @@
 | **M13** | Agentic AI Intelligence Layer | Complete | `/api/v1/agent/*` endpoints, lazy `300s` cached Gold Q&A, Modified Z-Score anomalies (`6` live), ML-backed recommendations, `PENDING_REVIEW` 8-step workflow + RBAC approval, `AgenticAIViews` dashboard integration |
 | **UX+** | Premium Animation & Interaction Upgrade | Complete | Staggered card float/settle entrance, spring tab & sub-tab transitions, smooth value-updating `AnimatedCounter`, animated Recharts graphs across all tabs, Web Audio sound effects with `Sound On / Muted` toggle, `prefers-reduced-motion` compliant |
 | **M14** | Production-Grade AI Intelligence | Complete | `AIProviderService` (`Gemini` header auth + fallback), multi-turn `conversation_id` memory, `reasoning_steps`, ML explainability, `investigate_anomaly` RCA, grounding `evaluation`, `AgenticAIViews` upgrade, `5` new tests |
+| **M15** | Production Readiness & Deployment | Complete | Fail-closed secret check, `45213`/`20323`/`20326` -> `403`, security headers + request IDs, login rate limit `429`, tenant TTL cache (`3.7ms` warm), `/health/live` & `/health/ready`, mobile drawer, Docker + Nginx configs (`docker` CLI absent locally) |
 
 ## 2. Verified Integrity & Test Snapshot
-- **Backend Test Suite (`pytest backend/tests/`):** `135 passed` (`5` new Milestone 14 tests; verified via `scripts/git_backup.ps1`)
+- **Backend Test Suite (`pytest backend/tests/`):** `140 passed` (`5` new Milestone 15 security/readiness tests; verified via `scripts/git_backup.ps1`)
 - **Frontend TypeScript (`tsc --noEmit`):** Exit code `0` (zero errors)
 - **Frontend Production Build (`vite build`):** `2,435` modules transformed cleanly
-- **Live Agentic AI M14 Smoke Check (`scratch/verify_milestone14_live.py`):** Passed against live FastAPI + MySQL 8.4 (`/provider/status`, multi-turn `PRODUCTS` follow-up `grounding=1.0`, `PRODUCT_REFUND:84347` root-cause investigation with `2` hypotheses)
+- **Live E2E Readiness Check (`scratch/verify_milestone15_live.py`):** Verified `/health/live`, `/health/ready`, `HTTP 403` blocked-tenant enforcement, `/analytics/overview` cache (`27,068ms` cold -> `3.7ms` warm), Gold baseline (`541,909` staged, `32` quarantined), and unchanged inactive pending ML models (`MDL_PURC_066F4C22AE`, `MDL_PROD_289B3943D6`)
 - **MySQL Live Baseline Immutability (`retail_sales_db`):**
   - Bronze (`retail_transactions`): `541,909` rows preserved
   - Valid Silver (`silver_retail_transactions`): `541,877` rows preserved

@@ -48,7 +48,7 @@ import {
   ConversationTurn,
 } from '../types';
 
-const API_BASE_URL = '/api/v1';
+const API_BASE_URL = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL || '/api/v1';
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,

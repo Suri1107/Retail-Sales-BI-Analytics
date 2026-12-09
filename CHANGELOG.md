@@ -2,6 +2,15 @@
 
 All notable milestones and verified changes for the **Retail Sales BI Analytics Platform** are documented below.
 
+## [Milestone 15] — Production Readiness & Deployment
+- Added fail-closed production secret validation (`Settings.validate_production_secrets()` in `backend/app/core/config.py`), auto-disabled production Swagger/OpenAPI when `ENVIRONMENT=production`, structured request logging (`backend/app/core/logging_config.py`), and HTTP security headers + `X-Request-ID` tracing in `backend/app/main.py`.
+- Extended `dbapi_exception_handler` in `backend/app/main.py` so `45213`, `20323`, and `20326` tenant isolation errors consistently map to `HTTP 403 TENANT_SECURITY_ERROR`; added unhandled `500` exception sanitization and explicit CORS method/header whitelists.
+- Added login brute-force sliding-window rate limiting (`backend/app/core/rate_limiter.py`, `HTTP 429` + `Retry-After`) and sanitized DB auth errors in `backend/app/api/v1/endpoints/auth.py`.
+- Implemented bounded tenant-isolated TTL caching (`backend/app/core/cache.py`, `27,068ms` cold -> `3.7ms` warm `/analytics/overview`) across Gold `analytics.py` endpoints with automatic invalidation on `/datasets/activate`, plus `/health/live`, fail-closed `/health/ready` (`503` on DB down), and pool/cache metrics in `/health`.
+- Made dashboard layout responsive for mobile/tablet viewports with a slide-over navigation drawer (`Sidebar.tsx`, `Header.tsx`, `App.tsx`) and `VITE_API_BASE_URL` configuration in `dashboard/src/services/api.ts`.
+- Added production containerization and reverse-proxy configs (`.dockerignore`, `Dockerfile.backend`, `dashboard/Dockerfile`, `deploy/nginx.conf`, `docker-compose.yml`, updated `.env.example`).
+- Added `backend/tests/test_milestone15_production_readiness.py` (`5` tests) and verified `140` pytest tests passing, live MySQL 8.4 E2E checks, TypeScript `--noEmit` exit `0`, and Vite production build.
+
 ## [Milestone 14] — Production-Grade AI Intelligence
 - Created `backend/app/services/ai_provider_service.py` (`AIProviderService`) supporting configurable `AI_PROVIDER=deterministic|gemini|openai|auto`, header-based Gemini authentication (`x-goog-api-key` — never query-string URLs), multi-turn conversation context, retry/backoff (`AI_MAX_RETRIES`), secret redaction (`redact_sensitive_text`), objective grounding scoring (`evaluate_grounding`), and honest fallback diagnostics.
 - Added `GET /api/v1/agent/provider/status` and `POST /api/v1/agent/anomalies/{fingerprint}/investigate` in `backend/app/api/v1/endpoints/agent.py` and `backend/app/services/agent_service.py`.

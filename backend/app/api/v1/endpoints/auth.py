@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.api.deps import get_current_active_user, get_tenant_db_session, require_roles
 from backend.app.core.config import settings
 from backend.app.core.database import get_db_session
+from backend.app.core.rate_limiter import SlidingWindowRateLimiter
 from backend.app.core.security import (
     TokenPayload,
     create_access_token,
@@ -42,6 +43,10 @@ from backend.app.services.audit_service import (
 router = APIRouter()
 
 PRIVILEGED_ROLES = ("ADMIN", "TENANT_ADMIN", "AUDITOR")
+login_rate_limiter = SlidingWindowRateLimiter(
+    max_attempts=settings.AUTH_RATE_LIMIT_MAX_ATTEMPTS,
+    window_seconds=settings.AUTH_RATE_LIMIT_WINDOW_SECONDS,
+)
 
 
 class TokenResponse(BaseModel):
@@ -79,8 +84,17 @@ async def login_for_access_token(
     """
     email = form_data.username.strip()
     password = form_data.password
-    ip_addr = request.client.host if request and request.client else None
+    ip_addr = request.client.host if request and request.client else "unknown"
     user_agent = request.headers.get("user-agent") if request else None
+    rl_key = f"{ip_addr}:{email.lower()}"
+
+    allowed, retry_after = login_rate_limiter.check_allowed(rl_key)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed login attempts. Please retry later.",
+            headers={"Retry-After": str(retry_after)},
+        )
 
     try:
         query = text(
@@ -95,13 +109,14 @@ async def login_for_access_token(
         )
         result = await db.execute(query, {"email": email})
         user = result.mappings().first()
-    except Exception as err:
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Database authentication failure: {str(err)}",
+            detail="Authentication database is temporarily unavailable.",
         )
 
     if not user:
+        login_rate_limiter.record_failure(rl_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password.",
@@ -139,6 +154,7 @@ async def login_for_access_token(
         )
 
     if not verify_password(password, user["password_hash"]):
+        login_rate_limiter.record_failure(rl_key)
         try:
             await record_login_event(
                 db, user["tenant_id"], email, "FAILED_CREDENTIALS",
@@ -153,6 +169,8 @@ async def login_for_access_token(
             detail="Incorrect email or password.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    login_rate_limiter.reset(rl_key)
 
     # Persist successful login timestamp, login history, and activity log
     try:
