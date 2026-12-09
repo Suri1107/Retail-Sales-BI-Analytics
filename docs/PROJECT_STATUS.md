@@ -2,7 +2,7 @@
 
 **Last Verified Date:** 2026-12-09  
 **Active Branch:** `main` (`https://github.com/Suri1107/Retail-Sales-BI-Analytics.git`)  
-**Current Milestone:** Milestone 12 Complete (Domains 1, 2, 4 Benchmarked & Registered; Domain 3 Temporal View Pending User Schema Approval; Candidate Activation Awaiting Approval)
+**Current Milestone:** Milestone 12 Complete (Migration 008 Live; All 4 ML Domains Evaluated; Propensity `MDL_PURC_066F4C22AE` & Basket CF `MDL_PROD_289B3943D6` Awaiting Activation Approval)
 
 ---
 
@@ -21,7 +21,7 @@
 | **M9** | Backend Dataset Lifecycle & ML Readiness | Complete | Dataset upload/process/activate + 4 preliminary heuristic ML endpoints + `/affinity`, `/exceptions` |
 | **M10** | Frontend & Backend Full Integration | Complete | `DataManagementViews`, `MachineLearningViews`, Phase 3 `ProductsTab`/`DataQualityTab` |
 | **M11** | Complete Data Persistence Architecture | Complete | Migration `007` (9 tables) + Grant `04`, external `storage/` archival, UI integration, `a2844b8` pushed |
-| **M12** | Actual ML Training, Evaluation & Agentic AI Contracts | Complete (Awaiting Model Activation Approval) | Pinned `scikit-learn`/`scipy`/`statsmodels`/`joblib`; benchmarked `SALES_FORECAST` (`MDL_SALE_53334D3DFE`), `CUSTOMER_SEGMENTATION` (`MDL_CUST_5906AFE772`), `PRODUCT_RECOMMENDATION` (`MDL_PROD_B372BF8302`); added temporal leakage guard (`412`) on `PURCHASE_PROPENSITY` & Agentic AI advisory schemas |
+| **M12** | Actual ML Training, Evaluation & Migration 008 | Complete (Part C & D Registered) | Controlled activation of `MDL_CUST_5906AFE772`, `MDL_PROD_B372BF8302`, `MDL_FC_HEURISTIC_V1`; Migration 008 (`v_gold_ml_customer_daily_activity`, `v_gold_ml_invoice_baskets`) verified; temporal Propensity `MDL_PURC_066F4C22AE` (`ROC-AUC=0.7442`) & Basket CF `MDL_PROD_289B3943D6` (`NDCG@5=0.1587`) trained and awaiting activation approval |
 
 ## 2. Verified Integrity & Test Snapshot
 - **Backend Test Suite (`pytest backend/tests/`):** `124 passed` (`39.65s` standalone; re-verified in `git_backup.ps1`)

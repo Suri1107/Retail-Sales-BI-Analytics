@@ -12,7 +12,8 @@
 - **Milestone 9:** Backend dataset lifecycle & ML readiness completion
 - **Milestone 10:** End-to-end frontend-backend integration & verification
 - **Milestone 11:** Complete data persistence architecture, archival, audit, saved analytics/reports, reproducible ML registry & UI integration
-- **Milestone 12:** Actual ML training, benchmarking, leakage prevention & Agentic AI advisory integration (Domains 1, 2, 4 evaluated; Domain 3 temporal view pending approval)
+- **Milestone 12:** Actual ML training, benchmarking, Migration 008 temporal/basket views, Part A activation & Agentic AI advisory integration
+- [Milestone 12 Migration 008 Recovery Report](MILESTONE_12_MIGRATION_008_RECOVERY_REPORT.md)
 
 ## Recovered Sanitized Reports
 - [Final Implementation Blueprint](FINAL_IMPLEMENTATION_BLUEPRINT.md)

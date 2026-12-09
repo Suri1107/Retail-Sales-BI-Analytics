@@ -897,20 +897,56 @@ class MLService:
         recommendations: List[RecommendedProduct] = []
         ts_now = datetime.now(timezone.utc).isoformat()
 
-        # Priority 1: Use precomputed Content-Hybrid / Basket-Verified similarity artifact if trained & matching query SKU
-        if stock_code and artifact and artifact.get("model_type") == "content_hybrid_recommender_v2":
+        # Priority 1: Use precomputed Content-Hybrid / Basket-Verified similarity artifact
+        if artifact and artifact.get("model_type") == "content_hybrid_recommender_v2":
             neighbors_map = (pipe_bundle or {}).get("top_neighbors") or artifact.get("top_neighbors", {})
             basis_tag = "ITEM_BASKET_CF" if artifact.get("basket_level_eval_available") else "CONTENT_SIMILARITY_HYBRID"
-            for nb in neighbors_map.get(stock_code, []):
-                if nb["stock_code"] != stock_code and len(recommendations) < top_n:
-                    recommendations.append(
-                        RecommendedProduct(
-                            stock_code=nb["stock_code"],
-                            description=nb.get("description"),
-                            affinity_score=float(nb["score"]),
-                            recommendation_basis=basis_tag,
+            if stock_code:
+                for nb in neighbors_map.get(stock_code, []):
+                    if nb["stock_code"] != stock_code and len(recommendations) < top_n:
+                        recommendations.append(
+                            RecommendedProduct(
+                                stock_code=nb["stock_code"],
+                                description=nb.get("description"),
+                                affinity_score=float(nb["score"]),
+                                recommendation_basis=basis_tag,
+                            )
                         )
+            elif customer_id is not None:
+                try:
+                    c_res = await db.execute(
+                        text(
+                            """
+                            SELECT stock_code, MAX(sales_date) AS last_dt
+                            FROM v_gold_ml_invoice_baskets
+                            WHERE customer_id = :cid
+                            GROUP BY stock_code
+                            ORDER BY last_dt DESC
+                            LIMIT 10;
+                            """
+                        ),
+                        {"cid": customer_id},
                     )
+                    purchased = [str(r["stock_code"]) for r in c_res.mappings().all()]
+                    purchased_set = set(purchased)
+                    agg: Dict[str, Tuple[float, Optional[str]]] = {}
+                    for sc in purchased:
+                        for nb in neighbors_map.get(sc, []):
+                            cand = nb["stock_code"]
+                            if cand not in purchased_set:
+                                prev_s = agg.get(cand, (0.0, nb.get("description")))[0]
+                                agg[cand] = (max(prev_s, float(nb["score"])), nb.get("description"))
+                    for cand_code, (sc_val, desc_val) in sorted(agg.items(), key=lambda kv: kv[1][0], reverse=True)[:top_n]:
+                        recommendations.append(
+                            RecommendedProduct(
+                                stock_code=cand_code,
+                                description=desc_val,
+                                affinity_score=round(sc_val, 4),
+                                recommendation_basis=basis_tag,
+                            )
+                        )
+                except Exception:
+                    pass
 
         # Priority 2: Bounded SQL co-purchase lookup when heuristic/affinity baseline is active
         if len(recommendations) < top_n and stock_code and not (artifact and artifact.get("model_type") == "content_hybrid_recommender_v2"):

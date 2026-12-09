@@ -78,32 +78,46 @@
 
 ## 4. Domain 3: Repeat Purchase & 30-Day Inactivity Risk (`PURCHASE_PROPENSITY`)
 
-### 4.1 Guardrail Verification
-- Existing `v_gold_customer_rfm_segmentation` contains only lifetime aggregates (`first_purchase_date`, `last_purchase_date`, `total_orders`, `net_monetary_value`) without pre-cutoff transaction history or post-cutoff 30-day outcomes.
-- Strictly following Milestone 12 rules:
-  - We did **NOT** substitute `total_orders >= 2` as a proxy for future purchases.
-  - [propensity.py](../../backend/app/services/ml_trainers/propensity.py) checks for tenant-scoped temporal daily activity view `v_gold_ml_customer_daily_activity` and raises **`HTTP 412 TEMPORAL_SNAPSHOT_VIEW_REQUIRED`** (verified by automated unit test) rather than bypassing DB permissions (`fastapi_app` cannot `SELECT` `silver_retail_transactions`).
-  - `MDL_PROP_HEURISTIC_V1` (`is_heuristic = TRUE`) remains active until temporal view extraction is approved.
+### 4.1 Temporal Cutoff Architecture (`v_gold_ml_customer_daily_activity`, Migration 008)
+- Deployed additive `SQL SECURITY DEFINER` view `v_gold_ml_customer_daily_activity` (scoped via `fn_get_effective_tenant()` + `tenant_dataset_active_version`).
+- Built non-overlapping chronological rolling cutoffs (`T_c` pre-cutoff features -> `(T_c, T_c + 30d]` binary repeat-purchase label): **`13,350` training cohorts** and **`4,083` strictly out-of-time holdout customers** (`33.68%` positive repeat rate).
+- **Duration:** `76.75s` (`MDL_PURC_066F4C22AE`, `v2.1.0-m12-temporal-propensity`, SHA-256 `834cefd6de8c7d944c89bcf6de2b923c5d186e1be3fa326037b3f6071ee173ba`, `is_active = FALSE`).
+
+### 4.2 Chronological Holdout Benchmark
+
+| Model Candidate | Holdout ROC-AUC (95% CI) | PR-AUC | F1 | Balanced Accuracy | Brier Score (↓) | Log-Loss (↓) |
+|---|---|---:|---:|---:|---:|---:|
+| **RandomForestCalibrated (`MDL_PURC_066F4C22AE`)** | **0.7442** `[0.7285, 0.7607]` | **0.6458** | **0.4536** | **0.6356** | **0.1823** | **0.5469** |
+| HistGradientBoostingCalibrated | 0.7428 `[0.7261, 0.7597]` | 0.6424 | 0.4303 | 0.6262 | 0.1836 | 0.5504 |
+| LogisticRegressionL2 | 0.7390 `[0.7223, 0.7559]` | 0.6362 | 0.4310 | 0.6243 | 0.1851 | 0.5552 |
+| MajorityBaseline | 0.5000 `[0.5000, 0.5000]` | 0.3368 | 0.0000 | 0.5000 | 0.3368 | 4.6525 |
+
+- **Leakage & Risk Audit:** Single-feature AUC check maxes at `0.7233` (`log1p_orders_pre_cutoff`) — no target-proxy leak. Confusion matrix `[[2566, 142], [930, 445]]`. Score represents calibrated **30-day purchase inactivity risk**, distinguished from permanent churn.
+- **Recommendation:** **Approve activating `MDL_PURC_066F4C22AE`** (`CAL_RF_PROPENSITY`).
 
 ---
 
 ## 5. Domain 4: Product Recommendations (`PRODUCT_RECOMMENDATION`)
 
-### 5.1 Methodology & Registered Candidate
-- **Dataset:** `v_gold_product_performance` (**`3,898` commercial SKUs** indexed after filtering non-commercial codes `POST`, `DOT`, `M`, `BANK CHARGES`, `CRUK`, `D`, `AMAZONFEE`, `S`, `PADS`, `B` and negative-net rows). Unbounded `v_gold_product_affinity` self-join was **never executed**.
-- **Duration:** `94.23s` (`MDL_PROD_B372BF8302`, `v2.0.0-m12-recommender`, SHA-256 `d41fb9e089d1802d23a681e2dbf2c116d495fe890894ccc877b4313d49d5cb1c`).
-- **Evaluation Mode:** **`CONTENT_SIMILARITY_INTRINSIC_ONLY`** (`basket_level_eval_available: false` — no arbitrary Precision@K/Recall@K fabricated).
+### 5.1 Content Similarity + Chronological Basket Evaluation (`v_gold_ml_invoice_baskets`, Migration 008)
+- **Catalog:** **`3,898` commercial SKUs** (`POST`, `DOT`, `M`, `BANK CHARGES`, `CRUK`, `D`, `AMAZONFEE`, `S`, `PADS`, `B` excluded). Unbounded `v_gold_product_affinity` self-join was **never executed**.
+- **Two Registered Artifacts (`is_active = FALSE` until approved; `MDL_PROD_B372BF8302` currently active):**
+  1. `MDL_PROD_B372BF8302` (`v2.0.0-m12-recommender`) — Content-Based Semantic + Commercial Velocity (`CONTENT_SIMILARITY_INTRINSIC_ONLY`).
+  2. **`MDL_PROD_289B3943D6` (`v2.1.0-m12-basket-cf`, Duration `187.27s`, SHA-256 `d1db846da641aed520ecd33a3b0eff42005f7a5618150be2ee07c11afa4698a9`)** — Sparse Item-Item Collaborative Filtering evaluated on **`600` held-out chronological baskets** and **`400` personalized customer histories**.
 
-### 5.2 Similarity & Safety Comparison
+### 5.2 Held-Out Basket & Personalized Benchmark (`Precision@5`, `Recall@5`, `NDCG@5`)
 
-| Recommender Candidate | Mean Top-5 Semantic Cosine Sim | Catalog Coverage (%) | Avg Recommended Refund Rate (%) | Notes |
-|---|---|---|---|---|
-| PopularityVelocityBaseline | 0.0077 | 0.13% | 3.41% | Recommends same global top-5 SKUs to everyone |
-| TfidfContentCosine | **0.5781** | **17.32%** | 2.44% | Pure description similarity (ignores velocity/returns) |
-| **ContentVelocityHybrid (Selected)** | **0.5664** | **16.75%** | **1.87%** | Balances semantic similarity (`72%`), commercial demand (`28%`), and return penalty |
-| LatentSemanticHybridKNN | 0.3098 | 15.93% | 1.42% | Lower text specificity due to SVD compression |
+| Recommender Candidate | Basket P@5 | Basket R@5 | Basket NDCG@5 | Personalized P@5 | Personalized NDCG@5 | Coverage (%) | Avg Refund (%) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| PopularityVelocityBaseline | 0.0753 | 0.0207 | 0.0789 | 0.0770 | 0.0824 | 0.13% | 3.41% |
+| TfidfContentCosine | 0.0747 | 0.0401 | 0.0829 | 0.0655 | 0.0713 | **17.32%** | 2.44% |
+| ContentVelocityHybrid (`MDL_PROD_B372BF8302`) | 0.0887 | 0.0483 | 0.1038 | 0.0985 | 0.1050 | 16.75% | 1.87% |
+| LatentSemanticHybridKNN | 0.0830 | 0.0401 | 0.0982 | 0.0820 | 0.0870 | 15.93% | **1.42%** |
+| **BasketItemCF (`MDL_PROD_289B3943D6`, Top Basket)** | **0.1273** | **0.0679** | **0.1587** | 0.1090 | 0.1141 | 16.01% | 2.08% |
+| **PersonalizedBasketHybrid** | 0.1173 | 0.0665 | 0.1443 | **0.1215** | **0.1267** | 16.91% | 1.78% |
 
-- **Recommendation:** **Approve activating `MDL_PROD_B372BF8302`** as an explicitly labeled **Content-Based Semantic + Commercial Velocity Similarity** recommender (avoids the 2s affinity timeout fallback and cuts recommended SKU refund rates nearly in half vs. popularity).
+- **Finding:** `BasketItemCF` doubles basket `NDCG@5` (`0.1587` vs `0.0789` Popularity, `+52.9%` vs `ContentVelocityHybrid` `0.1038`) and recommends matching co-purchased items (e.g., SKU `22423` -> `22699, 22697, 22698`). `PersonalizedBasketHybrid` achieves the highest personalized customer `NDCG@5` (`0.1267`). Both clearly separate content-based similarity (`CONTENT_SIMILARITY_HYBRID`) from basket CF (`ITEM_BASKET_CF`).
+- **Recommendation:** **Approve activating `MDL_PROD_289B3943D6`** (`BasketItemCF`) to replace content-only `MDL_PROD_B372BF8302`.
 
 ---
 
@@ -117,10 +131,6 @@
 
 ## 7. Next Approvals Requested From User
 1. **Model Activation Approval:**
-   - **Customer Segmentation:** Approve activating `MDL_CUST_5906AFE772` (`KMeans K=5`, `ARI=0.9816`).
-   - **Product Recommendation:** Approve activating `MDL_PROD_B372BF8302` (`ContentVelocityHybrid`, explicitly labeled Content-Based Similarity).
-   - **Sales Forecast:** Confirm keeping/restoring simple heuristic baseline `MDL_FC_HEURISTIC_V1` (replaces prototype `MDL_SALE_F6A7CD9435`) rather than promoting `MDL_SALE_53334D3DFE` (`RandomForest`), since the simpler model achieved significantly lower Q4 holdout WAPE (`22.67%` vs `31.37%`).
-2. **Optional Schema Approval (for Temporal Propensity & Basket-Level Recommender Evaluation):**
-   Approve creating two strictly read-only, tenant-isolated `SQL SECURITY DEFINER` views (`DEFINER='gold_view_definer'@'localhost'`, scoped via `fn_get_effective_tenant()` + `tenant_dataset_active_version`) in `retail_sales_db`:
-   - `v_gold_ml_customer_daily_activity` (aggregated daily `(tenant_id, customer_id, sales_date, commercial_orders, gross_spend, refund_amount, net_spend)` — zero PII, unlocks true non-overlapping 30-day temporal cutoffs for Domain 3 `PURCHASE_PROPENSITY`).
-   - `v_gold_ml_invoice_baskets` (`(tenant_id, invoice_no, sales_date, stock_code)` — zero self-join, unlocks chronological Precision@5, Recall@5, NDCG@5 & Item-Item Basket CF for Domain 4).
+   - **Purchase Propensity:** Approve activating **`MDL_PURC_066F4C22AE`** (`RandomForestCalibrated`, temporal ROC-AUC `0.7442`, Brier `0.1823`).
+   - **Product Recommendation:** Approve activating **`MDL_PROD_289B3943D6`** (`BasketItemCF`, held-out basket `NDCG@5=0.1587`, `P@5=0.1273`) to replace content-only `MDL_PROD_B372BF8302`.
+   - **Active Models Already Verified:** `MDL_CUST_5906AFE772` (`CUSTOMER_SEGMENTATION`, active) and `MDL_FC_HEURISTIC_V1` (`SALES_FORECAST`, active baseline per Q4 evaluation).

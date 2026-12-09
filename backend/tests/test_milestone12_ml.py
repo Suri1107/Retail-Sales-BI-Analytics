@@ -1,5 +1,6 @@
 """Milestone 12 — ML Training, Leakage Prevention, Artifact Integrity & Agentic Schema Tests."""
 
+from pathlib import Path
 from fastapi import HTTPException
 import joblib
 import pytest
@@ -10,6 +11,22 @@ from backend.app.services.ml_service import MLService
 from backend.app.services.ml_trainers.common import save_trained_artifacts, verify_and_load_pipeline
 from backend.app.services.ml_training_service import MLTrainingService
 from backend.tests.test_milestone11_persistence import MockPersistenceDB
+
+
+def test_migration_008_views_and_rollback_safety():
+    root = Path(__file__).resolve().parents[2]
+    mig = (root / "sql" / "migrations" / "008_create_ml_temporal_views.sql").read_text(encoding="utf-8")
+    grant = (root / "sql" / "provisioning" / "05_grant_ml_temporal_views.sql").read_text(encoding="utf-8")
+    rb = (root / "sql" / "rollback" / "008_drop_ml_temporal_views.sql").read_text(encoding="utf-8")
+    combined = (mig + "\n" + grant + "\n" + rb).lower()
+
+    assert "surajdb" not in combined
+    assert "v_gold_ml_customer_daily_activity" in mig and "v_gold_ml_customer_daily_activity" in rb
+    assert "v_gold_ml_invoice_baskets" in mig and "v_gold_ml_invoice_baskets" in rb
+    assert "fn_get_effective_tenant()" in mig
+    assert "sql security definer" in mig.lower()
+    assert "drop table" not in combined
+    assert "delete from" not in combined
 
 
 def test_ml_train_request_defaults_to_non_auto_activation():
