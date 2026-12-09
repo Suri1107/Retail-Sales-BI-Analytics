@@ -49,7 +49,7 @@ export const ProductViews: React.FC<ProductViewsProps> = ({ viewType, refreshTri
     return (
       <AuthRequiredState
         title="Merchandising Authentication Required"
-        description="Please sign in to inspect catalog merchandising records, inventory metrics, and SKU velocity distribution."
+        description="Please log in to inspect catalog merchandising records, inventory metrics, and SKU velocity distribution."
       />
     );
   }

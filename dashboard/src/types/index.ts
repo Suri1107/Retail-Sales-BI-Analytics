@@ -15,6 +15,14 @@ export interface TokenResponse {
   role: string;
 }
 
+export interface PublicSignupRequest {
+  full_name: string;
+  email: string;
+  password: string;
+  confirm_password: string;
+  tenant_id: string;
+}
+
 export interface SalesOverview {
   tenant_id: string;
   total_orders: number;

@@ -2,6 +2,11 @@
 
 All notable milestones and verified changes for the **Retail Sales BI Analytics Platform** are documented below.
 
+## [Auth Upgrade] — Log In & Create Account Authentication Experience
+- Added public self-service registration endpoint `POST /api/v1/auth/signup` (`backend/app/api/v1/endpoints/auth.py`) backed by `PublicSignupRequest` (`backend/app/schemas/persistence.py`, `extra="forbid"` blocking privilege fields), Argon2id password hashing, password strength & match validation, duplicate email protection (`409`), active-tenant enforcement (`403`), rate limiting (`429`), and hardcoded non-privileged default role `ANALYST`.
+- Upgraded `LoginModal.tsx`, `AuthContext.tsx`, `Header.tsx`, `AuthRequiredState.tsx`, `api.ts`, and `types/index.ts` with smooth animated **Log In** and **Create Account** views (`AnimatePresence`), confirm-password validation, auto-redirect to Log In after registration, and universal replacement of all `"Sign In"` wording with `"Log In"` across every dashboard tab and view.
+- Added `backend/tests/test_auth_signup.py` and verified end-to-end registration, duplicate blocking, privilege-escalation rejection (`422` / `403`), Argon2id login, TypeScript `--noEmit`, and Vite production build.
+
 ## [Milestone 15] — Production Readiness & Deployment
 - Added fail-closed production secret validation (`Settings.validate_production_secrets()` in `backend/app/core/config.py`), auto-disabled production Swagger/OpenAPI when `ENVIRONMENT=production`, structured request logging (`backend/app/core/logging_config.py`), and HTTP security headers + `X-Request-ID` tracing in `backend/app/main.py`.
 - Extended `dbapi_exception_handler` in `backend/app/main.py` so `45213`, `20323`, and `20326` tenant isolation errors consistently map to `HTTP 403 TENANT_SECURITY_ERROR`; added unhandled `500` exception sanitization and explicit CORS method/header whitelists.

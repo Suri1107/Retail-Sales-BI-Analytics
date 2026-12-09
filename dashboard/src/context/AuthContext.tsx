@@ -2,6 +2,8 @@ import React, { createContext, useContext, useState, useEffect, ReactNode } from
 import { User } from '../types';
 import { apiService } from '../services/api';
 
+export type AuthModalMode = 'login' | 'register';
+
 interface AuthContextType {
   token: string | null;
   user: User | null;
@@ -10,15 +12,35 @@ interface AuthContextType {
   isLoading: boolean;
   error: string | null;
   isLoginModalOpen: boolean;
-  openLoginModal: () => void;
+  authModalMode: AuthModalMode;
+  openLoginModal: (mode?: AuthModalMode) => void;
   closeLoginModal: () => void;
+  setAuthModalMode: (mode: AuthModalMode) => void;
   login: (email: string, password: string) => Promise<boolean>;
+  signup: (
+    fullName: string,
+    email: string,
+    password: string,
+    confirmPassword: string
+  ) => Promise<{ ok: boolean; email?: string; role?: string }>;
   logout: () => void;
   setTenantId: (tenant: string) => void;
   clearError: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+const extractApiError = (err: any, fallback: string): string => {
+  if (err?.response?.data?.detail) {
+    if (typeof err.response.data.detail === 'string') {
+      return err.response.data.detail;
+    }
+    if (Array.isArray(err.response.data.detail)) {
+      return err.response.data.detail.map((d: any) => d.msg || d.detail).join('; ');
+    }
+  }
+  return err?.message || fallback;
+};
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('retail_bi_token'));
@@ -32,14 +54,16 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
+  const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('login');
 
-  const openLoginModal = () => {
-    clearError();
+  const openLoginModal = (mode: AuthModalMode = 'login') => {
+    setError(null);
+    setAuthModalMode(mode);
     setIsLoginModalOpen(true);
   };
 
   const closeLoginModal = () => {
-    clearError();
+    setError(null);
     setIsLoginModalOpen(false);
   };
 
@@ -58,6 +82,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   useEffect(() => {
     const handleUnauthorized = () => {
       logout();
+      setAuthModalMode('login');
       setIsLoginModalOpen(true);
     };
     window.addEventListener('auth:unauthorized', handleUnauthorized);
@@ -108,7 +133,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     try {
       const resp = await apiService.login({
         username: email.trim(),
-        password: password,
+        password,
       });
 
       setToken(resp.access_token);
@@ -128,18 +153,30 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       return true;
     } catch (err: any) {
       setIsLoading(false);
-      let detail = 'Authentication failed. Please check credentials.';
-      if (err.response?.data?.detail) {
-        if (typeof err.response.data.detail === 'string') {
-          detail = err.response.data.detail;
-        } else if (Array.isArray(err.response.data.detail)) {
-          detail = err.response.data.detail.map((d: any) => d.msg || d.detail).join('; ');
-        }
-      } else if (err.message) {
-        detail = err.message;
-      }
-      setError(detail);
+      setError(extractApiError(err, 'Authentication failed. Please check credentials.'));
       return false;
+    }
+  };
+
+  const signup = async (
+    fullName: string,
+    email: string,
+    password: string,
+    confirmPassword: string
+  ): Promise<{ ok: boolean; email?: string; role?: string }> => {
+    setError(null);
+    try {
+      const created = await apiService.signup({
+        full_name: fullName.trim(),
+        email: email.trim().toLowerCase(),
+        password,
+        confirm_password: confirmPassword,
+        tenant_id: tenantId || 'TENANT_DEFAULT',
+      });
+      return { ok: true, email: created.email, role: created.role };
+    } catch (err: any) {
+      setError(extractApiError(err, 'Account registration failed. Please review your details.'));
+      return { ok: false };
     }
   };
 
@@ -155,9 +192,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         isLoading,
         error,
         isLoginModalOpen,
+        authModalMode,
         openLoginModal,
         closeLoginModal,
+        setAuthModalMode,
         login,
+        signup,
         logout,
         setTenantId,
         clearError,
@@ -168,9 +208,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   );
 };
 
-export const useAuth = (): AuthContextType => {
+export const useAuth = () => {
   const context = useContext(AuthContext);
-  if (!context) {
+  if (context === undefined) {
     throw new Error('useAuth must be used within an AuthProvider');
   }
   return context;

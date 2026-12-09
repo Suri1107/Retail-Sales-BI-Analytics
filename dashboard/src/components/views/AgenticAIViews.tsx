@@ -244,8 +244,8 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
   if (!isAuthenticated) {
     return (
       <AuthRequiredState
-        title="Agentic AI Intelligence Layer Requires Sign-In"
-        description="Sign in to access tenant-isolated natural-language BI Q&A, anomaly detection, ML advisory recommendations, and human-approved workflows."
+        title="Agentic AI Intelligence Layer Requires Log-In"
+        description="Log in to access tenant-isolated natural-language BI Q&A, anomaly detection, ML advisory recommendations, and human-approved workflows."
       />
     );
   }

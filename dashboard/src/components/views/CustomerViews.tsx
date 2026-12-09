@@ -49,7 +49,7 @@ export const CustomerViews: React.FC<CustomerViewsProps> = ({ viewType, refreshT
     return (
       <AuthRequiredState
         title="Customer Directory Authentication Required"
-        description="Please sign in to inspect customer accounts, cohort retention curves, and monetary spend ranking."
+        description="Please log in to inspect customer accounts, cohort retention curves, and monetary spend ranking."
       />
     );
   }

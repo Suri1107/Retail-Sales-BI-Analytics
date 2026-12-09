@@ -2,6 +2,7 @@ import axios from 'axios';
 import {
   TokenResponse,
   User,
+  PublicSignupRequest,
   SalesOverview,
   DailySalesResponse,
   MonthlySalesResponse,
@@ -109,6 +110,11 @@ export const apiService = {
 
   async getCurrentUser(): Promise<User> {
     const response = await apiClient.get<User>('/auth/me');
+    return response.data;
+  },
+
+  async signup(payload: PublicSignupRequest): Promise<UserSummaryItem> {
+    const response = await apiClient.post<UserSummaryItem>('/auth/signup', payload);
     return response.data;
   },
 

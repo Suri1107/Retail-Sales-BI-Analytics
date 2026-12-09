@@ -69,7 +69,7 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({ refreshTrigger }) =>
     return (
       <AuthRequiredState
         title="Customer RFM Authentication Required"
-        description="Please sign in to analyze customer lifetime value (LTV), repeat buyer conversion, and recency distribution."
+        description="Please log in to analyze customer lifetime value (LTV), repeat buyer conversion, and recency distribution."
       />
     );
   }

@@ -125,7 +125,7 @@ export const ReportsViews: React.FC<ReportsViewsProps> = ({ viewType, refreshTri
     return (
       <AuthRequiredState
         title="Financial Reports Authentication Required"
-        description="Please sign in to view executive P&L financial statements, persisted report snapshots, and saved analytics configurations."
+        description="Please log in to view executive P&L financial statements, persisted report snapshots, and saved analytics configurations."
       />
     );
   }

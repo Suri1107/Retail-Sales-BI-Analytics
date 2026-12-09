@@ -156,7 +156,7 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ viewType, refreshTrigger
     return (
       <AuthRequiredState
         title="Administration Persistence Authentication Required"
-        description="Please sign in to view login history, activity audit trails, user accounts, and saved preferences."
+        description="Please log in to view login history, activity audit trails, user accounts, and saved preferences."
       />
     );
   }

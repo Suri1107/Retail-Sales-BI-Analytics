@@ -48,7 +48,7 @@ export const SalesViews: React.FC<SalesViewsProps> = ({ viewType, refreshTrigger
     return (
       <AuthRequiredState
         title="Commercial Sales Authentication Required"
-        description="Please sign in to inspect orders, fulfillment records, and revenue reconciliation ledger."
+        description="Please log in to inspect orders, fulfillment records, and revenue reconciliation ledger."
       />
     );
   }

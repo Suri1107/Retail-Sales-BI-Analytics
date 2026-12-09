@@ -74,7 +74,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = ({ refreshTrigger }) => {
     return (
       <AuthRequiredState
         title="Sales Trends Authentication Required"
-        description="Please sign in to view commercial revenue trajectories, gross billing progression, and temporal invoice velocity."
+        description="Please log in to view commercial revenue trajectories, gross billing progression, and temporal invoice velocity."
       />
     );
   }

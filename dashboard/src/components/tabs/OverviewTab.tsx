@@ -139,7 +139,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
     return (
       <AuthRequiredState
         title="Executive Overview Authentication Required"
-        description="Please sign in to access tenant-scoped commercial performance, executive KPI cards, revenue trajectories, and operational health."
+        description="Please log in to access tenant-scoped commercial performance, executive KPI cards, revenue trajectories, and operational health."
       />
     );
   }

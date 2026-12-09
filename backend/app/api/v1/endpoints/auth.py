@@ -25,6 +25,7 @@ from backend.app.schemas.persistence import (
     ActivityLogResponse,
     LoginHistoryItem,
     LoginHistoryResponse,
+    PublicSignupRequest,
     TenantSettingsRequest,
     TenantSettingsResponse,
     UserListResponse,
@@ -47,6 +48,11 @@ login_rate_limiter = SlidingWindowRateLimiter(
     max_attempts=settings.AUTH_RATE_LIMIT_MAX_ATTEMPTS,
     window_seconds=settings.AUTH_RATE_LIMIT_WINDOW_SECONDS,
 )
+signup_rate_limiter = SlidingWindowRateLimiter(
+    max_attempts=settings.AUTH_RATE_LIMIT_MAX_ATTEMPTS,
+    window_seconds=settings.AUTH_RATE_LIMIT_WINDOW_SECONDS,
+)
+SELF_SIGNUP_DEFAULT_ROLE = "ANALYST"
 
 
 class TokenResponse(BaseModel):
@@ -219,6 +225,109 @@ async def get_current_user_profile(
         email=current_user.email,
         tenant_id=current_user.tenant_id,
         role=current_user.role,
+    )
+
+
+@router.post(
+    "/signup",
+    response_model=UserSummaryItem,
+    status_code=status.HTTP_201_CREATED,
+    summary="Self-service Create Account (assigns non-privileged ANALYST role)",
+)
+async def signup_new_account(
+    request: Request,
+    payload: PublicSignupRequest,
+    db: AsyncSession = Depends(get_db_session),
+):
+    """Creates a tenant-scoped account using Argon2id hashing with safe default ANALYST role."""
+    ip_addr = request.client.host if request and request.client else "unknown"
+    rl_key = f"signup:{ip_addr}"
+    allowed, retry_after = signup_rate_limiter.check_allowed(rl_key)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many account creation attempts. Please retry later.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+    is_valid_pw, pw_msg = validate_password_strength(payload.password)
+    if not is_valid_pw:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=pw_msg)
+
+    tenant_id = payload.tenant_id.strip()
+    tenant_res = await db.execute(
+        text("SELECT tenant_id, is_active FROM app_tenants WHERE tenant_id = :tenant_id LIMIT 1;"),
+        {"tenant_id": tenant_id},
+    )
+    tenant_row = tenant_res.mappings().first()
+    if not tenant_row or not tenant_row["is_active"]:
+        signup_rate_limiter.record_failure(rl_key)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Selected tenant is invalid or inactive.",
+        )
+
+    email = payload.email.strip().lower()
+    dup = await db.execute(
+        text("SELECT user_id FROM app_users WHERE LOWER(email) = :email LIMIT 1;"),
+        {"email": email},
+    )
+    if dup.mappings().first():
+        signup_rate_limiter.record_failure(rl_key)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists.",
+        )
+
+    new_user_id = f"usr_{uuid.uuid4().hex[:12]}"
+    pw_hash = hash_password(payload.password)
+    full_name = payload.full_name.strip()
+    safe_role = SELF_SIGNUP_DEFAULT_ROLE  # Strictly non-ADMIN default role
+
+    await db.execute(
+        text(
+            """
+            INSERT INTO app_users (
+                user_id, tenant_id, email, password_hash, full_name, user_role, is_active
+            ) VALUES (
+                :user_id, :tenant_id, :email, :password_hash, :full_name, :user_role, TRUE
+            );
+            """
+        ),
+        {
+            "user_id": new_user_id,
+            "tenant_id": tenant_id,
+            "email": email,
+            "password_hash": pw_hash,
+            "full_name": full_name,
+            "user_role": safe_role,
+        },
+    )
+    try:
+        await record_activity(
+            db,
+            tenant_id,
+            new_user_id,
+            safe_role,
+            action_type="USER_SELF_REGISTER",
+            resource_type="USER",
+            resource_id=new_user_id,
+            details={"email": email, "assigned_role": safe_role},
+            ip_address=ip_addr if ip_addr != "unknown" else None,
+        )
+    except Exception:
+        pass
+    await db.commit()
+
+    return UserSummaryItem(
+        user_id=new_user_id,
+        tenant_id=tenant_id,
+        email=email,
+        full_name=full_name,
+        role=safe_role,
+        is_active=True,
+        created_at="",
+        last_login_at=None,
     )
 
 

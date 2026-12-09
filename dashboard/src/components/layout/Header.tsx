@@ -8,18 +8,19 @@ import {
   HelpCircle,
   RefreshCw,
   User,
+  UserPlus,
   LogOut,
   Volume2,
   VolumeX,
   Menu,
 } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { AuthModalMode, useAuth } from '../../context/AuthContext';
 import { useSound } from '../../context/SoundContext';
 
 interface HeaderProps {
   onRefresh: () => void;
   isRefreshing?: boolean;
-  onOpenLoginModal: () => void;
+  onOpenLoginModal: (mode?: AuthModalMode) => void;
   onOpenMobileMenu?: () => void;
 }
 
@@ -115,7 +116,7 @@ export const Header: React.FC<HeaderProps> = ({
           <span className="hidden sm:inline">Sync Data</span>
         </button>
 
-        {/* Sign In / User Profile */}
+        {/* Log In / User Profile */}
         {isAuthenticated && user ? (
           <motion.div
             initial={shouldReduceMotion ? false : { opacity: 0, x: 8 }}
@@ -137,19 +138,28 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               onClick={logout}
               className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
-              title="Sign Out"
+              title="Log Out"
             >
               <LogOut className="w-4 h-4" />
             </button>
           </motion.div>
         ) : (
-          <button
-            onClick={onOpenLoginModal}
-            className="flex items-center gap-2 px-4 py-1.5 rounded-lg bg-[#152747] hover:bg-[#1E3764] text-xs font-semibold text-white shadow-sm transition-all active:scale-95"
-          >
-            <User className="w-3.5 h-3.5" />
-            <span>Sign In</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => onOpenLoginModal('login')}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#152747] hover:bg-[#1E3764] text-xs font-semibold text-white shadow-sm transition-all"
+            >
+              <User className="w-3.5 h-3.5" />
+              <span>Log In</span>
+            </button>
+            <button
+              onClick={() => onOpenLoginModal('register')}
+              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#E2E8F0] hover:bg-slate-50 text-xs font-semibold text-[#2855B8] shadow-sm transition-all"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>Create Account</span>
+            </button>
+          </div>
         )}
       </div>
     </header>

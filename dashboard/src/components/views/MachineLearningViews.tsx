@@ -227,7 +227,7 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
     return (
       <AuthRequiredState
         title="Machine Learning Analytics Authentication Required"
-        description="Please sign in to inspect customer behavioral segmentation, time-series revenue forecasts, purchase propensity, and product affinity recommendations."
+        description="Please log in to inspect customer behavioral segmentation, time-series revenue forecasts, purchase propensity, and product affinity recommendations."
       />
     );
   }

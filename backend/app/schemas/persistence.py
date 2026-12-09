@@ -1,7 +1,7 @@
 """Pydantic schemas for Milestone 11 Complete Data Persistence Architecture."""
 
 from typing import Any, Dict, List, Literal, Optional
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 
 # ==============================================================================
@@ -12,6 +12,25 @@ class UserRegisterRequest(BaseModel):
     password: str = Field(..., min_length=12)
     full_name: str = Field(..., min_length=2, max_length=255)
     role: Literal["ADMIN", "ANALYST", "AUDITOR", "OPERATOR"] = "ANALYST"
+
+
+class PublicSignupRequest(BaseModel):
+    """Self-service registration schema: forbids client-supplied role assignment."""
+    model_config = ConfigDict(extra="forbid")
+
+    full_name: str = Field(..., min_length=2, max_length=255)
+    email: EmailStr
+    password: str = Field(..., min_length=12, max_length=128)
+    confirm_password: str = Field(..., min_length=12, max_length=128)
+    tenant_id: str = Field(default="TENANT_DEFAULT", min_length=1, max_length=64)
+
+    @model_validator(mode="after")
+    def verify_passwords_match(self) -> "PublicSignupRequest":
+        if not self.full_name.strip() or len(self.full_name.strip()) < 2:
+            raise ValueError("Full name must contain at least 2 non-whitespace characters.")
+        if self.password != self.confirm_password:
+            raise ValueError("Password and confirm password do not match.")
+        return self
 
 
 class UserSummaryItem(BaseModel):

@@ -98,7 +98,7 @@ export const DataQualityTab: React.FC<DataQualityTabProps> = ({ refreshTrigger }
     return (
       <AuthRequiredState
         title="Data Quality Audit Authentication Required"
-        description="Please sign in to inspect Medallion 3-stage validation gates, conformed bitmask records, and quarantine audit logs."
+        description="Please log in to inspect Medallion 3-stage validation gates, conformed bitmask records, and quarantine audit logs."
       />
     );
   }

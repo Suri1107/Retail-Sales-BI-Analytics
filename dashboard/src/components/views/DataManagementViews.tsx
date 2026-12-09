@@ -225,7 +225,7 @@ export const DataManagementViews: React.FC<DataManagementViewsProps> = ({ viewTy
     return (
       <AuthRequiredState
         title="Data Management Authentication Required"
-        description="Please sign in to inspect dataset versions, staging manifests, and file upload registries."
+        description="Please log in to inspect dataset versions, staging manifests, and file upload registries."
       />
     );
   }

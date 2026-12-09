@@ -82,7 +82,7 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({ refreshTrigger }) => {
     return (
       <AuthRequiredState
         title="Product Velocity Authentication Required"
-        description="Please sign in to inspect top-moving SKUs, average selling price (ASP), and return volume velocity."
+        description="Please log in to inspect top-moving SKUs, average selling price (ASP), and return volume velocity."
       />
     );
   }

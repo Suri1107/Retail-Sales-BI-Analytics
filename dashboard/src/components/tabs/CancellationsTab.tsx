@@ -68,7 +68,7 @@ export const CancellationsTab: React.FC<CancellationsTabProps> = ({ refreshTrigg
     return (
       <AuthRequiredState
         title="Cancellations & Churn Authentication Required"
-        description="Please sign in to reconcile credit note cancellations ('C' prefix) with strict isolation of non-commercial adjustments."
+        description="Please log in to reconcile credit note cancellations ('C' prefix) with strict isolation of non-commercial adjustments."
       />
     );
   }

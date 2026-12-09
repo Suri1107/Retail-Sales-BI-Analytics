@@ -69,7 +69,7 @@ export const GeographyTab: React.FC<GeographyTabProps> = ({ refreshTrigger }) =>
     return (
       <AuthRequiredState
         title="Geographical Market Authentication Required"
-        description="Please sign in to inspect cross-border distribution, regional net turnover, and territorial return rates."
+        description="Please log in to inspect cross-border distribution, regional net turnover, and territorial return rates."
       />
     );
   }
