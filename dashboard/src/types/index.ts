@@ -321,8 +321,34 @@ export interface DataQualityExceptionResponse {
 }
 
 // ==============================================================================
-// Machine Learning Dashboard Interfaces (Preliminary / Heuristic)
+// Machine Learning Dashboard & Agentic Advisory Interfaces
 // ==============================================================================
+export interface AdvisoryAction {
+  action_code: string;
+  title: string;
+  rationale: string;
+  priority: 'LOW' | 'MEDIUM' | 'HIGH';
+  target_entity?: string | null;
+  advisory_only: boolean;
+}
+
+export interface AgenticModelMetadata {
+  model_name?: string | null;
+  model_version_id?: string | null;
+  model_algorithm?: string | null;
+  is_heuristic?: boolean;
+  prediction_id?: string | null;
+  prediction_timestamp?: string | null;
+  dataset_upload_id?: string | null;
+  dataset_fencing_token?: number | null;
+  confidence_score?: number | null;
+  confidence_note?: string | null;
+  model_limitations?: string[];
+  explainable_insights?: string[];
+  suggested_actions?: AdvisoryAction[];
+  evaluation_summary?: Record<string, any> | null;
+}
+
 export interface CustomerSegmentItem {
   customer_id: number;
   country?: string;
@@ -332,6 +358,7 @@ export interface CustomerSegmentItem {
   return_rate_pct: number;
   segment_label: string;
   recommended_action: string;
+  cluster_confidence?: number | null;
 }
 
 export interface SegmentationSummary {
@@ -339,13 +366,9 @@ export interface SegmentationSummary {
   segment_counts: Record<string, number>;
 }
 
-export interface CustomerSegmentationResponse {
+export interface CustomerSegmentationResponse extends AgenticModelMetadata {
   summary: SegmentationSummary;
   items: CustomerSegmentItem[];
-  model_version_id?: string | null;
-  model_algorithm?: string | null;
-  is_heuristic?: boolean;
-  prediction_id?: string | null;
 }
 
 export interface ForecastPoint {
@@ -356,23 +379,19 @@ export interface ForecastPoint {
   confidence_interval: number;
 }
 
-export interface SalesForecastResponse {
+export interface SalesForecastResponse extends AgenticModelMetadata {
   tenant_id: string;
   forecast_horizon_days: number;
   historical_baseline_daily_avg: number;
   trend_direction: string;
   forecast_points: ForecastPoint[];
-  model_version_id?: string | null;
-  model_algorithm?: string | null;
-  is_heuristic?: boolean;
-  prediction_id?: string | null;
 }
 
 export interface PurchasePredictionRequest {
   customer_id: number;
 }
 
-export interface PurchasePredictionResponse {
+export interface PurchasePredictionResponse extends AgenticModelMetadata {
   tenant_id: string;
   customer_id: number;
   purchase_propensity_score: number;
@@ -380,10 +399,6 @@ export interface PurchasePredictionResponse {
   risk_tier: string;
   predicted_order_value_next_30d: number;
   key_drivers: string[];
-  model_version_id?: string | null;
-  model_algorithm?: string | null;
-  is_heuristic?: boolean;
-  prediction_id?: string | null;
 }
 
 export interface RecommendedProduct {
@@ -393,16 +408,12 @@ export interface RecommendedProduct {
   recommendation_basis: string;
 }
 
-export interface ProductRecommendationResponse {
+export interface ProductRecommendationResponse extends AgenticModelMetadata {
   tenant_id: string;
   query_stock_code: string | null;
   query_customer_id: number | null;
   recommendations: RecommendedProduct[];
   total_recommendations: number;
-  model_version_id?: string | null;
-  model_algorithm?: string | null;
-  is_heuristic?: boolean;
-  prediction_id?: string | null;
 }
 
 // ==============================================================================

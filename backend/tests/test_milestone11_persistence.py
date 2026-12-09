@@ -526,35 +526,60 @@ async def test_analytics_saved_configs_and_report_generation(monkeypatch, tmp_pa
 async def test_reproducible_ml_training_and_artifact_storage(monkeypatch, tmp_path, model_name, expected_file):
     monkeypatch.setattr(settings, "STORAGE_ROOT", tmp_path)
 
-    # Deterministic synthetic Gold-view rows sufficient for all 4 trainers (>= 20 days/customers)
+    # Deterministic synthetic Gold-view & temporal rows sufficient for all 4 trainers
     cust_rows = [
         {
             "customer_id": 1000 + i,
+            "first_purchase_date": f"2011-05-{(i % 28) + 1:02d}",
             "last_purchase_date": f"2011-11-{(i % 28) + 1:02d}",
             "total_orders": (i % 15) + 1,
-            "net_monetary_value": float(120 + i * 55),
+            "net_monetary_value": float(-50 if i == 0 else 120 + i * 55),
             "return_rate_pct": float((i % 5) * 2.5),
         }
-        for i in range(40)
+        for i in range(45)
     ]
     ts_rows = [
         {
-            "sales_date": f"2011-11-{d + 1:02d}",
+            "sales_date": f"2011-{10 + (d // 28):02d}-{(d % 28) + 1:02d}",
             "net_commercial_revenue": float(2000 + d * 80 + (d % 5) * 120),
+            "total_invoices": 20 + (d % 7),
         }
-        for d in range(28)
+        for d in range(56)
     ]
     prod_rows = [
         {
             "stock_code": f"SKU{100 + idx}",
-            "description": f"Gift Item {idx}",
-            "net_revenue": float(5000 - idx * 150),
+            "description": f"Regency Gift Tea Cup {idx}" if idx % 2 == 0 else f"Vintage Ceramic Vase {idx}",
+            "total_quantity_sold": 200 - idx * 5,
+            "gross_revenue": float(5500 - idx * 140),
+            "total_quantity_refunded": idx % 4,
+            "refund_value": float((idx % 4) * 10),
+            "net_revenue": float(5000 - idx * 140),
             "orders_count": 100 - idx * 3,
+            "average_selling_price": float(12.5 + idx * 0.5),
         }
-        for idx in range(20)
+        for idx in range(25)
     ]
+    # Chronological temporal transactions spanning 2011-05-01 .. 2011-11-28 (over 200 days)
+    temporal_rows = []
+    for cid_idx in range(35):
+        cid = 1000 + cid_idx
+        for m in (5, 7, 9, 10, 11):
+            if (cid_idx + m) % 2 == 0 or m == 5:
+                temporal_rows.append({
+                    "customer_id": cid,
+                    "sales_date": f"2011-{m:02d}-{(cid_idx % 25) + 1:02d}",
+                    "commercial_orders": 1 + (cid_idx % 3),
+                    "gross_spend": float(150 + cid_idx * 10),
+                    "refund_amount": float((cid_idx % 3) * 5),
+                    "net_spend": float(140 + cid_idx * 10),
+                })
 
     def responder(sql, params):
+        if "SHOW FULL TABLES LIKE 'v_gold_ml_customer_daily_activity'" in sql:
+            return [{"Tables_in_retail_sales_db": "v_gold_ml_customer_daily_activity"}]
+        if "FROM v_gold_ml_customer_daily_activity" in sql:
+            return temporal_rows
         if "FROM tenant_dataset_active_version" in sql:
             return [{"active_upload_id": "BOOTSTRAP_V1", "active_fencing_token": 1}]
         if "FROM v_gold_customer_rfm_segmentation" in sql:

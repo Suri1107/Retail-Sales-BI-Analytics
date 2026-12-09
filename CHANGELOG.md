@@ -2,6 +2,18 @@
 
 All notable milestones and verified changes for the **Retail Sales BI Analytics Platform** are documented below.
 
+## [Milestone 12] — Actual Machine Learning Training, Evaluation & Agentic AI Readiness
+- Pinned core ML dependencies (`scikit-learn==1.9.1`, `scipy==1.18.1`, `statsmodels==0.15.0`, `joblib==1.6.0`) and runtime packages in `backend/requirements.txt`.
+- Replaced single-model training prototypes with modular benchmarked suites under `backend/app/services/ml_trainers/` (`forecasting.py`, `segmentation.py`, `propensity.py`, `recommendation.py`, `common.py`), generating `.joblib` pipelines + JSON manifests + charts under `storage/models/` (excluded from Git) and verifying SHA-256 checksums before loading artifacts in `backend/app/services/ml_service.py`.
+- Upgraded `MLTrainRequest` (`activate=False` default) and `MachineLearningViews.tsx` so trained candidates register without auto-activating before user approval.
+- Extended prediction schemas (`backend/app/schemas/ml.py`, `dashboard/src/types/index.ts`) with future Agentic AI advisory fields (`model_name`, `prediction_timestamp`, `dataset_upload_id`, `confidence_score`, `model_limitations`, `explainable_insights`, `suggested_actions` with `advisory_only=True`).
+- Executed single-domain benchmarks against `retail_sales_db`:
+  - `SALES_FORECAST` (`MDL_SALE_53334D3DFE`, RandomForest vs baselines; simple heuristic baseline still outperformed on Q4 61-step WAPE `22.67%` vs `31.37%`).
+  - `CUSTOMER_SEGMENTATION` (`MDL_CUST_5906AFE772`, `KMeans K=5`, `Silhouette=0.3892`, `Bootstrap ARI=0.9816`, refund-safe signed-log handling of `44` negative-net-spend accounts).
+  - `PRODUCT_RECOMMENDATION` (`MDL_PROD_B372BF8302`, `ContentVelocityHybrid` over `3,898` commercial SKUs, `16.75%` coverage, `1.87%` avg refund rate; honestly labeled content similarity pending approved basket view).
+  - `PURCHASE_PROPENSITY` strictly gated (`HTTP 412 TEMPORAL_SNAPSHOT_VIEW_REQUIRED`) so lifetime `total_orders >= 2` is never substituted for future 30-day temporal prediction.
+- Verified `124` backend pytest tests passing, `tsc --noEmit` & Vite production build passing, and documented full benchmark comparisons in `docs/milestones/MILESTONE_12_TRAINING_REPORT.md`.
+
 ## [Milestone 11] — Complete Data Persistence Architecture
 - Added additive MySQL persistence schema (`sql/migrations/007_create_persistence_architecture.sql`), least-privilege grants (`sql/provisioning/04_grant_persistence_tables.sql`), and controlled deployment runner (`scripts/deploy_milestone11_persistence.py`): `app_user_login_history`, `app_user_activity_logs`, `app_user_preferences`, `app_tenant_settings`, `tenant_dataset_file_archive`, `analytics_saved_configs`, `analytics_generated_reports`, `ml_model_registry` (with 4 baseline heuristic seeds), and `ml_prediction_history`.
 - Implemented persistent user registration (`POST /api/v1/auth/register`), user management (`/users`, `/users/{user_id}`), `app_users.last_login_at` updates, login history (`/login-history`), activity audit logs (`/activity`), dashboard preferences (`/preferences`), and tenant settings (`/tenant-settings`) in `backend/app/api/v1/endpoints/auth.py` and `backend/app/services/audit_service.py`.

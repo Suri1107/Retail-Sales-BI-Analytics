@@ -224,9 +224,10 @@ class MLModelRegistryListResponse(BaseModel):
 class MLTrainRequest(BaseModel):
     model_name: MLModelName
     version_tag: Optional[str] = Field(default=None, max_length=64)
-    activate: bool = True
+    activate: bool = False
     random_seed: int = 42
     n_clusters: int = Field(default=5, ge=3, le=8)
+    candidate_algorithm: Optional[str] = Field(default=None, max_length=64)
 
 
 class MLTrainResponse(BaseModel):

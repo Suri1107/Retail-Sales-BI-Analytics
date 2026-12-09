@@ -12,6 +12,7 @@
 - **Milestone 9:** Backend dataset lifecycle & ML readiness completion
 - **Milestone 10:** End-to-end frontend-backend integration & verification
 - **Milestone 11:** Complete data persistence architecture, archival, audit, saved analytics/reports, reproducible ML registry & UI integration
+- **Milestone 12:** Actual ML training, benchmarking, leakage prevention & Agentic AI advisory integration (Domains 1, 2, 4 evaluated; Domain 3 temporal view pending approval)
 
 ## Recovered Sanitized Reports
 - [Final Implementation Blueprint](FINAL_IMPLEMENTATION_BLUEPRINT.md)
@@ -19,3 +20,5 @@
 - [Milestone 10 Integration Report](MILESTONE_10_INTEGRATION_REPORT.md)
 - [Data Storage & Persistence Audit Report](DATA_STORAGE_AND_PERSISTENCE_AUDIT_REPORT.md)
 - [Milestone 11 Complete Persistence Report](MILESTONE_11_PERSISTENCE_REPORT.md)
+- [Milestone 12 ML Training & Evaluation Plan](MILESTONE_12_TRAINING_PLAN.md)
+- [Milestone 12 ML Training & Evaluation Report](MILESTONE_12_TRAINING_REPORT.md)

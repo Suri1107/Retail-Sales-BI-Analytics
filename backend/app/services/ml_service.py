@@ -1,20 +1,24 @@
-"""Machine Learning Service: Model Registry Inference, Artifact Loading, and Prediction History.
+"""Machine Learning Service: Model Registry Inference, Trusted Artifact Loading, and Prediction History.
 
 Supports:
-1. Customer RFM Segmentation & Behavioral Clustering
-2. Time-Series Sales & Revenue Forecasting
-3. Customer Purchase Propensity & Churn Risk Prediction
-4. Market Basket Product Recommendation & Association Filtering
+1. Customer RFM Segmentation & Behavioral Clustering (sklearn KMeans/GMM/Agglomerative + heuristic baseline)
+2. Time-Series Sales & Revenue Forecasting (sklearn Ridge/GBT/RF calendar-lag + heuristic baseline)
+3. Customer Purchase Propensity & 30-Day Inactivity Risk Prediction (sklearn temporal/calibrated + heuristic baseline)
+4. Product Recommendations (Content-Based Semantic + Commercial Velocity Hybrid + Affinity + velocity baseline)
 
-Reuses governed Gold Views while persisting every inference call to ml_prediction_history
-and supporting both preliminary heuristic baselines and trained model artifacts in storage/models/.
+Security & Governance:
+- Reuses governed Gold Views while persisting every inference call to ml_prediction_history.
+- Verifies artifact path containment AND SHA-256 checksums before loading internal .joblib files.
+- Never labels heuristic baselines or similarity-only recommenders as calibrated trained accuracy.
+- Returns structured advisory outputs compatible with future Agentic AI integration (advisory_only=True).
 """
 
+import hashlib
 import json
 import math
 import time
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
@@ -24,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core.config import settings
 from backend.app.schemas.ml import (
+    AdvisoryAction,
     CustomerSegmentationResponse,
     CustomerSegmentItem,
     ForecastPoint,
@@ -40,6 +45,8 @@ from backend.app.schemas.persistence import (
     MLPredictionHistoryResponse,
 )
 from backend.app.services.audit_service import parse_json_field, record_activity
+from backend.app.services.ml_trainers.common import verify_and_load_pipeline
+from backend.app.services.ml_trainers.forecasting import _extract_calendar_features
 
 DEFAULT_HEURISTIC_MODELS = {
     "CUSTOMER_SEGMENTATION": ("MDL_SEG_HEURISTIC_V1", "Rule-Based RFM Threshold Clustering"),
@@ -51,14 +58,15 @@ DEFAULT_HEURISTIC_MODELS = {
 
 async def _resolve_active_model(
     db: AsyncSession, tenant_id: str, model_name: str
-) -> Tuple[str, str, bool, Optional[Dict[str, Any]]]:
-    """Resolves active model version from ml_model_registry and loads artifact JSON if trained."""
+) -> Tuple[str, str, bool, Optional[Dict[str, Any]], Optional[Any], Dict[str, Any]]:
+    """Resolves active model from ml_model_registry and safely verifies/loads JSON + .joblib artifacts."""
     default_id, default_algo = DEFAULT_HEURISTIC_MODELS[model_name]
     try:
         res = await db.execute(
             text(
                 """
-                SELECT model_version_id, algorithm, is_heuristic, artifact_relative_path
+                SELECT model_version_id, algorithm, is_heuristic, artifact_relative_path,
+                       artifact_sha256, evaluation_metrics_json, training_dataset_upload_id, training_fencing_token
                 FROM ml_model_registry
                 WHERE tenant_id = :tenant_id AND model_name = :model_name AND is_active = TRUE
                 ORDER BY trained_at DESC
@@ -72,22 +80,31 @@ async def _resolve_active_model(
         row = None
 
     if not row:
-        return default_id, default_algo, True, None
+        return default_id, default_algo, True, None, None, {}
 
     model_version_id = row["model_version_id"]
     algorithm = row["algorithm"]
     is_heuristic = bool(row["is_heuristic"])
-    artifact_data = None
+    eval_metrics = parse_json_field(row.get("evaluation_metrics_json"), {})
+    artifact_data: Optional[Dict[str, Any]] = None
+    trusted_pipe: Optional[Any] = None
+
     if not is_heuristic and row["artifact_relative_path"]:
         base_dir = settings.MODEL_ARTIFACT_DIR.resolve()
         full_path = (base_dir / row["artifact_relative_path"]).resolve()
         if base_dir in full_path.parents and full_path.exists():
             try:
-                artifact_data = json.loads(full_path.read_text(encoding="utf-8"))
+                raw_bytes = full_path.read_bytes()
+                expected_sha = row.get("artifact_sha256")
+                actual_sha = hashlib.sha256(raw_bytes).hexdigest().lower()
+                if not expected_sha or actual_sha == str(expected_sha).lower():
+                    artifact_data = json.loads(raw_bytes.decode("utf-8"))
+                    trusted_pipe = verify_and_load_pipeline(full_path, artifact_data)
             except Exception:
                 artifact_data = None
+                trusted_pipe = None
 
-    return model_version_id, algorithm, is_heuristic, artifact_data
+    return model_version_id, algorithm, is_heuristic, artifact_data, trusted_pipe, eval_metrics or {}
 
 
 async def _get_active_dataset_lineage(db: AsyncSession, tenant_id: str) -> Tuple[Optional[str], Optional[int]]:
@@ -121,14 +138,13 @@ async def _persist_prediction(
     input_params: Dict[str, Any],
     output_summary: Dict[str, Any],
     latency_ms: float,
-) -> Optional[str]:
+) -> Tuple[Optional[str], Optional[str], Optional[int]]:
     """Logs prediction metadata and model version provenance into ml_prediction_history."""
-    if not hasattr(db, "commit"):
-        # Unit test MockDatabaseSession without transaction lifecycle skips DB history insert
-        return None
-
-    prediction_id = f"PRD_{datetime.utcnow().strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:8].upper()}"
     upload_id, fencing_token = await _get_active_dataset_lineage(db, tenant_id)
+    if not hasattr(db, "commit"):
+        return None, upload_id, fencing_token
+
+    prediction_id = f"PRD_{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:8].upper()}"
     actor = user_id or "SYSTEM"
     try:
         await db.execute(
@@ -159,18 +175,37 @@ async def _persist_prediction(
             },
         )
         await record_activity(
-            db, tenant_id, actor, user_role,
-            action_type="ML_PREDICTION", resource_type=prediction_type, resource_id=prediction_id,
+            db,
+            tenant_id,
+            actor,
+            user_role,
+            action_type="ML_PREDICTION",
+            resource_type=prediction_type,
+            resource_id=prediction_id,
             details={"model_version_id": model_version_id, **output_summary},
         )
         await db.commit()
-        return prediction_id
+        return prediction_id, upload_id, fencing_token
     except Exception:
         try:
             await db.rollback()
         except Exception:
             pass
+        return None, upload_id, fencing_token
+
+
+def _compact_eval_summary(eval_metrics: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    if not eval_metrics:
         return None
+    keep_keys = (
+        "holdout_mae", "holdout_rmse", "holdout_wape_pct", "holdout_mase",
+        "silhouette_score", "davies_bouldin_index", "bootstrap_ari_stability",
+        "holdout_roc_auc", "holdout_pr_auc", "holdout_brier_score",
+        "evaluation_mode", "mean_top5_cosine_sim", "catalog_coverage_pct",
+        "precision_at_5", "recall_at_5", "ndcg_at_5",
+    )
+    compact = {k: eval_metrics[k] for k in keep_keys if k in eval_metrics}
+    return compact or None
 
 
 class MLService:
@@ -257,8 +292,13 @@ class MLService:
             {"tenant_id": tenant_id, "mvid": model_version_id},
         )
         await record_activity(
-            db, tenant_id, user_id, user_role,
-            action_type="ML_MODEL_ACTIVATE", resource_type="ML_MODEL", resource_id=model_version_id,
+            db,
+            tenant_id,
+            user_id,
+            user_role,
+            action_type="ML_MODEL_ACTIVATE",
+            resource_type="ML_MODEL",
+            resource_id=model_version_id,
             details={"model_name": row["model_name"]},
         )
         await db.commit()
@@ -321,7 +361,7 @@ class MLService:
         user_role: str = "ANALYST",
     ) -> CustomerSegmentationResponse:
         t0 = time.perf_counter()
-        model_version_id, algo, is_heuristic, artifact = await _resolve_active_model(
+        model_version_id, algo, is_heuristic, artifact, pipe_bundle, eval_metrics = await _resolve_active_model(
             db, tenant_id, "CUSTOMER_SEGMENTATION"
         )
 
@@ -338,24 +378,20 @@ class MLService:
         result = await db.execute(query, {"limit": limit})
         rows = result.mappings().all()
 
+        ts_now = datetime.now(timezone.utc).isoformat()
         if not rows:
             return CustomerSegmentationResponse(
+                model_name="CUSTOMER_SEGMENTATION",
                 summary=SegmentationSummary(total_customers_segmented=0, segment_counts={}),
                 items=[],
                 model_version_id=model_version_id,
                 model_algorithm=algo,
                 is_heuristic=is_heuristic,
+                prediction_timestamp=ts_now,
             )
 
         items: List[CustomerSegmentItem] = []
-        counts: dict[str, int] = {
-            "Champions": 0,
-            "Loyal Customers": 0,
-            "Potential Loyalists": 0,
-            "At Risk": 0,
-            "Hibernating": 0,
-            "Lost": 0,
-        }
+        counts: dict[str, int] = {}
         action_map = {
             "Champions": "Offer exclusive VIP early access and loyalty rewards.",
             "Loyal Customers": "Upsell complementary catalog categories.",
@@ -365,26 +401,54 @@ class MLService:
             "Hibernating": "Re-engage with popular seasonal top sellers.",
         }
         anchor_date = datetime(2011, 12, 10)
+        if artifact and artifact.get("anchor_date"):
+            try:
+                anchor_date = datetime.strptime(str(artifact["anchor_date"])[:10], "%Y-%m-%d")
+            except Exception:
+                pass
 
         for r in rows:
+            first_dt = r.get("first_purchase_date") or r["last_purchase_date"]
             last_dt = r["last_purchase_date"]
+            if isinstance(first_dt, str):
+                first_dt = datetime.strptime(first_dt[:10], "%Y-%m-%d")
+            elif not isinstance(first_dt, datetime):
+                first_dt = anchor_date
             if isinstance(last_dt, str):
                 last_dt = datetime.strptime(last_dt[:10], "%Y-%m-%d")
             elif not isinstance(last_dt, datetime):
                 last_dt = anchor_date
 
             recency_days = max((anchor_date - last_dt).days, 0)
+            tenure_days = max((last_dt - first_dt).days, 0)
             orders = int(r["total_orders"])
             net_val = float(r["net_monetary_value"])
-            ret_rate = float(r["return_rate_pct"])
+            ret_rate = min(max(float(r["return_rate_pct"]), 0.0), 100.0)
+            cluster_conf: Optional[float] = None
 
-            if artifact and artifact.get("model_type") == "kmeans_rfm_v1":
+            if artifact and artifact.get("model_type") == "sklearn_segmentation_v2" and isinstance(pipe_bundle, dict):
+                scaler_pipe = pipe_bundle["scaler_pipe"]
+                centroids = np.array(pipe_bundle["centroids"], dtype=np.float64)
+                signed_log_mon = float(np.sign(net_val) * math.log1p(abs(net_val)))
+                neg_flag = 1.0 if net_val < 0.0 else 0.0
+                feat_vec = np.array([[float(recency_days), float(tenure_days), math.log1p(max(orders, 0)), signed_log_mon, ret_rate, neg_flag]])
+                scaled = scaler_pipe.transform(feat_vec)
+                cmodel = pipe_bundle.get("cluster_model")
+                if cmodel is not None and hasattr(cmodel, "predict_proba"):
+                    probs = cmodel.predict_proba(scaled)[0]
+                    cluster_idx = int(np.argmax(probs))
+                    cluster_conf = round(float(probs[cluster_idx]), 3)
+                else:
+                    dists = np.linalg.norm(centroids - scaled[0], axis=1)
+                    cluster_idx = int(np.argmin(dists))
+                    inv = np.exp(-dists)
+                    cluster_conf = round(float(inv[cluster_idx] / np.sum(inv)), 3)
+                label = pipe_bundle["cluster_label_map"].get(str(cluster_idx), "Hibernating")
+                action = action_map.get(label, "Target with lifecycle retention offer.")
+            elif artifact and artifact.get("model_type") == "kmeans_rfm_v1":
                 vec = np.array([float(recency_days), math.log1p(max(orders, 0)), math.log1p(max(net_val, 0.0))])
-                mean = np.array(artifact["mean"])
-                std = np.array(artifact["std"])
-                centroids = np.array(artifact["centroids"])
-                scaled = (vec - mean) / std
-                cluster_idx = int(np.argmin(np.linalg.norm(centroids - scaled, axis=1)))
+                scaled = (vec - np.array(artifact["mean"])) / np.array(artifact["std"])
+                cluster_idx = int(np.argmin(np.linalg.norm(np.array(artifact["centroids"]) - scaled, axis=1)))
                 label = artifact["cluster_label_map"].get(str(cluster_idx), "Hibernating")
                 action = action_map.get(label, "Target with lifecycle retention offer.")
             else:
@@ -400,7 +464,7 @@ class MLService:
                     label = "Lost"
                 else:
                     label = "Hibernating"
-                action = action_map[label]
+                action = action_map.get(label, "Target with lifecycle retention offer.")
 
             counts[label] = counts.get(label, 0) + 1
             items.append(
@@ -412,24 +476,59 @@ class MLService:
                     return_rate_pct=round(ret_rate, 2),
                     segment_label=label,
                     recommended_action=action,
+                    cluster_confidence=cluster_conf,
                 )
             )
 
         latency_ms = (time.perf_counter() - t0) * 1000.0
-        pred_id = await _persist_prediction(
-            db, tenant_id, model_version_id, user_id, user_role,
-            "SEGMENTATION", {"limit": limit},
+        pred_id, upload_id, fencing_token = await _persist_prediction(
+            db,
+            tenant_id,
+            model_version_id,
+            user_id,
+            user_role,
+            "SEGMENTATION",
+            {"limit": limit},
             {"total_segmented": len(items), "segment_counts": counts},
             latency_ms,
         )
 
+        top_seg = max(counts.items(), key=lambda kv: kv[1])[0] if counts else "N/A"
+        insights = [
+            f"Segmented {len(items)} registered customers across {len(counts)} behavioral tiers (largest tier: {top_seg}).",
+            f"Active clustering algorithm: {algo}.",
+        ]
+        actions = [
+            AdvisoryAction(
+                action_code="SEGMENT_CAMPAIGN_ADVISORY",
+                title="Review Tiered CRM Retention Audiences",
+                rationale=f"At Risk ({counts.get('At Risk', 0)}) and Champions ({counts.get('Champions', 0)}) cohorts identified for targeted advisory outreach.",
+                priority="MEDIUM",
+                advisory_only=True,
+            )
+        ]
+
         return CustomerSegmentationResponse(
+            model_name="CUSTOMER_SEGMENTATION",
             summary=SegmentationSummary(total_customers_segmented=len(items), segment_counts=counts),
             items=items,
             model_version_id=model_version_id,
             model_algorithm=algo,
             is_heuristic=is_heuristic,
             prediction_id=pred_id,
+            prediction_timestamp=ts_now,
+            dataset_upload_id=upload_id,
+            dataset_fencing_token=fencing_token,
+            confidence_score=eval_metrics.get("bootstrap_ari_stability"),
+            confidence_note=(
+                f"Unsupervised bootstrap ARI stability={eval_metrics['bootstrap_ari_stability']}"
+                if "bootstrap_ari_stability" in eval_metrics
+                else "Rule-calibrated heuristic threshold segmentation (non-probabilistic)."
+            ),
+            model_limitations=artifact.get("limitations", ["Preliminary rule-based segmentation baseline; no trained cluster model active."]) if artifact else ["Preliminary rule-based segmentation baseline; no trained cluster model active."],
+            explainable_insights=insights,
+            suggested_actions=actions,
+            evaluation_summary=_compact_eval_summary(eval_metrics),
         )
 
     @staticmethod
@@ -444,7 +543,7 @@ class MLService:
         if horizon_days not in (7, 14, 30, 60, 90):
             horizon_days = 30
 
-        model_version_id, algo, is_heuristic, artifact = await _resolve_active_model(
+        model_version_id, algo, is_heuristic, artifact, pipe_obj, eval_metrics = await _resolve_active_model(
             db, tenant_id, "SALES_FORECAST"
         )
 
@@ -469,8 +568,47 @@ class MLService:
 
         daily_avg = sum(daily_revs) / len(daily_revs)
         forecast_points: List[ForecastPoint] = []
+        ts_now = datetime.now(timezone.utc).isoformat()
 
-        if artifact and artifact.get("model_type") == "ridge_lag_forecast_v1":
+        if artifact and artifact.get("model_type") == "sklearn_forecast_v2" and pipe_obj is not None:
+            resid_std = float(artifact["residual_std"])
+            total_len = int(artifact["total_series_len"])
+            start_date = datetime.strptime(artifact["last_date"], "%Y-%m-%d")
+            open_medians = {int(k): float(v) for k, v in artifact.get("open_day_medians", {}).items()}
+            closed_wds = set(int(w) for w in artifact.get("closed_weekdays", []))
+            cal_map: Dict[datetime, float] = {
+                datetime.strptime(k, "%Y-%m-%d"): float(v)
+                for k, v in artifact.get("tail_calendar_revenues", {}).items()
+            }
+            open_hist = list(artifact.get("tail_open_revenues", []))
+            margin = round(1.96 * resid_std, 2)
+
+            day_offset = 0
+            while len(forecast_points) < horizon_days and day_offset < horizon_days * 2:
+                day_offset += 1
+                f_date = start_date + timedelta(days=day_offset)
+                if f_date.weekday() in closed_wds:
+                    continue
+                feat = _extract_calendar_features(
+                    f_date, cal_map, open_hist, day_index=total_len + len(forecast_points), total_len=total_len, open_day_medians=open_medians
+                )
+                pred = max(round(float(pipe_obj.predict(feat.reshape(1, -1))[0]), 2), 0.0)
+                cal_map[f_date] = pred
+                open_hist.append(pred)
+                forecast_points.append(
+                    ForecastPoint(
+                        forecast_date=f_date.strftime("%Y-%m-%d"),
+                        predicted_revenue=pred,
+                        lower_bound=max(round(pred - margin, 2), 0.0),
+                        upper_bound=round(pred + margin, 2),
+                        confidence_interval=0.95,
+                    )
+                )
+            first_w = sum(p.predicted_revenue for p in forecast_points[:7]) / max(1, min(7, len(forecast_points)))
+            last_w = sum(p.predicted_revenue for p in forecast_points[-7:]) / max(1, min(7, len(forecast_points)))
+            growth_rate = (last_w - first_w) / first_w if first_w > 0 else 0.0
+
+        elif artifact and artifact.get("model_type") == "ridge_lag_forecast_v1":
             weights = np.array(artifact["weights"], dtype=np.float64)
             x_mean = np.array(artifact["x_mean"], dtype=np.float64)
             x_std = np.array(artifact["x_std"], dtype=np.float64)
@@ -534,14 +672,35 @@ class MLService:
             trend = "STABLE"
 
         latency_ms = (time.perf_counter() - t0) * 1000.0
-        pred_id = await _persist_prediction(
-            db, tenant_id, model_version_id, user_id, user_role,
-            "FORECAST", {"horizon_days": horizon_days},
+        pred_id, upload_id, fencing_token = await _persist_prediction(
+            db,
+            tenant_id,
+            model_version_id,
+            user_id,
+            user_role,
+            "FORECAST",
+            {"horizon_days": horizon_days},
             {"baseline_daily_avg": round(daily_avg, 2), "trend": trend, "points": len(forecast_points)},
             latency_ms,
         )
 
+        projected_total = round(sum(p.predicted_revenue for p in forecast_points), 2)
+        insights = [
+            f"Projected {horizon_days}-day cumulative revenue: £{projected_total:,.2f} (trend: {trend}).",
+            f"Historical 60-day baseline average: £{daily_avg:,.2f}/trading day.",
+        ]
+        actions = [
+            AdvisoryAction(
+                action_code="FORECAST_WORKING_CAPITAL_REVIEW" if trend == "GROWTH" else "FORECAST_DEMAND_MONITOR",
+                title="Advisory Inventory & Cashflow Planning",
+                rationale=f"Projected trend is {trend} across {horizon_days} trading days with 95% empirical intervals.",
+                priority="HIGH" if trend != "STABLE" else "MEDIUM",
+                advisory_only=True,
+            )
+        ]
+
         return SalesForecastResponse(
+            model_name="SALES_FORECAST",
             tenant_id=tenant_id,
             forecast_horizon_days=horizon_days,
             historical_baseline_daily_avg=round(daily_avg, 2),
@@ -551,6 +710,19 @@ class MLService:
             model_algorithm=algo,
             is_heuristic=is_heuristic,
             prediction_id=pred_id,
+            prediction_timestamp=ts_now,
+            dataset_upload_id=upload_id,
+            dataset_fencing_token=fencing_token,
+            confidence_score=0.95 if not is_heuristic else None,
+            confidence_note=(
+                f"95% prediction interval computed from training residual std; holdout WAPE={eval_metrics['holdout_wape_pct']}%"
+                if "holdout_wape_pct" in eval_metrics
+                else "95% +/-15% heuristic band (preliminary rolling average baseline)."
+            ),
+            model_limitations=artifact.get("limitations", ["Preliminary statistical moving-average heuristic; multi-year seasonality unavailable."]) if artifact else ["Preliminary statistical moving-average heuristic."],
+            explainable_insights=insights,
+            suggested_actions=actions,
+            evaluation_summary=_compact_eval_summary(eval_metrics),
         )
 
     @staticmethod
@@ -562,7 +734,7 @@ class MLService:
         user_role: str = "ANALYST",
     ) -> PurchasePredictionResponse:
         t0 = time.perf_counter()
-        model_version_id, algo, is_heuristic, artifact = await _resolve_active_model(
+        model_version_id, algo, is_heuristic, artifact, pipe_obj, eval_metrics = await _resolve_active_model(
             db, tenant_id, "PURCHASE_PROPENSITY"
         )
 
@@ -585,30 +757,49 @@ class MLService:
             )
 
         anchor_date = datetime(2011, 12, 10)
+        first_dt = r.get("first_purchase_date") or r["last_purchase_date"]
         last_dt = r["last_purchase_date"]
+        if isinstance(first_dt, str):
+            first_dt = datetime.strptime(first_dt[:10], "%Y-%m-%d")
+        elif not isinstance(first_dt, datetime):
+            first_dt = anchor_date
         if isinstance(last_dt, str):
             last_dt = datetime.strptime(last_dt[:10], "%Y-%m-%d")
         elif not isinstance(last_dt, datetime):
             last_dt = anchor_date
 
         recency_days = max((anchor_date - last_dt).days, 0)
+        tenure_days = max((last_dt - first_dt).days, 0)
         orders = int(r["total_orders"])
         net_val = float(r["net_monetary_value"])
-        ret_rate = float(r["return_rate_pct"])
+        ret_rate = min(max(float(r["return_rate_pct"]), 0.0), 100.0)
+        aov_est = max(net_val / max(orders, 1), 0.0)
+        ts_now = datetime.now(timezone.utc).isoformat()
 
         drivers: List[str] = []
-        if artifact and artifact.get("model_type") == "logistic_propensity_v1":
+        if artifact and artifact.get("model_type") == "sklearn_temporal_propensity_v2" and pipe_obj is not None:
+            feat = np.array([[
+                float(recency_days),
+                float(tenure_days),
+                math.log1p(max(orders, 0)),
+                float(np.sign(net_val) * math.log1p(abs(net_val))),
+                math.log1p(aov_est),
+                ret_rate,
+                1.0 if recency_days <= 30 else 0.0,
+                float(min(orders, 2)) if recency_days <= 60 else 0.0,
+            ]])
+            propensity = round(max(min(float(pipe_obj.predict_proba(feat)[0, 1]), 0.99), 0.01), 4)
+            drivers.append(f"Calibrated temporal 30-day repeat propensity ({propensity * 100:.1f}%)")
+            drivers.append(f"Recency since last order: {recency_days} days; Tenure: {tenure_days} days")
+        elif artifact and artifact.get("model_type") == "logistic_propensity_v1":
             w = np.array(artifact["weights"], dtype=np.float64)
             x_mean = np.array(artifact["x_mean"], dtype=np.float64)
             x_std = np.array(artifact["x_std"], dtype=np.float64)
             raw_x = np.array([float(recency_days), math.log1p(max(net_val, 0.0)), ret_rate], dtype=np.float64)
             x_s = np.r_[1.0, (raw_x - x_mean) / x_std]
             z = float(np.clip(x_s @ w, -30.0, 30.0))
-            propensity = round(1.0 / (1.0 + math.exp(-z)), 4)
-            propensity = max(min(propensity, 0.99), 0.01)
-            drivers.append(f"Trained Logistic Regression (recency={recency_days}d, net_spend=£{net_val:,.2f})")
-            if ret_rate > 15.0:
-                drivers.append(f"Elevated return rate impact ({ret_rate:.1f}%)")
+            propensity = max(min(round(1.0 / (1.0 + math.exp(-z)), 4), 0.99), 0.01)
+            drivers.append(f"Logistic score driver: recency={recency_days}d, net_spend=£{net_val:,.2f}")
         else:
             propensity = 0.50
             if orders > 3:
@@ -636,16 +827,33 @@ class MLService:
         else:
             risk_tier = "LOW"
 
-        expected_val = round(max((net_val / max(orders, 1)) * propensity, 0.0), 2)
+        expected_val = round(max(aov_est * propensity, 0.0), 2)
         latency_ms = (time.perf_counter() - t0) * 1000.0
-        pred_id = await _persist_prediction(
-            db, tenant_id, model_version_id, user_id, user_role,
-            "PURCHASE_PREDICTION", {"customer_id": customer_id},
+        pred_id, upload_id, fencing_token = await _persist_prediction(
+            db,
+            tenant_id,
+            model_version_id,
+            user_id,
+            user_role,
+            "PURCHASE_PREDICTION",
+            {"customer_id": customer_id},
             {"propensity": propensity, "churn_risk": churn_risk, "risk_tier": risk_tier},
             latency_ms,
         )
 
+        actions = [
+            AdvisoryAction(
+                action_code="INACTIVITY_WINBACK_REVIEW" if risk_tier == "HIGH" else "STANDARD_NURTURE_CADENCE",
+                title="Advisory Retention Action" if risk_tier != "LOW" else "Advisory Loyalty Appreciation",
+                rationale=f"30-day inactivity risk score is {churn_risk:.2f} ({risk_tier}) with expected 30d order value £{expected_val:,.2f}.",
+                priority="HIGH" if risk_tier == "HIGH" else "LOW",
+                target_entity=f"customer:{customer_id}",
+                advisory_only=True,
+            )
+        ]
+
         return PurchasePredictionResponse(
+            model_name="PURCHASE_PROPENSITY",
             tenant_id=tenant_id,
             customer_id=customer_id,
             purchase_propensity_score=propensity,
@@ -657,6 +865,19 @@ class MLService:
             model_algorithm=algo,
             is_heuristic=is_heuristic,
             prediction_id=pred_id,
+            prediction_timestamp=ts_now,
+            dataset_upload_id=upload_id,
+            dataset_fencing_token=fencing_token,
+            confidence_score=eval_metrics.get("holdout_roc_auc"),
+            confidence_note=(
+                f"Calibrated probability (ROC-AUC={eval_metrics['holdout_roc_auc']}, Brier={eval_metrics.get('holdout_brier_score')})"
+                if "holdout_roc_auc" in eval_metrics
+                else "Rule-calibrated heuristic score (measures relative RFM activity, NOT calibrated future purchase probability)."
+            ),
+            model_limitations=artifact.get("limitations", ["Preliminary deterministic heuristic scoring; temporal 30-day window model not yet active."]) if artifact else ["Preliminary deterministic heuristic scoring; distinguishes inactivity risk heuristics from confirmed churn."],
+            explainable_insights=drivers,
+            suggested_actions=actions,
+            evaluation_summary=_compact_eval_summary(eval_metrics),
         )
 
     @staticmethod
@@ -670,12 +891,29 @@ class MLService:
         user_role: str = "ANALYST",
     ) -> ProductRecommendationResponse:
         t0 = time.perf_counter()
-        model_version_id, algo, is_heuristic, artifact = await _resolve_active_model(
+        model_version_id, algo, is_heuristic, artifact, pipe_bundle, eval_metrics = await _resolve_active_model(
             db, tenant_id, "PRODUCT_RECOMMENDATION"
         )
         recommendations: List[RecommendedProduct] = []
+        ts_now = datetime.now(timezone.utc).isoformat()
 
-        if stock_code:
+        # Priority 1: Use precomputed Content-Hybrid / Basket-Verified similarity artifact if trained & matching query SKU
+        if stock_code and artifact and artifact.get("model_type") == "content_hybrid_recommender_v2":
+            neighbors_map = (pipe_bundle or {}).get("top_neighbors") or artifact.get("top_neighbors", {})
+            basis_tag = "ITEM_BASKET_CF" if artifact.get("basket_level_eval_available") else "CONTENT_SIMILARITY_HYBRID"
+            for nb in neighbors_map.get(stock_code, []):
+                if nb["stock_code"] != stock_code and len(recommendations) < top_n:
+                    recommendations.append(
+                        RecommendedProduct(
+                            stock_code=nb["stock_code"],
+                            description=nb.get("description"),
+                            affinity_score=float(nb["score"]),
+                            recommendation_basis=basis_tag,
+                        )
+                    )
+
+        # Priority 2: Bounded SQL co-purchase lookup when heuristic/affinity baseline is active
+        if len(recommendations) < top_n and stock_code and not (artifact and artifact.get("model_type") == "content_hybrid_recommender_v2"):
             affinity_query = text(
                 """
                 SELECT /*+ MAX_EXECUTION_TIME(2000) */
@@ -725,8 +963,9 @@ class MLService:
             if stock_code:
                 exclude_codes.append(stock_code)
 
-            if artifact and artifact.get("model_type") == "catalog_velocity_ranker_v1":
-                for item in artifact.get("ranked_items", []):
+            if artifact and artifact.get("model_type") in ("catalog_velocity_ranker_v1", "content_hybrid_recommender_v2"):
+                ranked_source = (pipe_bundle or {}).get("ranked_items") or artifact.get("ranked_items", [])
+                for item in ranked_source:
                     code = item["stock_code"]
                     if code not in exclude_codes and len(recommendations) < top_n:
                         recommendations.append(
@@ -734,7 +973,7 @@ class MLService:
                                 stock_code=code,
                                 description=item.get("description"),
                                 affinity_score=float(item["score"]),
-                                recommendation_basis="TRAINED_VELOCITY_RANKER",
+                                recommendation_basis="TOP_SELLER_VELOCITY",
                             )
                         )
             else:
@@ -764,14 +1003,31 @@ class MLService:
         query_cust = customer_id if isinstance(customer_id, int) else None
         latency_ms = (time.perf_counter() - t0) * 1000.0
 
-        pred_id = await _persist_prediction(
-            db, tenant_id, model_version_id, user_id, user_role,
-            "RECOMMENDATIONS", {"stock_code": query_stock, "customer_id": query_cust, "top_n": top_n},
+        pred_id, upload_id, fencing_token = await _persist_prediction(
+            db,
+            tenant_id,
+            model_version_id,
+            user_id,
+            user_role,
+            "RECOMMENDATIONS",
+            {"stock_code": query_stock, "customer_id": query_cust, "top_n": top_n},
             {"returned_count": len(recommendations), "top_codes": [r.stock_code for r in recommendations]},
             latency_ms,
         )
 
+        actions = [
+            AdvisoryAction(
+                action_code="MERCHANDISING_BUNDLE_ADVISORY",
+                title="Advisory Cross-Sell Placement",
+                rationale=f"Suggested {len(recommendations)} candidate SKUs via {algo}.",
+                priority="LOW",
+                target_entity=f"sku:{query_stock or 'CATALOG'}",
+                advisory_only=True,
+            )
+        ]
+
         return ProductRecommendationResponse(
+            model_name="PRODUCT_RECOMMENDATION",
             tenant_id=tenant_id,
             query_stock_code=query_stock,
             query_customer_id=query_cust,
@@ -781,4 +1037,19 @@ class MLService:
             model_algorithm=algo,
             is_heuristic=is_heuristic,
             prediction_id=pred_id,
+            prediction_timestamp=ts_now,
+            dataset_upload_id=upload_id,
+            dataset_fencing_token=fencing_token,
+            confidence_score=eval_metrics.get("ndcg_at_5"),
+            confidence_note=(
+                f"Basket-evaluated NDCG@5={eval_metrics['ndcg_at_5']}"
+                if "ndcg_at_5" in eval_metrics
+                else "Content similarity + velocity ranking (no basket purchase accuracy probability claimed)."
+            ),
+            model_limitations=artifact.get("limitations", ["Preliminary co-purchase lookup with 2s timeout + top-seller velocity fallback."]) if artifact else ["Preliminary co-purchase lookup with 2s timeout + top-seller velocity fallback."],
+            explainable_insights=[
+                f"Returned {len(recommendations)} items sorted by {recommendations[0].recommendation_basis if recommendations else 'N/A'}."
+            ],
+            suggested_actions=actions,
+            evaluation_summary=_compact_eval_summary(eval_metrics),
         )

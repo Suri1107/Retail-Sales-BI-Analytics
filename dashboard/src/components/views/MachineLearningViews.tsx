@@ -154,7 +154,7 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
     try {
       const res = await apiService.trainMLModel({
         model_name: trainModelName,
-        activate: true,
+        activate: false,
         random_seed: 42,
         n_clusters: 5,
       });
@@ -897,12 +897,20 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-semibold font-mono border ${
-                        rec.recommendation_basis === 'CO_PURCHASE_AFFINITY'
+                        rec.recommendation_basis === 'CO_PURCHASE_AFFINITY' || rec.recommendation_basis === 'ITEM_BASKET_CF'
                           ? 'bg-purple-50 text-purple-700 border-purple-200'
+                          : rec.recommendation_basis === 'CONTENT_SIMILARITY_HYBRID'
+                          ? 'bg-blue-50 text-[#2855B8] border-blue-200'
                           : 'bg-amber-50 text-amber-700 border-amber-200'
                       }`}
                     >
-                      {rec.recommendation_basis === 'CO_PURCHASE_AFFINITY' ? 'AFFINITY PAIR' : 'TOP VELOCITY'}
+                      {rec.recommendation_basis === 'CO_PURCHASE_AFFINITY'
+                        ? 'AFFINITY PAIR'
+                        : rec.recommendation_basis === 'ITEM_BASKET_CF'
+                        ? 'BASKET CF'
+                        : rec.recommendation_basis === 'CONTENT_SIMILARITY_HYBRID'
+                        ? 'CONTENT HYBRID'
+                        : 'TOP VELOCITY'}
                     </span>
                   </div>
 
@@ -955,7 +963,7 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
                   className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#2855B8] hover:bg-[#1E4496] text-white text-xs font-semibold disabled:opacity-50"
                 >
                   {trainingBusy ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-                  <span>{trainingBusy ? 'Training...' : 'Train & Activate'}</span>
+                  <span>{trainingBusy ? 'Training...' : 'Train Candidate'}</span>
                 </button>
               )}
             </div>
@@ -1000,7 +1008,10 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
                       <td className="py-2.5 px-4 text-[11px] text-slate-600">
                         <div className="font-semibold text-slate-800">{m.algorithm}</div>
                         <div className="font-mono text-[10px] text-slate-500 truncate max-w-md">
-                          {JSON.stringify(m.evaluation_metrics_json || {})}
+                          {Object.entries(m.evaluation_metrics_json || {})
+                            .filter(([k]) => !['benchmark_comparison', 'segment_profiles', 'charts', 'slice_errors', 'calendar_continuity', 'sample_recommendations'].includes(k))
+                            .map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`)
+                            .join(' | ') || 'Baseline heuristic'}
                         </div>
                       </td>
                       <td className="py-2.5 px-4 text-center">
