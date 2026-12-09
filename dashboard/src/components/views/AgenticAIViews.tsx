@@ -15,14 +15,22 @@ import {
   Check,
   Clock,
   Info,
+  Search,
+  MessageSquarePlus,
+  Layers,
+  Gauge,
 } from 'lucide-react';
 import {
   AgentAskResponse,
   AgentHistoryItem,
   AgentWorkflowRunResponse,
+  AIProviderStatusResponse,
   AIRecommendationItem,
+  AnomalyInvestigationResponse,
   AnomalyItem,
+  ConversationTurn,
   SubTabType,
+  SuggestedBusinessAction,
 } from '../../types';
 import { apiService } from '../../services/api';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
@@ -67,17 +75,22 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
     else setActiveSubTab('assistant');
   }, [viewType]);
 
-  // Chat / Assistant states
+  // Chat / Assistant states (Milestone 14 Multi-Turn Context)
   const [question, setQuestion] = useState<string>('');
+  const [conversationId, setConversationId] = useState<string | undefined>(undefined);
+  const [conversationTurns, setConversationTurns] = useState<ConversationTurn[]>([]);
   const [chatHistory, setChatHistory] = useState<AgentAskResponse[]>([]);
   const [askBusy, setAskBusy] = useState<boolean>(false);
   const [askError, setAskError] = useState<string | null>(null);
+  const [providerStatus, setProviderStatus] = useState<AIProviderStatusResponse | null>(null);
 
-  // Anomaly states
+  // Anomaly states + Root-Cause Investigation
   const [anomalies, setAnomalies] = useState<AnomalyItem[]>([]);
   const [suppressedCount, setSuppressedCount] = useState<number>(0);
   const [analysisPeriod, setAnalysisPeriod] = useState<string | null>(null);
   const [showAcknowledged, setShowAcknowledged] = useState<boolean>(false);
+  const [investigatingFp, setInvestigatingFp] = useState<string | null>(null);
+  const [investigations, setInvestigations] = useState<Record<string, AnomalyInvestigationResponse>>({});
 
   // Recommendations states
   const [recommendations, setRecommendations] = useState<AIRecommendationItem[]>([]);
@@ -103,10 +116,11 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
     if (!isAuthenticated) return;
     setLoading(true);
     try {
-      const [anomRes, recRes, histRes] = await Promise.all([
+      const [anomRes, recRes, histRes, provRes] = await Promise.all([
         apiService.getBusinessAnomalies(showAcknowledged).catch(() => null),
         apiService.getAIRecommendations().catch(() => null),
         apiService.getAgentHistory(40).catch(() => null),
+        apiService.getAIProviderStatus().catch(() => null),
       ]);
       if (anomRes) {
         setAnomalies(anomRes.anomalies);
@@ -118,6 +132,10 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
         setProviderMode(recRes.provider_mode);
       }
       if (histRes) setAgentHistory(histRes.items);
+      if (provRes) {
+        setProviderStatus(provRes);
+        setProviderMode(provRes.active_provider_mode);
+      }
     } finally {
       setLoading(false);
     }
@@ -133,7 +151,13 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
     setAskBusy(true);
     setAskError(null);
     try {
-      const resp = await apiService.askBIAssistant(q, true);
+      const resp = await apiService.askBIAssistant(q, true, conversationId, conversationTurns);
+      if (resp.conversation_id) setConversationId(resp.conversation_id);
+      setConversationTurns((prev) => [
+        ...prev.slice(-8),
+        { role: 'user', content: q },
+        { role: 'assistant', content: resp.answer.slice(0, 400) },
+      ]);
       setChatHistory((prev) => [resp, ...prev]);
       if (!qOverride) setQuestion('');
       apiService.getAgentHistory(40).then((h) => setAgentHistory(h.items)).catch(() => {});
@@ -141,6 +165,29 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
       setAskError(err.response?.data?.detail || err.message || 'Failed to query Agentic BI Assistant.');
     } finally {
       setAskBusy(false);
+    }
+  };
+
+  const handleNewConversation = () => {
+    setConversationId(undefined);
+    setConversationTurns([]);
+    setChatHistory([]);
+    setAskError(null);
+  };
+
+  const handleStageActionAsWorkflow = (action: SuggestedBusinessAction) => {
+    setWorkflowObjective(`${action.title} — ${action.rationale}`);
+    setWorkflowScope(action.recommended_workflow_scope);
+    setActiveSubTab('workflows');
+  };
+
+  const handleInvestigateAnomaly = async (fp: string) => {
+    setInvestigatingFp(fp);
+    try {
+      const res = await apiService.investigateAnomaly(fp);
+      setInvestigations((prev) => ({ ...prev, [fp]: res }));
+    } finally {
+      setInvestigatingFp(null);
     }
   };
 
@@ -247,6 +294,7 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
               <span>Advisory-Only Human-in-the-Loop Governance</span>
               <span className="px-2 py-0.5 rounded-full bg-white border border-blue-200 text-[#2855B8] text-[10px] font-mono">
                 {providerMode}
+                {providerStatus?.active_model_id ? ` • ${providerStatus.active_model_id}` : ''}
               </span>
             </div>
             <p className="text-[11px] text-slate-600 mt-0.5">
@@ -274,11 +322,27 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-4">
             <div className="bi-card p-5 bg-white space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between flex-wrap gap-2">
                 <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-[#25B8BA]" />
-                  <span>Natural-Language BI Q&A</span>
+                  <span>Context-Aware Conversational BI Assistant</span>
                 </h3>
+                <div className="flex items-center gap-2">
+                  {conversationId && (
+                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-mono">
+                      Thread: {conversationId} ({conversationTurns.length / 2} turns)
+                    </span>
+                  )}
+                  {(conversationId || chatHistory.length > 0) && (
+                    <button
+                      onClick={handleNewConversation}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-700"
+                    >
+                      <MessageSquarePlus className="w-3 h-3" />
+                      <span>New Thread</span>
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="flex gap-2">
                 <input
@@ -336,8 +400,73 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
                         ))}
                       </div>
                     )}
+
+                    {/* Milestone 14: Multi-Step Reasoning Trace, ML Explainability, Suggested Actions & Evaluation */}
+                    {item.reasoning_steps && item.reasoning_steps.length > 0 && (
+                      <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100 space-y-1">
+                        <div className="text-[10px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1">
+                          <Layers className="w-3 h-3 text-[#2855B8]" /> Multi-Step Reasoning Trace
+                        </div>
+                        {item.reasoning_steps.map((rs, rIdx) => (
+                          <div key={rIdx} className="text-[11px] text-slate-600 font-mono">
+                            {rs}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {item.explainable_insights && item.explainable_insights.length > 0 && (
+                      <div className="space-y-2">
+                        {item.explainable_insights.map((ins, iIdx) => (
+                          <div key={iIdx} className="p-2.5 rounded-lg bg-indigo-50/50 border border-indigo-100 text-[11px] space-y-1">
+                            <div className="flex items-center justify-between flex-wrap gap-1">
+                              <span className="font-bold text-indigo-900">
+                                ML Explainability: {ins.model_name} ({ins.model_version_id})
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-white border border-indigo-200 text-[10px] font-mono text-indigo-700">
+                                {ins.is_heuristic ? 'Heuristic' : 'Trained'}
+                                {ins.confidence_score !== null ? ` • Conf ${(ins.confidence_score * 100).toFixed(0)}%` : ''}
+                              </span>
+                            </div>
+                            <div className="text-slate-700">{ins.summary}</div>
+                            {ins.key_drivers.length > 0 && (
+                              <div className="text-[10px] text-slate-600">Drivers: {ins.key_drivers.join(' | ')}</div>
+                            )}
+                            <div className="text-[10px] text-amber-700">Limitation: {ins.limitation}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {item.suggested_actions && item.suggested_actions.length > 0 && (
+                      <div className="space-y-1.5">
+                        {item.suggested_actions.map((act) => (
+                          <div key={act.action_id} className="p-2.5 rounded-lg bg-emerald-50/60 border border-emerald-200 flex items-center justify-between gap-2 flex-wrap">
+                            <div className="text-[11px]">
+                              <span className="font-bold text-emerald-900">{act.title}</span>
+                              <div className="text-slate-600">{act.rationale}</div>
+                            </div>
+                            <button
+                              onClick={() => handleStageActionAsWorkflow(act)}
+                              className="px-2.5 py-1 rounded-lg bg-[#152747] hover:bg-[#1E3764] text-white text-[11px] font-semibold flex-shrink-0"
+                            >
+                              Stage for Approval
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
                     <div className="text-[10px] text-slate-400 flex items-center justify-between flex-wrap gap-2">
-                      <span>{item.provider_disclaimer}</span>
+                      <span className="flex items-center gap-2 flex-wrap">
+                        <span>{item.provider_disclaimer}</span>
+                        {item.evaluation && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-[#2855B8] border border-blue-100 font-mono">
+                            <Gauge className="w-3 h-3" />
+                            Grounding {(item.evaluation.grounding_score * 100).toFixed(0)}% • {item.evaluation.eval_status} • {item.evaluation.total_latency_ms}ms
+                          </span>
+                        )}
+                      </span>
                       {item.analysis_period && <span className="font-mono">Period: {item.analysis_period}</span>}
                     </div>
                   </AnimatedCard>
@@ -410,21 +539,70 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
                   </span>
                 </div>
                 <p className="text-xs text-slate-600 leading-relaxed">{a.explanation}</p>
-                <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px]">
+                <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px] flex-wrap gap-2">
                   <span className="font-mono text-slate-500">
                     Observed: {a.observed_value.toLocaleString()} | Baseline: {a.baseline_value.toLocaleString()} | Z={a.deviation_score}
                   </span>
-                  {!a.acknowledged ? (
+                  <div className="flex items-center gap-1.5">
                     <button
-                      onClick={() => handleAcknowledge(a.fingerprint)}
-                      className="px-2.5 py-1 rounded bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 font-semibold flex items-center gap-1"
+                      onClick={() => handleInvestigateAnomaly(a.fingerprint)}
+                      disabled={investigatingFp === a.fingerprint}
+                      className="px-2.5 py-1 rounded bg-blue-50 hover:bg-blue-100 text-[#2855B8] font-semibold flex items-center gap-1 border border-blue-200 disabled:opacity-50"
                     >
-                      <Check className="w-3 h-3" /> Acknowledge
+                      <Search className="w-3 h-3" />
+                      <span>{investigatingFp === a.fingerprint ? 'Investigating...' : 'Investigate Root Cause'}</span>
                     </button>
-                  ) : (
-                    <span className="text-emerald-600 font-semibold">Acknowledged</span>
-                  )}
+                    {!a.acknowledged ? (
+                      <button
+                        onClick={() => handleAcknowledge(a.fingerprint)}
+                        className="px-2.5 py-1 rounded bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 font-semibold flex items-center gap-1"
+                      >
+                        <Check className="w-3 h-3" /> Acknowledge
+                      </button>
+                    ) : (
+                      <span className="text-emerald-600 font-semibold">Acknowledged</span>
+                    )}
+                  </div>
                 </div>
+                {investigations[a.fingerprint] && (
+                  <div className="mt-2 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+                    <div className="flex items-center justify-between flex-wrap gap-1">
+                      <span className="font-bold text-slate-900">Root-Cause Investigation</span>
+                      <span className="font-mono text-[10px] text-[#2855B8] bg-white px-2 py-0.5 rounded border border-blue-100">
+                        {investigations[a.fingerprint].provider_mode}
+                        {investigations[a.fingerprint].evaluation
+                          ? ` • Grounding ${(investigations[a.fingerprint].evaluation!.grounding_score * 100).toFixed(0)}%`
+                          : ''}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-700 leading-relaxed">
+                      {investigations[a.fingerprint].root_cause_narrative}
+                    </p>
+                    <div className="space-y-1.5">
+                      {investigations[a.fingerprint].hypotheses.map((h, hIdx) => (
+                        <div key={hIdx} className="p-2 rounded-lg bg-white border border-slate-200 text-[11px]">
+                          <div className="flex items-center justify-between font-semibold text-slate-800">
+                            <span>{h.driver}</span>
+                            <span className="font-mono text-[10px] text-amber-700">{h.confidence}</span>
+                          </div>
+                          <div className="text-slate-600 mt-0.5">{h.impact_summary}</div>
+                          <div className="font-mono text-[10px] text-slate-400 mt-0.5">{h.supporting_metric}</div>
+                        </div>
+                      ))}
+                    </div>
+                    {investigations[a.fingerprint].recommended_actions.map((act) => (
+                      <div key={act.action_id} className="flex items-center justify-between gap-2 pt-1">
+                        <span className="text-[11px] font-semibold text-emerald-800">{act.title}</span>
+                        <button
+                          onClick={() => handleStageActionAsWorkflow(act)}
+                          className="px-2 py-1 rounded bg-[#152747] text-white text-[10px] font-semibold flex-shrink-0"
+                        >
+                          Stage Workflow
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </AnimatedCard>
             ))}
           </div>

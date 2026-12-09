@@ -30,9 +30,67 @@ class AgentEvidenceMetric(BaseModel):
     source: str
 
 
+class ConversationTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=1200)
+
+    @field_validator("content")
+    @classmethod
+    def sanitize_turn_content(cls, v: str) -> str:
+        cleaned = re.sub(r"[\x00-\x1f\x7f]", " ", (v or "")).strip()
+        for pat in INJECTION_PATTERNS:
+            if re.search(pat, cleaned):
+                raise ValueError("Conversation context rejected by security guardrail.")
+        return cleaned
+
+
+class ExplainableInsightItem(BaseModel):
+    model_name: str
+    model_version_id: str
+    is_heuristic: bool
+    confidence_score: Optional[float] = None
+    key_drivers: List[str] = Field(default_factory=list)
+    limitation: str
+    summary: str
+
+
+class SuggestedBusinessAction(BaseModel):
+    action_id: str
+    title: str
+    rationale: str
+    priority: Literal["LOW", "MEDIUM", "HIGH"]
+    requires_human_approval: bool = True
+    recommended_workflow_scope: Literal[
+        "EXECUTIVE_SUMMARY", "ANOMALY_AUDIT", "RETENTION_STRATEGY", "MERCHANDISING_STRATEGY"
+    ] = "EXECUTIVE_SUMMARY"
+
+
+class AIResponseEvaluation(BaseModel):
+    grounding_score: float
+    eval_status: Literal["GROUNDED", "PARTIAL_EVIDENCE", "UNAVAILABLE", "FALLBACK_DETERMINISTIC"]
+    matched_evidence_count: int = 0
+    total_evidence_count: int = 0
+    provider_latency_ms: float = 0.0
+    total_latency_ms: float = 0.0
+    fallback_triggered: bool = False
+    fallback_reason: Optional[str] = None
+
+
+class AIProviderStatusResponse(BaseModel):
+    configured_preference: str
+    active_provider_mode: str
+    active_model_id: Optional[str] = None
+    gemini_configured: bool
+    openai_configured: bool
+    timeout_seconds: int
+    fallback_mode: str
+
+
 class AgentAskRequest(BaseModel):
     question: str = Field(..., min_length=3, max_length=600)
     include_ml_context: bool = True
+    conversation_id: Optional[str] = Field(default=None, max_length=64)
+    conversation_history: List[ConversationTurn] = Field(default_factory=list, max_length=12)
 
     @field_validator("question")
     @classmethod
@@ -42,6 +100,7 @@ class AgentAskRequest(BaseModel):
 
 class AgentAskResponse(BaseModel):
     tenant_id: str
+    conversation_id: Optional[str] = None
     question: str
     detected_intent: str
     provider_mode: str
@@ -51,6 +110,10 @@ class AgentAskResponse(BaseModel):
     answer: str
     evidence_metrics: List[AgentEvidenceMetric] = Field(default_factory=list)
     ml_models_consulted: List[str] = Field(default_factory=list)
+    reasoning_steps: List[str] = Field(default_factory=list)
+    explainable_insights: List[ExplainableInsightItem] = Field(default_factory=list)
+    suggested_actions: List[SuggestedBusinessAction] = Field(default_factory=list)
+    evaluation: Optional[AIResponseEvaluation] = None
     advisory_only: bool = True
     generated_at: str
 
@@ -77,6 +140,28 @@ class AnomalyDetectionResponse(BaseModel):
     total_detected: int
     suppressed_duplicates_count: int = 0
     anomalies: List[AnomalyItem] = Field(default_factory=list)
+
+
+class AnomalyRootCauseHypothesis(BaseModel):
+    driver: str
+    impact_summary: str
+    confidence: Literal["LOW", "MODERATE", "HIGH"]
+    supporting_metric: str
+
+
+class AnomalyInvestigationResponse(BaseModel):
+    tenant_id: str
+    fingerprint: str
+    anomaly_title: str
+    severity: Literal["LOW", "MEDIUM", "HIGH"]
+    provider_mode: str
+    root_cause_narrative: str
+    hypotheses: List[AnomalyRootCauseHypothesis] = Field(default_factory=list)
+    correlated_evidence: List[AgentEvidenceMetric] = Field(default_factory=list)
+    recommended_actions: List[SuggestedBusinessAction] = Field(default_factory=list)
+    evaluation: Optional[AIResponseEvaluation] = None
+    advisory_only: bool = True
+    investigated_at: str
 
 
 class AIRecommendationItem(BaseModel):
@@ -141,6 +226,7 @@ class AgentWorkflowRunResponse(BaseModel):
     reviewer_user_id: Optional[str] = None
     reviewer_notes: Optional[str] = None
     reviewed_at: Optional[str] = None
+    evaluation: Optional[AIResponseEvaluation] = None
     created_at: str
 
 

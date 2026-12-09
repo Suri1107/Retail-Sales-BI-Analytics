@@ -637,8 +637,54 @@ export interface AgentEvidenceMetric {
   source: string;
 }
 
+export interface ConversationTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface ExplainableInsightItem {
+  model_name: string;
+  model_version_id: string;
+  is_heuristic: boolean;
+  confidence_score: number | null;
+  key_drivers: string[];
+  limitation: string;
+  summary: string;
+}
+
+export interface SuggestedBusinessAction {
+  action_id: string;
+  title: string;
+  rationale: string;
+  priority: 'LOW' | 'MEDIUM' | 'HIGH';
+  requires_human_approval: boolean;
+  recommended_workflow_scope: 'EXECUTIVE_SUMMARY' | 'ANOMALY_AUDIT' | 'RETENTION_STRATEGY' | 'MERCHANDISING_STRATEGY';
+}
+
+export interface AIResponseEvaluation {
+  grounding_score: number;
+  eval_status: 'GROUNDED' | 'PARTIAL_EVIDENCE' | 'UNAVAILABLE' | 'FALLBACK_DETERMINISTIC';
+  matched_evidence_count: number;
+  total_evidence_count: number;
+  provider_latency_ms: number;
+  total_latency_ms: number;
+  fallback_triggered: boolean;
+  fallback_reason: string | null;
+}
+
+export interface AIProviderStatusResponse {
+  configured_preference: string;
+  active_provider_mode: string;
+  active_model_id: string | null;
+  gemini_configured: boolean;
+  openai_configured: boolean;
+  timeout_seconds: number;
+  fallback_mode: string;
+}
+
 export interface AgentAskResponse {
   tenant_id: string;
+  conversation_id: string | null;
   question: string;
   detected_intent: string;
   provider_mode: string;
@@ -648,6 +694,10 @@ export interface AgentAskResponse {
   answer: string;
   evidence_metrics: AgentEvidenceMetric[];
   ml_models_consulted: string[];
+  reasoning_steps: string[];
+  explainable_insights: ExplainableInsightItem[];
+  suggested_actions: SuggestedBusinessAction[];
+  evaluation: AIResponseEvaluation | null;
   advisory_only: boolean;
   generated_at: string;
 }
@@ -674,6 +724,28 @@ export interface AnomalyDetectionResponse {
   total_detected: number;
   suppressed_duplicates_count: number;
   anomalies: AnomalyItem[];
+}
+
+export interface AnomalyRootCauseHypothesis {
+  driver: string;
+  impact_summary: string;
+  confidence: 'LOW' | 'MODERATE' | 'HIGH';
+  supporting_metric: string;
+}
+
+export interface AnomalyInvestigationResponse {
+  tenant_id: string;
+  fingerprint: string;
+  anomaly_title: string;
+  severity: 'LOW' | 'MEDIUM' | 'HIGH';
+  provider_mode: string;
+  root_cause_narrative: string;
+  hypotheses: AnomalyRootCauseHypothesis[];
+  correlated_evidence: AgentEvidenceMetric[];
+  recommended_actions: SuggestedBusinessAction[];
+  evaluation: AIResponseEvaluation | null;
+  advisory_only: boolean;
+  investigated_at: string;
 }
 
 export interface AIRecommendationItem {
@@ -726,6 +798,7 @@ export interface AgentWorkflowRunResponse {
   reviewer_user_id: string | null;
   reviewer_notes: string | null;
   reviewed_at: string | null;
+  evaluation: AIResponseEvaluation | null;
   created_at: string;
 }
 

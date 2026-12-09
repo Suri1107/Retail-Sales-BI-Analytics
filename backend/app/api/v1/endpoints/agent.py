@@ -11,13 +11,24 @@ from backend.app.schemas.agent import (
     AgentHistoryResponse,
     AgentWorkflowRequest,
     AgentWorkflowRunResponse,
+    AIProviderStatusResponse,
     AIRecommendationsResponse,
     AnomalyDetectionResponse,
+    AnomalyInvestigationResponse,
     WorkflowDecisionRequest,
 )
 from backend.app.services.agent_service import AgentService
+from backend.app.services.ai_provider_service import AIProviderService
 
 router = APIRouter()
+
+
+@router.get("/provider/status", response_model=AIProviderStatusResponse, summary="Inspect Configured AI Provider Status")
+async def get_ai_provider_status(
+    current_user: TokenPayload = Depends(get_current_active_user),
+):
+    """Returns safe non-secret configuration and active mode for the AI intelligence layer."""
+    return AIProviderService.get_provider_status()
 
 
 @router.post("/ask", response_model=AgentAskResponse, summary="AI Business Intelligence Assistant Query")
@@ -60,6 +71,26 @@ async def acknowledge_anomaly(
 ):
     """Marks an anomaly fingerprint as acknowledged so repeated scans avoid duplicate alerts."""
     return await AgentService.acknowledge_anomaly(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        user_id=current_user.sub,
+        user_role=current_user.role,
+        fingerprint=fingerprint,
+    )
+
+
+@router.post(
+    "/anomalies/{fingerprint}/investigate",
+    response_model=AnomalyInvestigationResponse,
+    summary="Root-Cause Investigation for Detected Anomaly",
+)
+async def investigate_anomaly(
+    fingerprint: str,
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_tenant_db_session),
+):
+    """Correlates an anomaly across Gold views and active ML models to explain probable root causes."""
+    return await AgentService.investigate_anomaly(
         db=db,
         tenant_id=current_user.tenant_id,
         user_id=current_user.sub,

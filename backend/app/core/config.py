@@ -90,7 +90,8 @@ class Settings(BaseSettings):
     GEMINI_MODEL: str = "gemini-2.0-flash"
     OPENAI_API_KEY: Optional[str] = Field(default=None, repr=False)
     OPENAI_MODEL: str = "gpt-4o-mini"
-    AI_TIMEOUT_SECONDS: int = 12
+    AI_TIMEOUT_SECONDS: int = 15
+    AI_MAX_RETRIES: int = 1
 
     @computed_field
     @property

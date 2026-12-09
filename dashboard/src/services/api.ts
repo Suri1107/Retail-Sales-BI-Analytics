@@ -40,9 +40,12 @@ import {
   MLPredictionHistoryResponse,
   AgentAskResponse,
   AnomalyDetectionResponse,
+  AnomalyInvestigationResponse,
+  AIProviderStatusResponse,
   AIRecommendationsResponse,
   AgentWorkflowRunResponse,
   AgentHistoryResponse,
+  ConversationTurn,
 } from '../types';
 
 const API_BASE_URL = '/api/v1';
@@ -433,11 +436,23 @@ export const apiService = {
     return response.data;
   },
 
-  // Milestone 13 Agentic AI Intelligence Layer Endpoints
-  async askBIAssistant(question: string, includeMlContext: boolean = true): Promise<AgentAskResponse> {
+  // Milestone 13–14 Agentic AI Intelligence Layer Endpoints
+  async getAIProviderStatus(): Promise<AIProviderStatusResponse> {
+    const response = await apiClient.get<AIProviderStatusResponse>('/agent/provider/status');
+    return response.data;
+  },
+
+  async askBIAssistant(
+    question: string,
+    includeMlContext: boolean = true,
+    conversationId?: string,
+    conversationHistory: ConversationTurn[] = []
+  ): Promise<AgentAskResponse> {
     const response = await apiClient.post<AgentAskResponse>('/agent/ask', {
       question,
       include_ml_context: includeMlContext,
+      conversation_id: conversationId || undefined,
+      conversation_history: conversationHistory,
     }, { timeout: 90000 });
     return response.data;
   },
@@ -447,6 +462,15 @@ export const apiService = {
       params: { include_acknowledged: includeAcknowledged },
       timeout: 90000,
     });
+    return response.data;
+  },
+
+  async investigateAnomaly(fingerprint: string): Promise<AnomalyInvestigationResponse> {
+    const response = await apiClient.post<AnomalyInvestigationResponse>(
+      `/agent/anomalies/${encodeURIComponent(fingerprint)}/investigate`,
+      {},
+      { timeout: 90000 }
+    );
     return response.data;
   },
 

@@ -15,8 +15,10 @@
 - **Milestone 12:** Actual ML training, benchmarking, Migration 008 temporal/basket views, Part A activation & Agentic AI advisory integration
 - **Milestone 13:** Agentic AI Intelligence Layer (BI Assistant, Anomaly Detection, ML Advisory Recommendations, 8-step Workflow & Human Approval)
 - **UX Upgrade:** Premium Dashboard Animations, Animated Recharts Graphs Across All Tabs, Value-Interpolating Counters & Web Audio Sound Feedback with Toggle
+- **Milestone 14:** Production-Grade AI Intelligence (`AIProviderService` Gemini Integration, Multi-Turn Conversations, Explainable ML Insights, Anomaly Root-Cause Investigation & Response Evaluation)
 - [Milestone 12 Migration 008 Recovery Report](MILESTONE_12_MIGRATION_008_RECOVERY_REPORT.md)
 - [Milestone 13 Agentic AI Intelligence Report](MILESTONE_13_AGENTIC_AI_REPORT.md)
+- [Milestone 14 Production-Grade AI Intelligence Report](MILESTONE_14_AI_INTELLIGENCE_REPORT.md)
 
 ## Recovered Sanitized Reports
 - [Final Implementation Blueprint](FINAL_IMPLEMENTATION_BLUEPRINT.md)

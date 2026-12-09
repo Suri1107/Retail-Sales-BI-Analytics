@@ -2,6 +2,14 @@
 
 All notable milestones and verified changes for the **Retail Sales BI Analytics Platform** are documented below.
 
+## [Milestone 14] — Production-Grade AI Intelligence
+- Created `backend/app/services/ai_provider_service.py` (`AIProviderService`) supporting configurable `AI_PROVIDER=deterministic|gemini|openai|auto`, header-based Gemini authentication (`x-goog-api-key` — never query-string URLs), multi-turn conversation context, retry/backoff (`AI_MAX_RETRIES`), secret redaction (`redact_sensitive_text`), objective grounding scoring (`evaluate_grounding`), and honest fallback diagnostics.
+- Added `GET /api/v1/agent/provider/status` and `POST /api/v1/agent/anomalies/{fingerprint}/investigate` in `backend/app/api/v1/endpoints/agent.py` and `backend/app/services/agent_service.py`.
+- Upgraded `/agent/ask` (`backend/app/schemas/agent.py`) with `conversation_id` / `conversation_history` multi-turn memory scoped by `(tenant_id, user_id)` in `app_user_activity_logs`, follow-up intent resolution (`_classify_conversational_intent`), multi-step `reasoning_steps`, `explainable_insights`, human-approved `suggested_actions`, and `AIResponseEvaluation` metrics.
+- Implemented correlated anomaly root-cause analysis (`investigate_anomaly`) with hypotheses, correlated Gold/ML metrics, advisory workflow staging actions, and `AGENT_ANOMALY_INVESTIGATION` persistence (zero new schema DDL required).
+- Upgraded `AgenticAIViews.tsx`, `api.ts`, and `types/index.ts` with multi-turn thread controls, reasoning traces, ML explainability blocks, evaluation telemetry pills, and inline anomaly root-cause investigation.
+- Added `backend/tests/test_milestone14_ai_intelligence.py` (`5` tests) and verified `135` pytest tests passing, live FastAPI + MySQL 8.4 multi-turn & anomaly RCA checks, TypeScript `--noEmit` exit `0`, and Vite production build (`2,435` modules).
+
 ## [UX Upgrade] — Premium Dashboard Animations & Interaction Layer
 - Added reusable Framer Motion primitives (`AnimatedPage`, `AnimatedCard`, `AnimatedSection`, `AnimatedChartContainer`, `AnimatedProgressBar`) in `dashboard/src/components/common/MotionPrimitives.tsx` with staggered slide-in, float-and-settle cards, spring tab transitions (`AnimatePresence` in `App.tsx`, `MachineLearningViews.tsx`, `AgenticAIViews.tsx`), accordion sidebar menus (`Sidebar.tsx`), and full `prefers-reduced-motion` support.
 - Upgraded `AnimatedCounter.tsx` to smoothly interpolate across live value updates (`previousValue -> target`) instead of resetting to zero, and applied dynamic counting across KPI cards, donut totals, Forecast metrics, Propensity scores, and Financial Reports (`ReportsViews.tsx`).

@@ -1,10 +1,11 @@
-"""Agentic AI Intelligence Layer Service (BI Assistant, Anomaly Detection, Recommendations & Workflow Orchestration).
+"""Agentic AI Intelligence Layer Service (BI Assistant, Anomaly RCA, Explainable ML, Recommendations & Workflows).
 
 Security & Governance:
 - Executes strictly inside tenant-bound sessions (`get_tenant_db_session`).
 - Reuses Milestone 11 `app_user_activity_logs` (zero unapproved DDL migrations) + Gold views + `MLService`.
+- Delegates external LLM synthesis & grounding checks to `AIProviderService` (never exposes API keys).
 - Enforces bounded query limits, execution timeouts, and short-TTL per-tenant snapshot caching.
-- Remains strictly advisory-only (`advisory_only=True`); workflow runs require explicit human approval.
+- Remains strictly advisory-only (`advisory_only=True`); action execution requires explicit human approval.
 """
 
 import json
@@ -12,13 +13,11 @@ import time
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
-import httpx
 import numpy as np
 from fastapi import HTTPException, status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.core.config import settings
 from backend.app.schemas.agent import (
     AgentAskRequest,
     AgentAskResponse,
@@ -30,10 +29,16 @@ from backend.app.schemas.agent import (
     AgentWorkflowStep,
     AIRecommendationItem,
     AIRecommendationsResponse,
+    AIResponseEvaluation,
     AnomalyDetectionResponse,
+    AnomalyInvestigationResponse,
     AnomalyItem,
+    AnomalyRootCauseHypothesis,
+    ExplainableInsightItem,
+    SuggestedBusinessAction,
     WorkflowDecisionRequest,
 )
+from backend.app.services.ai_provider_service import AIProviderService, redact_sensitive_text
 from backend.app.services.audit_service import parse_json_field, record_activity
 from backend.app.services.ml_service import MLService
 
@@ -54,65 +59,6 @@ def clear_agent_snapshot_cache(tenant_id: Optional[str] = None) -> None:
             _TENANT_VIEW_CACHE.pop(k, None)
     else:
         _TENANT_VIEW_CACHE.clear()
-
-
-def _resolve_provider_mode() -> Tuple[str, Optional[str]]:
-    pref = (settings.AI_PROVIDER or "deterministic").strip().lower()
-    if pref == "gemini" and settings.GEMINI_API_KEY:
-        return "GEMINI_API", settings.GEMINI_MODEL
-    if pref == "openai" and settings.OPENAI_API_KEY:
-        return "OPENAI_API", settings.OPENAI_MODEL
-    return "DETERMINISTIC_ANALYTICAL_ENGINE", None
-
-
-async def _polish_with_configured_llm(question: str, evidence_summary: str) -> Tuple[str, str]:
-    """Optionally synthesizes natural-language prose using env-configured AI provider; honest fallback otherwise."""
-    mode, model_id = _resolve_provider_mode()
-    if mode == "DETERMINISTIC_ANALYTICAL_ENGINE":
-        return evidence_summary, mode
-
-    system_prompt = (
-        "You are a factual Business Intelligence assistant. Summarize ONLY the verified database metrics "
-        "provided below to answer the user's question concisely. Never invent numbers or promise guaranteed outcomes."
-    )
-    user_content = f"Question: {question}\n\nVerified Evidence:\n{evidence_summary}"
-    try:
-        async with httpx.AsyncClient(timeout=float(settings.AI_TIMEOUT_SECONDS)) as client:
-            if mode == "GEMINI_API" and settings.GEMINI_API_KEY:
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={settings.GEMINI_API_KEY}"
-                resp = await client.post(
-                    url,
-                    json={
-                        "contents": [{"parts": [{"text": f"{system_prompt}\n\n{user_content}"}]}],
-                        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 450},
-                    },
-                )
-                if resp.status_code == 200:
-                    data = resp.json()
-                    txt = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-                    if txt:
-                        return txt, f"GEMINI:{model_id}"
-            elif mode == "OPENAI_API" and settings.OPENAI_API_KEY:
-                resp = await client.post(
-                    "https://api.openai.com/v1/chat/completions",
-                    headers={"Authorization": f"Bearer {settings.OPENAI_API_KEY}"},
-                    json={
-                        "model": model_id,
-                        "temperature": 0.1,
-                        "max_tokens": 450,
-                        "messages": [
-                            {"role": "system", "content": system_prompt},
-                            {"role": "user", "content": user_content},
-                        ],
-                    },
-                )
-                if resp.status_code == 200:
-                    txt = resp.json()["choices"][0]["message"]["content"].strip()
-                    if txt:
-                        return txt, f"OPENAI:{model_id}"
-    except Exception:
-        pass
-    return evidence_summary, "DETERMINISTIC_ANALYTICAL_ENGINE"
 
 
 _SECTION_QUERIES = {
@@ -211,6 +157,27 @@ def _classify_intent(text_in: str) -> str:
     if any(k in q for k in ("trend", "monthly", "daily", "growth", "month")):
         return "REVENUE_TRENDS"
     return "OVERVIEW"
+
+
+def _classify_conversational_intent(
+    question: str, prior_turns: List[Dict[str, str]]
+) -> Tuple[str, bool]:
+    """Classifies BI intent with follow-up coreference resolution over recent turns."""
+    primary = _classify_intent(question)
+    if primary != "OVERVIEW" or not prior_turns:
+        return primary, False
+
+    q_lower = question.lower().strip()
+    follow_up_cues = (
+        "why", "those", "them", "that", "it", "same", "more", "explain", "compare", "breakdown", "drill", "reason", "cause"
+    )
+    if any(cue in q_lower for cue in follow_up_cues):
+        for turn in reversed(prior_turns):
+            if (turn.get("role") or "").lower() == "user":
+                prev_intent = _classify_intent(str(turn.get("content", "")))
+                if prev_intent not in ("OVERVIEW", "OUT_OF_SCOPE"):
+                    return prev_intent, True
+    return primary, False
 
 
 class AgentService:
@@ -427,7 +394,7 @@ class AgentService:
         fc = await MLService.get_sales_forecast(db, tenant_id, horizon_days=30, user_id=user_id, user_role=user_role)
         rec = await MLService.get_product_recommendations(db, tenant_id, stock_code="22423", top_n=5, user_id=user_id, user_role=user_role)
 
-        mode, _ = _resolve_provider_mode()
+        mode, _model_id = AIProviderService.resolve_provider()
         recs: List[AIRecommendationItem] = []
 
         # 1. Revenue Forecast & Working Capital Advisory
@@ -550,6 +517,283 @@ class AgentService:
         )
 
     @staticmethod
+    async def investigate_anomaly(
+        db: AsyncSession,
+        tenant_id: str,
+        user_id: str,
+        user_role: str,
+        fingerprint: str,
+    ) -> AnomalyInvestigationResponse:
+        """Performs correlated multi-table root-cause analysis on a detected anomaly fingerprint."""
+        t0 = time.perf_counter()
+        scan = await AgentService.detect_anomalies(
+            db, tenant_id, user_id=user_id, user_role=user_role, include_acknowledged=True, log_audit=False
+        )
+        target = next((a for a in scan.anomalies if a.fingerprint == fingerprint), None)
+        if not target:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Anomaly fingerprint '{fingerprint}' not found for tenant '{tenant_id}'.",
+            )
+
+        rca_sections: Tuple[str, ...] = (
+            ("products", "data_quality")
+            if target.category == "PRODUCT_REFUND_ANOMALY"
+            else ("overview", "daily", "products", "countries")
+            if target.category in ("SALES_SPIKE", "SALES_DROP")
+            else ("overview", "customers")
+        )
+        snapshot = await _fetch_bounded_bi_snapshot(db, tenant_id, sections=rca_sections)
+        ov = snapshot.get("overview") or {}
+        daily = snapshot.get("daily") or []
+        products = snapshot.get("products") or []
+        countries = snapshot.get("countries") or []
+        customers = snapshot.get("customers") or []
+        dq = snapshot.get("data_quality") or {}
+
+        hypotheses: List[AnomalyRootCauseHypothesis] = []
+        correlated: List[AgentEvidenceMetric] = [
+            AgentEvidenceMetric(
+                label=target.metric_name,
+                value=f"{target.observed_value:,.2f} vs baseline {target.baseline_value:,.2f}",
+                source="AgentAnomalyDetector",
+            )
+        ]
+        actions: List[SuggestedBusinessAction] = []
+
+        if target.category in ("SALES_SPIKE", "SALES_DROP"):
+            day_row = next((d for d in daily if str(d.get("sales_date", ""))[:10] == target.entity_id), None)
+            day_orders = int((day_row or {}).get("total_invoices", 0))
+            day_aov = float((day_row or {}).get("average_order_value", 0.0))
+            tenant_aov = float(ov.get("average_order_value", 0.0))
+            top_sku = products[0] if products else {}
+            top_country = countries[0] if countries else {}
+
+            hypotheses.append(
+                AnomalyRootCauseHypothesis(
+                    driver="Invoice Volume & Ticket Size Shift",
+                    impact_summary=(
+                        f"On {target.entity_id}, {day_orders:,} invoices closed at £{day_aov:,.2f} AOV "
+                        f"(tenant baseline AOV £{tenant_aov:,.2f}), driving {target.deviation_score:+.2f} Modified Z-Score variance."
+                    ),
+                    confidence="HIGH" if abs(target.deviation_score) >= 3.5 else "MODERATE",
+                    supporting_metric=f"Invoices={day_orders:,}, AOV=£{day_aov:,.2f}",
+                )
+            )
+            if top_sku:
+                hypotheses.append(
+                    AnomalyRootCauseHypothesis(
+                        driver=f"Flagship SKU & Market Concentration ({top_sku.get('stock_code')})",
+                        impact_summary=(
+                            f"Top SKU {top_sku.get('stock_code')} (£{float(top_sku.get('net_revenue', 0)):,.2f} net) and "
+                            f"lead market {top_country.get('country', 'UK')} dominate active period turnover."
+                        ),
+                        confidence="MODERATE",
+                        supporting_metric=f"SKU {top_sku.get('stock_code')} net=£{float(top_sku.get('net_revenue', 0)):,.2f}",
+                    )
+                )
+            correlated.append(
+                AgentEvidenceMetric(label="Day Orders / AOV", value=f"{day_orders:,} / £{day_aov:,.2f}", source="v_gold_executive_daily_sales")
+            )
+            actions.append(
+                SuggestedBusinessAction(
+                    action_id=f"ACT_{uuid.uuid4().hex[:6].upper()}",
+                    title=f"Stage Invoice & Bulk-Order Audit for {target.entity_id}",
+                    rationale="Verify whether wholesale batching or promotional fulfillment caused the revenue deviation before adjusting inventory targets.",
+                    priority="HIGH" if target.severity == "HIGH" else "MEDIUM",
+                    requires_human_approval=True,
+                    recommended_workflow_scope="ANOMALY_AUDIT",
+                )
+            )
+
+        elif target.category == "PRODUCT_REFUND_ANOMALY":
+            sku_row = next((p for p in products if str(p.get("stock_code", "")) == target.entity_id), {})
+            ref_val = float(sku_row.get("refund_value", 0.0))
+            asp = float(sku_row.get("average_selling_price", 0.0))
+            neg_count = int(dq.get("negative_quantity_count", 0))
+            hypotheses.append(
+                AnomalyRootCauseHypothesis(
+                    driver=f"Credit Note Reversals on SKU {target.entity_id}",
+                    impact_summary=(
+                        f"SKU {target.entity_id} accumulated £{ref_val:,.2f} in refund deductions at ASP £{asp:,.2f} "
+                        f"({target.observed_value:.1f}% unit return ratio vs 2.5% catalog norm)."
+                    ),
+                    confidence="HIGH",
+                    supporting_metric=f"Refund=£{ref_val:,.2f}, Rate={target.observed_value:.1f}%",
+                )
+            )
+            hypotheses.append(
+                AnomalyRootCauseHypothesis(
+                    driver="Tenant Credit/Adjustment Volume Correlation",
+                    impact_summary=f"Dataset records {neg_count:,} negative-quantity credit lines; packaging or catalog mismatch review is warranted.",
+                    confidence="MODERATE",
+                    supporting_metric=f"Credit Lines={neg_count:,}",
+                )
+            )
+            correlated.append(
+                AgentEvidenceMetric(label="SKU Refund Value", value=f"£{ref_val:,.2f}", source="v_gold_product_performance")
+            )
+            actions.append(
+                SuggestedBusinessAction(
+                    action_id=f"ACT_{uuid.uuid4().hex[:6].upper()}",
+                    title=f"Review SKU {target.entity_id} Quality & Merchandising Placement",
+                    rationale="Exclude or bundle-shield high-refund SKUs pending merchandising team quality review.",
+                    priority="HIGH",
+                    requires_human_approval=True,
+                    recommended_workflow_scope="MERCHANDISING_STRATEGY",
+                )
+            )
+
+        else:  # CUSTOMER_BEHAVIOR_SHIFT
+            cust_row = next((c for c in customers if str(c.get("customer_id", "")) == str(target.entity_id)), {})
+            cust_spend = float(cust_row.get("net_monetary_value", 0.0))
+            tenant_ret = float(ov.get("return_rate_pct", 0.0))
+            ml_driver_summary = "Customer propensity check skipped (non-numeric ID)."
+            if target.entity_id and str(target.entity_id).isdigit():
+                try:
+                    prop = await MLService.get_purchase_prediction(
+                        db, tenant_id, int(target.entity_id), user_id=user_id, user_role=user_role
+                    )
+                    ml_driver_summary = (
+                        f"Model {prop.model_version_id} assigns {prop.risk_tier} risk "
+                        f"(propensity={prop.purchase_propensity_score * 100:.1f}%, churn_risk={prop.churn_risk_score * 100:.1f}%): "
+                        + "; ".join(prop.key_drivers[:2])
+                    )
+                    correlated.append(
+                        AgentEvidenceMetric(label="ML Propensity / Churn", value=f"{prop.purchase_propensity_score * 100:.1f}% / {prop.churn_risk_score * 100:.1f}%", source=str(prop.model_version_id))
+                    )
+                except Exception:
+                    pass
+
+            hypotheses.append(
+                AnomalyRootCauseHypothesis(
+                    driver="High-Value Account Return / Recency Drift",
+                    impact_summary=(
+                        f"Customer #{target.entity_id} (£{cust_spend:,.2f} net spend) deviated from tenant return baseline ({tenant_ret:.2f}%): {target.explanation}"
+                    ),
+                    confidence="HIGH",
+                    supporting_metric=f"Net Spend=£{cust_spend:,.2f}",
+                )
+            )
+            hypotheses.append(
+                AnomalyRootCauseHypothesis(
+                    driver="Explainable ML Churn & Propensity Attribution",
+                    impact_summary=ml_driver_summary,
+                    confidence="MODERATE",
+                    supporting_metric=f"Observed={target.observed_value}",
+                )
+            )
+            actions.append(
+                SuggestedBusinessAction(
+                    action_id=f"ACT_{uuid.uuid4().hex[:6].upper()}",
+                    title=f"Approve Account Retention Outreach for Customer #{target.entity_id}",
+                    rationale="High lifetime net spend warrants account-manager review of recent credit notes and tailored reorder incentives.",
+                    priority="HIGH",
+                    requires_human_approval=True,
+                    recommended_workflow_scope="RETENTION_STRATEGY",
+                )
+            )
+
+        draft = (
+            f"Root-cause analysis for {target.title}: "
+            + " ".join(h.impact_summary for h in hypotheses)
+        )
+        synth = await AIProviderService.synthesize_response(
+            question=f"Investigate root causes for anomaly {target.title}",
+            evidence_summary=draft,
+            task_instruction=(
+                "You are a forensic Retail BI analyst explaining an anomaly's root causes concisely. "
+                "Cite ONLY the observed figures, baseline comparisons, and correlated evidence provided. Suggest no unapproved changes."
+            ),
+        )
+        total_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        eval_dict = AIProviderService.evaluate_grounding(
+            synth.text, [c.value for c in correlated], synth.provider_mode, synth.fallback_triggered
+        )
+        evaluation = AIResponseEvaluation(
+            **eval_dict,
+            provider_latency_ms=synth.provider_latency_ms,
+            total_latency_ms=total_ms,
+            fallback_triggered=synth.fallback_triggered,
+            fallback_reason=synth.fallback_reason,
+        )
+
+        if hasattr(db, "commit"):
+            try:
+                await record_activity(
+                    db,
+                    tenant_id,
+                    user_id,
+                    user_role,
+                    action_type="AGENT_ANOMALY_INVESTIGATION",
+                    resource_type="AGENT_ANOMALY",
+                    resource_id=fingerprint[:128],
+                    details={
+                        "fingerprint": fingerprint,
+                        "provider_mode": synth.provider_mode,
+                        "grounding_score": evaluation.grounding_score,
+                        "eval_status": evaluation.eval_status,
+                        "total_latency_ms": total_ms,
+                    },
+                )
+                await db.commit()
+            except Exception:
+                await db.rollback()
+
+        return AnomalyInvestigationResponse(
+            tenant_id=tenant_id,
+            fingerprint=target.fingerprint,
+            anomaly_title=target.title,
+            severity=target.severity,
+            provider_mode=synth.provider_mode,
+            root_cause_narrative=synth.text,
+            hypotheses=hypotheses,
+            correlated_evidence=correlated,
+            recommended_actions=actions,
+            evaluation=evaluation,
+            advisory_only=True,
+            investigated_at=datetime.now(timezone.utc).isoformat(),
+        )
+
+    @staticmethod
+    async def _load_conversation_turns(
+        db: AsyncSession, tenant_id: str, user_id: str, conversation_id: str, client_history: List[Any]
+    ) -> List[Dict[str, str]]:
+        """Retrieves persisted prior turns for this user & tenant, falling back cleanly to client turns."""
+        persisted_turns: List[Dict[str, str]] = []
+        try:
+            res = await db.execute(
+                text(
+                    """
+                    SELECT details_json
+                    FROM app_user_activity_logs
+                    WHERE tenant_id = :tenant_id
+                      AND user_id = :user_id
+                      AND action_type = 'AGENT_QUERY'
+                    ORDER BY created_at DESC
+                    LIMIT 25;
+                    """
+                ),
+                {"tenant_id": tenant_id, "user_id": user_id},
+            )
+            matched_rows = []
+            for r in res.mappings().all():
+                det = parse_json_field(r.get("details_json"), {})
+                if det.get("conversation_id") == conversation_id:
+                    matched_rows.append(det)
+            for det in reversed(matched_rows[-4:]):
+                if det.get("question"):
+                    persisted_turns.append({"role": "user", "content": str(det["question"])})
+                if det.get("answer_preview"):
+                    persisted_turns.append({"role": "assistant", "content": str(det["answer_preview"])})
+        except Exception:
+            persisted_turns = []
+
+        if persisted_turns:
+            return persisted_turns[-8:]
+        return [{"role": str(t.role), "content": str(t.content)} for t in (client_history or [])][-8:]
+
+    @staticmethod
     async def answer_question(
         db: AsyncSession,
         tenant_id: str,
@@ -557,7 +801,18 @@ class AgentService:
         user_role: str,
         payload: AgentAskRequest,
     ) -> AgentAskResponse:
-        intent = _classify_intent(payload.question)
+        t0 = time.perf_counter()
+        conv_id = payload.conversation_id or f"CONV_{uuid.uuid4().hex[:10].upper()}"
+        prior_turns = await AgentService._load_conversation_turns(
+            db, tenant_id, user_id, conv_id, payload.conversation_history
+        )
+        intent, used_context = _classify_conversational_intent(payload.question, prior_turns)
+
+        reasoning_steps: List[str] = [
+            f"1. Validated input security & resolved tenant/user session ({conv_id}, prior_turns={len(prior_turns)}).",
+            f"2. Classified analytical intent -> {intent}{' (context-resolved from previous turn)' if used_context else ''}.",
+        ]
+
         intent_sections = {
             "OUT_OF_SCOPE": (),
             "OVERVIEW": ("overview",),
@@ -570,10 +825,16 @@ class AgentService:
             "ML_MODELS": (),
             "ANOMALIES": (),
         }
-        snapshot = await _fetch_bounded_bi_snapshot(db, tenant_id, sections=intent_sections.get(intent, ("overview",)))
+        req_sections = intent_sections.get(intent, ("overview",))
+        snapshot = await _fetch_bounded_bi_snapshot(db, tenant_id, sections=req_sections)
+        if req_sections:
+            reasoning_steps.append(f"3. Queried bounded Gold analytical views: {', '.join(req_sections)}.")
+
         period = _infer_period_label(snapshot)
         evidence: List[AgentEvidenceMetric] = []
         ml_used: List[str] = []
+        explainable_insights: List[ExplainableInsightItem] = []
+        suggested_actions: List[SuggestedBusinessAction] = []
         data_available = True
 
         ov = snapshot.get("overview") or {}
@@ -584,6 +845,7 @@ class AgentService:
                 "credit notes, products, customers, geographies, data quality audits, and registered ML outputs—not external weather, "
                 "HR/payroll, or live warehouse bin stock levels."
             )
+            reasoning_steps.append("3. Short-circuited out-of-scope domain query with zero database scans.")
         elif intent == "OVERVIEW":
             draft = (
                 f"Across {period}, total orders reached {int(ov.get('total_orders', 0)):,} across {int(ov.get('total_customers', 0)):,} registered customers. "
@@ -595,6 +857,16 @@ class AgentService:
                 AgentEvidenceMetric(label="Total Commercial Orders", value=f"{int(ov.get('total_orders', 0)):,}", source="v_gold_sales_overview"),
                 AgentEvidenceMetric(label="Return Rate", value=f"{float(ov.get('return_rate_pct', 0)):.2f}%", source="v_gold_sales_overview"),
             ]
+            suggested_actions.append(
+                SuggestedBusinessAction(
+                    action_id=f"ACT_{uuid.uuid4().hex[:6].upper()}",
+                    title="Run Executive Margin & Anomaly Review Workflow",
+                    rationale="Synthesize current net sales trajectory with anomaly detection before setting monthly targets.",
+                    priority="MEDIUM",
+                    requires_human_approval=True,
+                    recommended_workflow_scope="EXECUTIVE_SUMMARY",
+                )
+            )
         elif intent == "REVENUE_TRENDS":
             monthly = snapshot.get("monthly") or []
             if monthly:
@@ -624,6 +896,36 @@ class AgentService:
                     AgentEvidenceMetric(label=f"SKU {p['stock_code']}", value=f"£{float(p['net_revenue']):,.2f} ({int(p['orders_count'])} orders)", source="v_gold_product_performance")
                     for p in top3
                 ]
+                if payload.include_ml_context:
+                    try:
+                        rec = await MLService.get_product_recommendations(
+                            db, tenant_id, stock_code=str(top3[0]["stock_code"]), top_n=4, user_id=user_id, user_role=user_role
+                        )
+                        ml_used.append(str(rec.model_version_id))
+                        explainable_insights.append(
+                            ExplainableInsightItem(
+                                model_name="PRODUCT_RECOMMENDATION",
+                                model_version_id=str(rec.model_version_id),
+                                is_heuristic=bool(rec.is_heuristic),
+                                confidence_score=rec.confidence_score,
+                                key_drivers=[f"Anchor SKU {top3[0]['stock_code']} paired with {r.stock_code} ({r.affinity_score * 100:.1f}%)" for r in rec.recommendations[:2]],
+                                limitation=rec.model_limitations or "Content similarity weights catalog velocity and low refund exposure.",
+                                summary=f"Recommender {rec.model_version_id} identified {len(rec.recommendations)} low-refund pairings.",
+                            )
+                        )
+                        reasoning_steps.append(f"4. Consulted active ML recommender {rec.model_version_id} for SKU {top3[0]['stock_code']}.")
+                    except Exception:
+                        pass
+                suggested_actions.append(
+                    SuggestedBusinessAction(
+                        action_id=f"ACT_{uuid.uuid4().hex[:6].upper()}",
+                        title=f"Approve Cross-Sell Merchandising Review for {top3[0]['stock_code']}",
+                        rationale="Pair flagship net-revenue SKUs with low-refund recommendations after human merchandising sign-off.",
+                        priority="MEDIUM",
+                        requires_human_approval=True,
+                        recommended_workflow_scope="MERCHANDISING_STRATEGY",
+                    )
+                )
             else:
                 data_available = False
                 draft = "No product performance metrics found for this tenant."
@@ -641,6 +943,28 @@ class AgentService:
                     AgentEvidenceMetric(label="Active Segmentation Model", value=f"{seg.model_version_id} ({'Heuristic' if seg.is_heuristic else 'Trained'})", source="ml_model_registry"),
                     AgentEvidenceMetric(label="Segment Distribution (Top 50)", value=json.dumps(seg.summary.segment_counts), source="MLService.get_customer_segmentation"),
                 ]
+                explainable_insights.append(
+                    ExplainableInsightItem(
+                        model_name="CUSTOMER_SEGMENTATION",
+                        model_version_id=str(seg.model_version_id),
+                        is_heuristic=bool(seg.is_heuristic),
+                        confidence_score=seg.confidence_score,
+                        key_drivers=seg.explainable_insights[:3] if seg.explainable_insights else [f"{k}: {v} customers" for k, v in list(seg.summary.segment_counts.items())[:3]],
+                        limitation=seg.model_limitations or "Unsupervised clustering silhouette measures separation, not classification accuracy.",
+                        summary=f"K-Means clustering partitioned {seg.summary.total_customers_segmented} accounts with Champions={seg.summary.segment_counts.get('Champions', 0)}.",
+                    )
+                )
+                reasoning_steps.append(f"4. Extracted explainable RFM cohort insights via {seg.model_version_id}.")
+                suggested_actions.append(
+                    SuggestedBusinessAction(
+                        action_id=f"ACT_{uuid.uuid4().hex[:6].upper()}",
+                        title="Stage Retention Campaign Review for At-Risk Accounts",
+                        rationale="Target accounts exhibiting rising return rates or recency drift with human-approved retention incentives.",
+                        priority="HIGH",
+                        requires_human_approval=True,
+                        recommended_workflow_scope="RETENTION_STRATEGY",
+                    )
+                )
             else:
                 draft = f"Registered customer cohort count: {int(ov.get('total_customers', 0)):,}."
         elif intent == "GEOGRAPHY":
@@ -679,6 +1003,18 @@ class AgentService:
                 AgentEvidenceMetric(label="30-Day Forecast Total", value=f"£{proj:,.2f}", source=str(fc.model_version_id)),
                 AgentEvidenceMetric(label="Trend Direction", value=fc.trend_direction, source="MLService.get_sales_forecast"),
             ]
+            explainable_insights.append(
+                ExplainableInsightItem(
+                    model_name="SALES_FORECAST",
+                    model_version_id=str(fc.model_version_id),
+                    is_heuristic=bool(fc.is_heuristic),
+                    confidence_score=fc.confidence_score,
+                    key_drivers=fc.explainable_insights[:3] if fc.explainable_insights else [f"Baseline daily avg £{fc.historical_baseline_daily_avg:,.2f}", f"Direction={fc.trend_direction}"],
+                    limitation=fc.model_limitations or "Historical Q4 seasonal baseline heuristic outperformed lag candidate on WAPE.",
+                    summary=f"30-day revenue horizon projected at £{proj:,.2f}.",
+                )
+            )
+            reasoning_steps.append(f"4. Computed 30-day forecast explanation via active model {fc.model_version_id}.")
         elif intent == "ML_MODELS":
             reg = await MLService.list_models(db, tenant_id)
             active = [m for m in reg.items if m.is_active]
@@ -690,6 +1026,7 @@ class AgentService:
                 AgentEvidenceMetric(label=m.model_name, value=f"{m.model_version_id} ({m.version_tag})", source="ml_model_registry")
                 for m in active
             ]
+            reasoning_steps.append(f"4. Inspected {len(active)} active models in ml_model_registry.")
         else:  # ANOMALIES
             anom = await AgentService.detect_anomalies(db, tenant_id, log_audit=False)
             top_a = anom.anomalies[:3]
@@ -701,12 +1038,55 @@ class AgentService:
                 AgentEvidenceMetric(label=a.title, value=f"{a.observed_value} vs {a.baseline_value} ({a.severity})", source="AgentAnomalyDetector")
                 for a in top_a
             ]
+            reasoning_steps.append(f"4. Executed statistical Modified Z-Score & SKU return scan ({anom.total_detected} alerts).")
+            if top_a:
+                suggested_actions.append(
+                    SuggestedBusinessAction(
+                        action_id=f"ACT_{uuid.uuid4().hex[:6].upper()}",
+                        title=f"Investigate & Stage Audit for {top_a[0].title}",
+                        rationale=top_a[0].explanation,
+                        priority=top_a[0].severity,
+                        requires_human_approval=True,
+                        recommended_workflow_scope="ANOMALY_AUDIT",
+                    )
+                )
 
-        answer, used_mode = await _polish_with_configured_llm(payload.question, draft) if data_available else (draft, _resolve_provider_mode()[0])
+        if data_available:
+            synth = await AIProviderService.synthesize_response(
+                question=payload.question,
+                evidence_summary=draft,
+                conversation_history=prior_turns,
+            )
+            answer, used_mode = synth.text, synth.provider_mode
+            provider_ms = synth.provider_latency_ms
+            fb_trig = synth.fallback_triggered
+            fb_reason = synth.fallback_reason
+        else:
+            mode_idle, _ = AIProviderService.resolve_provider()
+            answer, used_mode = draft, mode_idle
+            provider_ms, fb_trig, fb_reason = 0.0, False, None
+
+        total_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        eval_dict = AIProviderService.evaluate_grounding(
+            answer, [e.value for e in evidence], used_mode, fb_trig
+        )
+        if not data_available:
+            eval_dict["eval_status"] = "UNAVAILABLE"
+        evaluation = AIResponseEvaluation(
+            **eval_dict,
+            provider_latency_ms=provider_ms,
+            total_latency_ms=total_ms,
+            fallback_triggered=fb_trig,
+            fallback_reason=fb_reason,
+        )
+        reasoning_steps.append(
+            f"5. Synthesized via {used_mode} (grounding={evaluation.grounding_score:.2f}, status={evaluation.eval_status}, latency={total_ms:.1f}ms)."
+        )
+
         disclaimer = (
             "Advisory response synthesized by the configured AI provider strictly over verified Gold & ML metrics."
             if used_mode.startswith(("GEMINI:", "OPENAI:"))
-            else "Deterministic analytical response generated directly from live MySQL Gold views and registered ML models (no generative LLM configured)."
+            else "Deterministic analytical response generated directly from live MySQL Gold views and registered ML models (no generative LLM active)."
         )
 
         if hasattr(db, "commit"):
@@ -719,7 +1099,18 @@ class AgentService:
                     action_type="AGENT_QUERY",
                     resource_type="AGENT_ASSISTANT",
                     resource_id=intent,
-                    details={"question": payload.question[:250], "provider_mode": used_mode, "data_available": data_available},
+                    details={
+                        "conversation_id": conv_id,
+                        "question": payload.question[:250],
+                        "answer_preview": redact_sensitive_text(answer)[:300],
+                        "detected_intent": intent,
+                        "provider_mode": used_mode,
+                        "data_available": data_available,
+                        "grounding_score": evaluation.grounding_score,
+                        "eval_status": evaluation.eval_status,
+                        "fallback_triggered": fb_trig,
+                        "total_latency_ms": total_ms,
+                    },
                 )
                 await db.commit()
             except Exception:
@@ -727,6 +1118,7 @@ class AgentService:
 
         return AgentAskResponse(
             tenant_id=tenant_id,
+            conversation_id=conv_id,
             question=payload.question,
             detected_intent=intent,
             provider_mode=used_mode,
@@ -736,6 +1128,10 @@ class AgentService:
             answer=answer,
             evidence_metrics=evidence,
             ml_models_consulted=ml_used,
+            reasoning_steps=reasoning_steps,
+            explainable_insights=explainable_insights,
+            suggested_actions=suggested_actions,
+            evaluation=evaluation,
             advisory_only=True,
             generated_at=datetime.now(timezone.utc).isoformat(),
         )
@@ -748,6 +1144,7 @@ class AgentService:
         user_role: str,
         payload: AgentWorkflowRequest,
     ) -> AgentWorkflowRunResponse:
+        t0 = time.perf_counter()
         steps: List[AgentWorkflowStep] = []
         run_id = f"WF_{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:6].upper()}"
 
@@ -764,7 +1161,7 @@ class AgentService:
             AgentEvidenceMetric(label="Orders", value=f"{int(ov.get('total_orders', 0)):,}", source="v_gold_sales_overview"),
             AgentEvidenceMetric(label="Customers", value=f"{int(ov.get('total_customers', 0)):,}", source="v_gold_sales_overview"),
         ]
-        steps.append(AgentWorkflowStep(step_number=3, step_name="Retrieve Secured Gold Evidence", status="COMPLETED", duration_ms=round((time.perf_counter() - t3) * 1000.0, 2), detail="Fetched bounded Gold summary snapshot (90s tenant cache)."))
+        steps.append(AgentWorkflowStep(step_number=3, step_name="Retrieve Secured Gold Evidence", status="COMPLETED", duration_ms=round((time.perf_counter() - t3) * 1000.0, 2), detail="Fetched bounded Gold summary snapshot (300s tenant cache)."))
 
         t4 = time.perf_counter()
         anomalies: List[AnomalyItem] = []
@@ -792,10 +1189,23 @@ class AgentService:
             f"{int(ov.get('total_orders', 0)):,} orders. Statistical scan flagged {len(anomalies)} anomalies, and {len(recs)} advisory "
             f"recommendations were synthesized from {len(ml_consulted)} registered ML models. Awaiting human review."
         )
-        explanation, mode = await _polish_with_configured_llm(payload.objective, summary_txt)
+        synth = await AIProviderService.synthesize_response(payload.objective, summary_txt)
+        explanation, mode = synth.text, synth.provider_mode
         steps.append(AgentWorkflowStep(step_number=6, step_name="Generate Evidence-Backed Explanation", status="COMPLETED", duration_ms=round((time.perf_counter() - t6) * 1000.0, 2), detail=f"Synthesized via {mode}."))
         steps.append(AgentWorkflowStep(step_number=7, step_name="Produce Advisory Recommendations", status="COMPLETED", duration_ms=0.5, detail=f"Packaged {len(recs)} advisory items (non-guaranteed)."))
         steps.append(AgentWorkflowStep(step_number=8, step_name="Stage for Human Approval", status="COMPLETED", duration_ms=0.5, detail="Status set to PENDING_REVIEW; zero autonomous actions taken."))
+
+        total_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        eval_dict = AIProviderService.evaluate_grounding(
+            explanation, [e.value for e in evidence], mode, synth.fallback_triggered
+        )
+        evaluation = AIResponseEvaluation(
+            **eval_dict,
+            provider_latency_ms=synth.provider_latency_ms,
+            total_latency_ms=total_ms,
+            fallback_triggered=synth.fallback_triggered,
+            fallback_reason=synth.fallback_reason,
+        )
 
         now_iso = datetime.now(timezone.utc).isoformat()
         if hasattr(db, "commit"):
@@ -815,6 +1225,9 @@ class AgentService:
                     "anomalies_count": len(anomalies),
                     "recommendations_count": len(recs),
                     "ml_models_consulted": ml_consulted,
+                    "grounding_score": evaluation.grounding_score,
+                    "eval_status": evaluation.eval_status,
+                    "total_latency_ms": total_ms,
                 },
             )
             await db.commit()
@@ -834,6 +1247,7 @@ class AgentService:
             anomalies_detected=anomalies,
             recommendations=recs,
             ml_models_consulted=ml_consulted,
+            evaluation=evaluation,
             created_at=now_iso,
         )
 
