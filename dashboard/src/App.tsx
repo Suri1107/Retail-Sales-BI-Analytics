@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { SubTabType } from './types';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { SoundProvider, useSound } from './context/SoundContext';
 import { apiService } from './services/api';
 import { AuroraBackground } from './components/common/AuroraBackground';
 import { Sidebar } from './components/layout/Sidebar';
@@ -24,9 +26,18 @@ import { AgenticAIViews } from './components/views/AgenticAIViews';
 
 const DashboardContent: React.FC = () => {
   const { isAuthenticated, isLoginModalOpen, openLoginModal, closeLoginModal } = useAuth();
+  const { playSound } = useSound();
+  const shouldReduceMotion = useReducedMotion();
   const [activeTab, setActiveTab] = useState<SubTabType>('overview');
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+
+  const handleTabChange = (tab: SubTabType) => {
+    if (tab !== activeTab) {
+      playSound('droplet');
+      setActiveTab(tab);
+    }
+  };
 
   // Restore saved default tab preference from MySQL upon authentication
   useEffect(() => {
@@ -53,7 +64,7 @@ const DashboardContent: React.FC = () => {
     switch (activeTab) {
       // 1. Dashboard Subtabs
       case 'overview':
-        return <OverviewTab refreshTrigger={refreshTrigger} onNavigateTab={setActiveTab} />;
+        return <OverviewTab refreshTrigger={refreshTrigger} onNavigateTab={handleTabChange} />;
       case 'trends':
         return <TrendsTab refreshTrigger={refreshTrigger} />;
       case 'products':
@@ -117,7 +128,7 @@ const DashboardContent: React.FC = () => {
         return <AgenticAIViews viewType={activeTab} refreshTrigger={refreshTrigger} />;
 
       default:
-        return <OverviewTab refreshTrigger={refreshTrigger} onNavigateTab={setActiveTab} />;
+        return <OverviewTab refreshTrigger={refreshTrigger} onNavigateTab={handleTabChange} />;
     }
   };
 
@@ -128,8 +139,8 @@ const DashboardContent: React.FC = () => {
 
       {/* Main Two-Column Structure: Navy Sidebar + Content Canvas */}
       <div className="relative z-10 flex min-h-screen w-full">
-        {/* Navigation Sidebar */}
-        <Sidebar activeTab={activeTab} onTabChange={setActiveTab} />
+        {/* Navigation Sidebar (stays mounted across tab changes) */}
+        <Sidebar activeTab={activeTab} onTabChange={handleTabChange} />
 
         {/* Primary Content Canvas */}
         <div className="flex-1 flex flex-col min-w-0">
@@ -140,7 +151,17 @@ const DashboardContent: React.FC = () => {
           />
 
           <main className="flex-1 overflow-y-auto">
-            {renderActiveTab()}
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={`${activeTab}-${isAuthenticated ? 'auth' : 'guest'}`}
+                initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={shouldReduceMotion ? undefined : { opacity: 0, y: -8 }}
+                transition={{ type: 'spring', stiffness: 320, damping: 28, mass: 0.75 }}
+              >
+                {renderActiveTab()}
+              </motion.div>
+            </AnimatePresence>
           </main>
         </div>
       </div>
@@ -153,9 +174,11 @@ const DashboardContent: React.FC = () => {
 
 export const App: React.FC = () => {
   return (
-    <AuthProvider>
-      <DashboardContent />
-    </AuthProvider>
+    <SoundProvider>
+      <AuthProvider>
+        <DashboardContent />
+      </AuthProvider>
+    </SoundProvider>
   );
 };
 

@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import {
   Layers,
   ChevronDown,
@@ -8,8 +9,11 @@ import {
   RefreshCw,
   User,
   LogOut,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useSound } from '../../context/SoundContext';
 
 interface HeaderProps {
   onRefresh: () => void;
@@ -23,6 +27,8 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenLoginModal,
 }) => {
   const { isAuthenticated, user, tenantId, logout, setTenantId } = useAuth();
+  const { soundEnabled, toggleSound } = useSound();
+  const shouldReduceMotion = useReducedMotion();
 
   return (
     <header className="h-16 px-6 bg-white border-b border-[#E5E9F2] flex items-center justify-between sticky top-0 z-20 shadow-sm">
@@ -52,7 +58,23 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Right Controls */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2.5">
+        {/* Subtle Sound Toggle */}
+        <button
+          onClick={toggleSound}
+          data-sound="none"
+          aria-label={soundEnabled ? 'Mute UI sound effects' : 'Enable UI sound effects'}
+          title={soundEnabled ? 'UI Sound Effects: On (click to mute)' : 'UI Sound Effects: Muted (click to enable)'}
+          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all ${
+            soundEnabled
+              ? 'bg-blue-50/70 border-blue-200 text-[#2855B8] hover:bg-blue-100/70'
+              : 'bg-slate-50 border-[#E2E8F0] text-slate-400 hover:text-slate-700 hover:bg-slate-100'
+          }`}
+        >
+          {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+          <span className="hidden lg:inline">{soundEnabled ? 'Sound On' : 'Muted'}</span>
+        </button>
+
         {/* Notification Bell */}
         <button
           className="relative p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors"
@@ -74,7 +96,7 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           onClick={onRefresh}
           disabled={isRefreshing}
-          className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-white border border-[#E2E8F0] hover:bg-slate-50 text-xs font-semibold text-slate-700 shadow-sm transition-all active:scale-95 disabled:opacity-50"
+          className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-white border border-[#E2E8F0] hover:bg-slate-50 hover:border-slate-300 text-xs font-semibold text-slate-700 shadow-sm transition-all disabled:opacity-50"
         >
           <RefreshCw className={`w-3.5 h-3.5 text-slate-600 ${isRefreshing ? 'animate-spin text-[#2855B8]' : ''}`} />
           <span>Sync Data</span>
@@ -82,7 +104,12 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Sign In / User Profile */}
         {isAuthenticated && user ? (
-          <div className="flex items-center gap-3 pl-2 border-l border-slate-200">
+          <motion.div
+            initial={shouldReduceMotion ? false : { opacity: 0, x: 8 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.25 }}
+            className="flex items-center gap-3 pl-2 border-l border-slate-200"
+          >
             <div className="flex items-center gap-2">
               <div className="w-7 h-7 rounded-lg bg-[#2855B8] flex items-center justify-center text-white text-xs font-bold font-mono">
                 {user.email.charAt(0).toUpperCase()}
@@ -101,7 +128,7 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <LogOut className="w-4 h-4" />
             </button>
-          </div>
+          </motion.div>
         ) : (
           <button
             onClick={onOpenLoginModal}

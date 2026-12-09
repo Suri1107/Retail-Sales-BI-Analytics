@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
 
 interface AnimatedCounterProps {
@@ -12,44 +12,56 @@ interface AnimatedCounterProps {
 
 export const AnimatedCounter: React.FC<AnimatedCounterProps> = ({
   value,
-  duration = 1.2,
+  duration = 1.1,
   prefix = '',
   suffix = '',
   decimals = 0,
   className = '',
 }) => {
   const shouldReduceMotion = useReducedMotion();
+  const previousValueRef = useRef<number>(0);
   const [displayValue, setDisplayValue] = useState<number>(shouldReduceMotion ? value : 0);
 
   useEffect(() => {
+    const safeTarget = Number.isFinite(value) ? value : 0;
+
     if (shouldReduceMotion) {
-      setDisplayValue(value);
+      previousValueRef.current = safeTarget;
+      setDisplayValue(safeTarget);
+      return;
+    }
+
+    const startValue = previousValueRef.current;
+    if (Math.abs(safeTarget - startValue) < 1e-6) {
+      setDisplayValue(safeTarget);
       return;
     }
 
     let startTimestamp: number | null = null;
-    const startValue = 0;
-    const totalDurationMs = duration * 1000;
+    const totalDurationMs = Math.max(300, duration * 1000);
+    let animFrame = 0;
 
     const step = (timestamp: number) => {
       if (!startTimestamp) startTimestamp = timestamp;
       const elapsed = timestamp - startTimestamp;
       const progress = Math.min(elapsed / totalDurationMs, 1);
 
-      // Ease-out cubic formula: 1 - pow(1 - progress, 3)
+      // Ease-out cubic settle
       const easeOut = 1 - Math.pow(1 - progress, 3);
-      const current = startValue + (value - startValue) * easeOut;
+      const current = startValue + (safeTarget - startValue) * easeOut;
 
+      previousValueRef.current = current;
       setDisplayValue(current);
 
       if (progress < 1) {
-        window.requestAnimationFrame(step);
+        animFrame = window.requestAnimationFrame(step);
       } else {
-        setDisplayValue(value);
+        previousValueRef.current = safeTarget;
+        setDisplayValue(safeTarget);
       }
     };
 
-    const animFrame = window.requestAnimationFrame(step);
+    animFrame = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(animFrame);
   }, [value, duration, shouldReduceMotion]);
 

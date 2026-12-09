@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useReducedMotion } from 'framer-motion';
 import {
   Users,
   UserCheck,
@@ -8,6 +9,7 @@ import {
 import { CustomerRFMMetric } from '../../types';
 import { apiService } from '../../services/api';
 import { AnimatedCounter } from '../common/AnimatedCounter';
+import { AnimatedPage, AnimatedCard, AnimatedChartContainer } from '../common/MotionPrimitives';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
@@ -27,6 +29,7 @@ interface CustomersTabProps {
 
 export const CustomersTab: React.FC<CustomersTabProps> = ({ refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const shouldReduceMotion = useReducedMotion();
   const [customers, setCustomers] = useState<CustomerRFMMetric[]>([]);
   const [repeatOnly, setRepeatOnly] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
@@ -106,7 +109,7 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({ refreshTrigger }) =>
   ];
 
   return (
-    <div className="p-6 space-y-5 max-w-[1600px] mx-auto text-slate-800">
+    <AnimatedPage className="p-6 space-y-5 max-w-[1600px] mx-auto text-slate-800">
       {/* Header & Filter Toggle */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -150,7 +153,7 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({ refreshTrigger }) =>
 
       {/* Top Level RFM Metric Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <div className="bi-card p-5 bg-white">
+        <AnimatedCard className="p-5 bg-white">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
@@ -173,9 +176,9 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({ refreshTrigger }) =>
             <span className="text-slate-500">Repeat Customers</span>
             <span className="font-mono text-slate-900 font-semibold">{repeatCount} buyers</span>
           </div>
-        </div>
+        </AnimatedCard>
 
-        <div className="bi-card p-5 bg-white">
+        <AnimatedCard className="p-5 bg-white">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
@@ -198,9 +201,9 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({ refreshTrigger }) =>
             <span className="text-slate-500">Customer Base</span>
             <span className="font-mono text-[#7657D6] font-semibold">{totalLoaded} profiles</span>
           </div>
-        </div>
+        </AnimatedCard>
 
-        <div className="bi-card p-5 bg-white">
+        <AnimatedCard className="p-5 bg-white">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
@@ -223,12 +226,12 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({ refreshTrigger }) =>
             <span className="text-slate-500">First-Time Only</span>
             <span className="font-mono text-slate-700 font-semibold">{singleOrderCount} accounts</span>
           </div>
-        </div>
+        </AnimatedCard>
       </div>
 
       {/* Donut Chart & Cohort Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="bi-card p-5 bg-white flex flex-col items-center justify-center">
+        <AnimatedCard hoverEffect={false} className="p-5 bg-white flex flex-col items-center justify-center">
           <h3 className="text-sm font-bold text-slate-900 mb-1 self-start">
             Buyer Retention Ratio
           </h3>
@@ -237,37 +240,43 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({ refreshTrigger }) =>
           </p>
 
           <div className="w-full h-56 flex items-center justify-center">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={pieData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={60}
-                  outerRadius={85}
-                  paddingAngle={4}
-                  dataKey="value"
-                >
-                  {pieData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} stroke="#FFFFFF" strokeWidth={2} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  formatter={(val: any) => [`${val} customers`, 'Count']}
-                  contentStyle={{
-                    backgroundColor: '#FFFFFF',
-                    border: '1px solid #E2E8F0',
-                    borderRadius: '10px',
-                  }}
-                />
-                <Legend />
-              </PieChart>
-            </ResponsiveContainer>
+            <AnimatedChartContainer chartKey={repeatOnly ? 'repeat' : 'all'}>
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={pieData}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={60}
+                    outerRadius={85}
+                    paddingAngle={4}
+                    dataKey="value"
+                    isAnimationActive={!shouldReduceMotion}
+                    animationBegin={140}
+                    animationDuration={1000}
+                    animationEasing="ease-out"
+                  >
+                    {pieData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.color} stroke="#FFFFFF" strokeWidth={2} />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    formatter={(val: any) => [`${val} customers`, 'Count']}
+                    contentStyle={{
+                      backgroundColor: '#FFFFFF',
+                      border: '1px solid #E2E8F0',
+                      borderRadius: '10px',
+                    }}
+                  />
+                  <Legend />
+                </PieChart>
+              </ResponsiveContainer>
+            </AnimatedChartContainer>
           </div>
-        </div>
+        </AnimatedCard>
 
         {/* Customer RFM Ranking Table */}
-        <div className="bi-card p-0 bg-white lg:col-span-2 overflow-hidden flex flex-col">
+        <AnimatedCard hoverEffect={false} className="p-0 bg-white lg:col-span-2 overflow-hidden flex flex-col">
           <div className="p-4 border-b border-[#E2E8F0] flex items-center justify-between">
             <div>
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -331,8 +340,8 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({ refreshTrigger }) =>
               </tbody>
             </table>
           </div>
-        </div>
+        </AnimatedCard>
       </div>
-    </div>
+    </AnimatedPage>
   );
 };

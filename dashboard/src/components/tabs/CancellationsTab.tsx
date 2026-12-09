@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useReducedMotion } from 'framer-motion';
 import {
   RotateCcw,
   FileText,
@@ -7,6 +8,7 @@ import {
 import { CancellationChurnMetric } from '../../types';
 import { apiService } from '../../services/api';
 import { AnimatedCounter } from '../common/AnimatedCounter';
+import { AnimatedPage, AnimatedCard, AnimatedChartContainer } from '../common/MotionPrimitives';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
@@ -27,6 +29,7 @@ interface CancellationsTabProps {
 
 export const CancellationsTab: React.FC<CancellationsTabProps> = ({ refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const shouldReduceMotion = useReducedMotion();
   const [data, setData] = useState<CancellationChurnMetric[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -104,7 +107,7 @@ export const CancellationsTab: React.FC<CancellationsTabProps> = ({ refreshTrigg
   }));
 
   return (
-    <div className="p-6 space-y-5 max-w-[1600px] mx-auto text-slate-800">
+    <AnimatedPage className="p-6 space-y-5 max-w-[1600px] mx-auto text-slate-800">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -128,7 +131,7 @@ export const CancellationsTab: React.FC<CancellationsTabProps> = ({ refreshTrigg
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <div className="bi-card p-5 bg-white">
+        <AnimatedCard className="p-5 bg-white">
           <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
             Total Reconciled Refunds
           </p>
@@ -144,9 +147,9 @@ export const CancellationsTab: React.FC<CancellationsTabProps> = ({ refreshTrigg
             <span className="text-slate-500">Total Credit Notes</span>
             <span className="font-mono text-slate-800 font-semibold">{totalReturnInvoices} invoices</span>
           </div>
-        </div>
+        </AnimatedCard>
 
-        <div className="bi-card p-5 bg-white">
+        <AnimatedCard className="p-5 bg-white">
           <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
             Accounting Classification
           </p>
@@ -159,9 +162,9 @@ export const CancellationsTab: React.FC<CancellationsTabProps> = ({ refreshTrigg
               GAAP Compliant
             </span>
           </div>
-        </div>
+        </AnimatedCard>
 
-        <div className="bi-card p-5 bg-white">
+        <AnimatedCard className="p-5 bg-white">
           <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
             Ledger Audit Items
           </p>
@@ -176,11 +179,11 @@ export const CancellationsTab: React.FC<CancellationsTabProps> = ({ refreshTrigg
             <span className="text-slate-500">Active Tenant Scope</span>
             <span className="font-mono text-[#2855B8] font-bold">Gold Certified</span>
           </div>
-        </div>
+        </AnimatedCard>
       </div>
 
       {/* Return Trends Chart */}
-      <div className="bi-card p-5 bg-white">
+      <AnimatedCard hoverEffect={false} className="p-5 bg-white">
         <div className="flex items-center justify-between mb-4">
           <div>
             <h3 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-2">
@@ -194,36 +197,47 @@ export const CancellationsTab: React.FC<CancellationsTabProps> = ({ refreshTrigg
         </div>
 
         <div className="h-72 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={monthlyChartData} margin={{ top: 10, right: 20, left: 20, bottom: 20 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
-              <XAxis dataKey="period" stroke="#64748B" fontSize={11} tickLine={false} />
-              <YAxis
-                stroke="#94A3B8"
-                fontSize={11}
-                tickLine={false}
-                axisLine={false}
-                tickFormatter={(val) => `£${(val / 1000).toFixed(0)}k`}
-              />
-              <Tooltip
-                formatter={(val: any) => [
-                  `£${Number(val).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
-                  'Refund Value',
-                ]}
-                contentStyle={{
-                  backgroundColor: '#FFFFFF',
-                  border: '1px solid #E2E8F0',
-                  borderRadius: '10px',
-                }}
-              />
-              <Bar dataKey="returns" name="Refund Value (£)" fill="#EF4444" radius={[5, 5, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
+          <AnimatedChartContainer>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={monthlyChartData} margin={{ top: 10, right: 20, left: 20, bottom: 20 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                <XAxis dataKey="period" stroke="#64748B" fontSize={11} tickLine={false} />
+                <YAxis
+                  stroke="#94A3B8"
+                  fontSize={11}
+                  tickLine={false}
+                  axisLine={false}
+                  tickFormatter={(val) => `£${(val / 1000).toFixed(0)}k`}
+                />
+                <Tooltip
+                  formatter={(val: any) => [
+                    `£${Number(val).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+                    'Refund Value',
+                  ]}
+                  contentStyle={{
+                    backgroundColor: '#FFFFFF',
+                    border: '1px solid #E2E8F0',
+                    borderRadius: '10px',
+                  }}
+                />
+                <Bar
+                  dataKey="returns"
+                  name="Refund Value (£)"
+                  fill="#EF4444"
+                  radius={[5, 5, 0, 0]}
+                  isAnimationActive={!shouldReduceMotion}
+                  animationBegin={140}
+                  animationDuration={950}
+                  animationEasing="ease-out"
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </AnimatedChartContainer>
         </div>
-      </div>
+      </AnimatedCard>
 
       {/* Audited Cancellations Ledger */}
-      <div className="bi-card p-0 bg-white overflow-hidden flex flex-col">
+      <AnimatedCard hoverEffect={false} className="p-0 bg-white overflow-hidden flex flex-col">
         <div className="p-4 border-b border-[#E2E8F0] flex items-center justify-between">
           <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
             <FileText className="w-4 h-4 text-rose-600" />
@@ -268,7 +282,7 @@ export const CancellationsTab: React.FC<CancellationsTabProps> = ({ refreshTrigg
             </tbody>
           </table>
         </div>
-      </div>
-    </div>
+      </AnimatedCard>
+    </AnimatedPage>
   );
 };

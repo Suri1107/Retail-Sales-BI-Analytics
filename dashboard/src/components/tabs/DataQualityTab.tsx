@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useReducedMotion } from 'framer-motion';
 import {
   ShieldCheck,
   ShieldAlert,
@@ -10,6 +11,7 @@ import {
 import { DataQualityMetric, DataQualityExceptionMetric } from '../../types';
 import { apiService } from '../../services/api';
 import { AnimatedCounter } from '../common/AnimatedCounter';
+import { AnimatedPage, AnimatedCard, AnimatedChartContainer } from '../common/MotionPrimitives';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
@@ -31,6 +33,7 @@ interface DataQualityTabProps {
 
 export const DataQualityTab: React.FC<DataQualityTabProps> = ({ refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const shouldReduceMotion = useReducedMotion();
   const [data, setData] = useState<DataQualityMetric[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -51,8 +54,8 @@ export const DataQualityTab: React.FC<DataQualityTabProps> = ({ refreshTrigger }
     } catch (err: any) {
       setError(
         err.response?.data?.detail ||
-          err.message ||
-          'Failed to load data quality audit metrics.'
+        err.message ||
+        'Failed to load data quality audit metrics.'
       );
     } finally {
       setLoading(false);
@@ -69,8 +72,8 @@ export const DataQualityTab: React.FC<DataQualityTabProps> = ({ refreshTrigger }
     } catch (err: any) {
       setErrorExceptions(
         err.response?.data?.detail ||
-          err.message ||
-          'Failed to load quarantined exception records.'
+        err.message ||
+        'Failed to load quarantined exception records.'
       );
     } finally {
       setLoadingExceptions(false);
@@ -167,7 +170,7 @@ export const DataQualityTab: React.FC<DataQualityTabProps> = ({ refreshTrigger }
   ];
 
   return (
-    <div className="p-6 space-y-5 max-w-[1600px] mx-auto text-slate-800">
+    <AnimatedPage className="p-6 space-y-5 max-w-[1600px] mx-auto text-slate-800">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -191,7 +194,7 @@ export const DataQualityTab: React.FC<DataQualityTabProps> = ({ refreshTrigger }
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <div className="bi-card p-5 bg-white">
+        <AnimatedCard className="p-5 bg-white">
           <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
             Total Staged Pipeline Records
           </p>
@@ -206,9 +209,9 @@ export const DataQualityTab: React.FC<DataQualityTabProps> = ({ refreshTrigger }
             <span className="text-slate-500">Dataset Scope</span>
             <span className="font-mono text-[#2855B8] font-bold">{primary.dataset_id}</span>
           </div>
-        </div>
+        </AnimatedCard>
 
-        <div className="bi-card p-5 bg-white">
+        <AnimatedCard className="p-5 bg-white">
           <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
             Conformed Guest Checkouts
           </p>
@@ -223,9 +226,9 @@ export const DataQualityTab: React.FC<DataQualityTabProps> = ({ refreshTrigger }
             <span className="text-slate-500">Handling</span>
             <span className="font-mono text-emerald-600 font-semibold">Preserved via NULL</span>
           </div>
-        </div>
+        </AnimatedCard>
 
-        <div className="bi-card p-5 bg-white">
+        <AnimatedCard className="p-5 bg-white">
           <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
             Quarantined Records
           </p>
@@ -242,11 +245,11 @@ export const DataQualityTab: React.FC<DataQualityTabProps> = ({ refreshTrigger }
               {((primary.quarantined_records_count / totalStaged) * 100).toFixed(3)}%
             </span>
           </div>
-        </div>
+        </AnimatedCard>
       </div>
 
       {/* Validation Gates Chart */}
-      <div className="bi-card p-5 bg-white">
+      <AnimatedCard hoverEffect={false} className="p-5 bg-white">
         <div className="flex items-center justify-between mb-4">
           <div>
             <h3 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-2">
@@ -260,39 +263,48 @@ export const DataQualityTab: React.FC<DataQualityTabProps> = ({ refreshTrigger }
         </div>
 
         <div className="h-72 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={gatesData} margin={{ top: 10, right: 20, left: 20, bottom: 20 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
-              <XAxis dataKey="gate" stroke="#64748B" fontSize={11} tickLine={false} />
-              <YAxis
-                stroke="#94A3B8"
-                fontSize={11}
-                tickLine={false}
-                axisLine={false}
-                tickFormatter={(val) => `${(val / 1000).toFixed(0)}k`}
-              />
-              <Tooltip
-                formatter={(val: any) => [`${Number(val).toLocaleString()} records`, 'Count']}
-                labelFormatter={(_label, payload) => payload[0]?.payload?.note || ''}
-                contentStyle={{
-                  backgroundColor: '#FFFFFF',
-                  border: '1px solid #E2E8F0',
-                  borderRadius: '10px',
-                }}
-              />
-              <Bar dataKey="count" radius={[5, 5, 0, 0]}>
-                {gatesData.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={entry.fill} />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
+          <AnimatedChartContainer>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={gatesData} margin={{ top: 10, right: 20, left: 20, bottom: 20 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                <XAxis dataKey="gate" stroke="#64748B" fontSize={11} tickLine={false} />
+                <YAxis
+                  stroke="#94A3B8"
+                  fontSize={11}
+                  tickLine={false}
+                  axisLine={false}
+                  tickFormatter={(val) => `${(val / 1000).toFixed(0)}k`}
+                />
+                <Tooltip
+                  formatter={(val: any) => [`${Number(val).toLocaleString()} records`, 'Count']}
+                  labelFormatter={(_label, payload) => payload[0]?.payload?.note || ''}
+                  contentStyle={{
+                    backgroundColor: '#FFFFFF',
+                    border: '1px solid #E2E8F0',
+                    borderRadius: '10px',
+                  }}
+                />
+                <Bar
+                  dataKey="count"
+                  radius={[5, 5, 0, 0]}
+                  isAnimationActive={!shouldReduceMotion}
+                  animationBegin={140}
+                  animationDuration={950}
+                  animationEasing="ease-out"
+                >
+                  {gatesData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={entry.fill} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </AnimatedChartContainer>
         </div>
-      </div>
+      </AnimatedCard>
 
       {/* Quality Gate Detailed Audit Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <div className="bi-card p-5 bg-white">
+        <AnimatedCard className="p-5 bg-white">
           <div className="flex items-center gap-2 mb-3">
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
             <h3 className="text-sm font-bold text-slate-900">Conformance Policy & Integrity</h3>
@@ -305,9 +317,9 @@ export const DataQualityTab: React.FC<DataQualityTabProps> = ({ refreshTrigger }
           <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs font-mono text-slate-700">
             <span>Deduplication Strategy: 100% Deterministic Fingerprint Parity</span>
           </div>
-        </div>
+        </AnimatedCard>
 
-        <div className="bi-card p-5 bg-white">
+        <AnimatedCard className="p-5 bg-white">
           <div className="flex items-center gap-2 mb-3">
             <ShieldAlert className="w-4 h-4 text-[#7657D6]" />
             <h3 className="text-sm font-bold text-slate-900">Quarantine & Security Guardrails</h3>
@@ -320,11 +332,11 @@ export const DataQualityTab: React.FC<DataQualityTabProps> = ({ refreshTrigger }
           <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs font-mono text-slate-700">
             <span>Active Upload Manifest: {primary.upload_id}</span>
           </div>
-        </div>
+        </AnimatedCard>
       </div>
 
       {/* Quarantined Exceptions Audit Log (Phase 3) */}
-      <div className="bi-card p-0 overflow-hidden bg-white">
+      <AnimatedCard hoverEffect={false} className="p-0 overflow-hidden bg-white">
         <div className="p-4 border-b border-[#E5E9F2] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -423,7 +435,7 @@ export const DataQualityTab: React.FC<DataQualityTabProps> = ({ refreshTrigger }
             </table>
           </div>
         )}
-      </div>
-    </div>
+      </AnimatedCard>
+    </AnimatedPage>
   );
 };

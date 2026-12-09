@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   LayoutDashboard,
   ShoppingCart,
@@ -133,6 +134,7 @@ const navSections: NavSection[] = [
 
 export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange }) => {
   const { tenantId } = useAuth();
+  const shouldReduceMotion = useReducedMotion();
   
   // Track open sections: Dashboard open by default
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
@@ -146,6 +148,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange }) => {
     'agentic-ai': false,
     administration: false,
   });
+
+  // Automatically expand the section holding an externally selected activeTab
+  useEffect(() => {
+    const parent = navSections.find((sec) => sec.items.some((item) => item.id === activeTab));
+    if (parent && !openSections[parent.id]) {
+      setOpenSections((prev) => ({ ...prev, [parent.id]: true }));
+    }
+  }, [activeTab]);
 
   const toggleSection = (sectionId: string) => {
     setOpenSections((prev) => ({
@@ -210,27 +220,43 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange }) => {
                 </button>
 
                 {/* Subitems List */}
-                {isOpen && (
-                  <div className="pl-4 pr-1 py-1 space-y-1">
-                    {section.items.map((item) => {
-                      const isActive = activeTab === item.id;
+                <AnimatePresence initial={false}>
+                  {isOpen && (
+                    <motion.div
+                      initial={shouldReduceMotion ? false : { opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={shouldReduceMotion ? undefined : { opacity: 0, height: 0 }}
+                      transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                      className="overflow-hidden pl-4 pr-1 py-1 space-y-1"
+                    >
+                      {section.items.map((item) => {
+                        const isActive = activeTab === item.id;
 
-                      return (
-                        <button
-                          key={item.id}
-                          onClick={() => onTabChange(item.id)}
-                          className={`w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-all duration-150 block truncate ${
-                            isActive
-                              ? 'bg-[#2855B8] text-white font-semibold shadow-sm'
-                              : 'text-slate-300 hover:text-white hover:bg-[#1C355E]/60'
-                          }`}
-                        >
-                          {item.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                        return (
+                          <button
+                            key={item.id}
+                            data-sound="droplet"
+                            onClick={() => onTabChange(item.id)}
+                            className={`relative w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-colors duration-150 block truncate ${
+                              isActive
+                                ? 'text-white font-semibold'
+                                : 'text-slate-300 hover:text-white hover:bg-[#1C355E]/60'
+                            }`}
+                          >
+                            {isActive && (
+                              <motion.span
+                                layoutId={shouldReduceMotion ? undefined : 'sidebar-active-pill'}
+                                transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+                                className="absolute inset-0 rounded-lg bg-[#2855B8] shadow-sm -z-0"
+                              />
+                            )}
+                            <span className="relative z-10">{item.label}</span>
+                          </button>
+                        );
+                      })}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             );
           })}

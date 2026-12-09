@@ -26,6 +26,7 @@ import {
 } from '../../types';
 import { apiService } from '../../services/api';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
+import { AnimatedPage } from '../common/MotionPrimitives';
 import { ErrorState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { useAuth } from '../../context/AuthContext';
@@ -232,7 +233,7 @@ export const DataManagementViews: React.FC<DataManagementViewsProps> = ({ viewTy
   if (error) return <div className="p-6"><ErrorState title="Data Management Error" message={error} onRetry={fetchDataManagementData} /></div>;
 
   return (
-    <div className="p-6 space-y-6 max-w-[1600px] mx-auto text-slate-800">
+    <AnimatedPage className="p-6 space-y-6 max-w-[1600px] mx-auto text-slate-800">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -714,6 +715,6 @@ export const DataManagementViews: React.FC<DataManagementViewsProps> = ({ viewTy
           </div>
         )}
       </div>
-    </div>
+    </AnimatedPage>
   );
 };

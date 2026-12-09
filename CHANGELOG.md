@@ -2,6 +2,12 @@
 
 All notable milestones and verified changes for the **Retail Sales BI Analytics Platform** are documented below.
 
+## [UX Upgrade] — Premium Dashboard Animations & Interaction Layer
+- Added reusable Framer Motion primitives (`AnimatedPage`, `AnimatedCard`, `AnimatedSection`, `AnimatedChartContainer`, `AnimatedProgressBar`) in `dashboard/src/components/common/MotionPrimitives.tsx` with staggered slide-in, float-and-settle cards, spring tab transitions (`AnimatePresence` in `App.tsx`, `MachineLearningViews.tsx`, `AgenticAIViews.tsx`), accordion sidebar menus (`Sidebar.tsx`), and full `prefers-reduced-motion` support.
+- Upgraded `AnimatedCounter.tsx` to smoothly interpolate across live value updates (`previousValue -> target`) instead of resetting to zero, and applied dynamic counting across KPI cards, donut totals, Forecast metrics, Propensity scores, and Financial Reports (`ReportsViews.tsx`).
+- Animated all Recharts graphs across every dashboard tab (`OverviewTab`, `TrendsTab`, `ProductsTab`, `CustomersTab`, `GeographyTab`, `CancellationsTab`, `DataQualityTab`, and `MachineLearningViews`) including progressive area/line draws, bottom-to-top vertical bars, left-to-right horizontal bars, expanding donut segments, sequential multi-series delays, interactive date-range/filter chart transitions, and subtle axis/legend entrance reveals in `dashboard/src/index.css`.
+- Implemented a zero-dependency Web Audio synthesizer (`dashboard/src/utils/sound.ts`) and `SoundProvider` (`dashboard/src/context/SoundContext.tsx`) with water-droplet navigation taps, soft digital clicks, login/approval chimes, `75ms` anti-overlap throttling, browser autoplay compliance, and a persisted `Sound On / Muted` header toggle (`Header.tsx`).
+
 ## [Milestone 13] — Agentic AI Intelligence Layer
 - Added environment-configured AI provider settings (`AI_PROVIDER=deterministic|gemini|openai`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `AI_TIMEOUT_SECONDS`) in `backend/app/core/config.py` and `.env.example`, defaulting to an explicitly labeled `DETERMINISTIC_ANALYTICAL_ENGINE` when no LLM key is configured.
 - Created modular Agentic AI backend services & schemas (`backend/app/schemas/agent.py`, `backend/app/services/agent_service.py`, `backend/app/api/v1/endpoints/agent.py`, mounted at `/api/v1/agent` in `backend/app/api/v1/router.py`) reusing Gold views, `MLService`, and `app_user_activity_logs` (zero unapproved schema DDL).

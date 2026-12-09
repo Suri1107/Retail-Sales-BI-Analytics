@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Brain,
   TrendingUp,
@@ -41,6 +42,13 @@ import {
   SubTabType,
 } from '../../types';
 import { apiService } from '../../services/api';
+import { AnimatedCounter } from '../common/AnimatedCounter';
+import {
+  AnimatedPage,
+  AnimatedCard,
+  AnimatedChartContainer,
+  AnimatedProgressBar,
+} from '../common/MotionPrimitives';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
@@ -65,6 +73,7 @@ const PRESET_PRODUCTS = ['22423', '85123A', 'POST', '20725', '22197'];
 
 export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ viewType, refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading, user } = useAuth();
+  const shouldReduceMotion = useReducedMotion();
   const canTrainModels = user?.role === 'ADMIN' || user?.role === 'TENANT_ADMIN' || user?.role === 'DATA_ENGINEER';
 
   // Active view tab state (if navigating inside ML hub)
@@ -240,7 +249,7 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
   );
 
   return (
-    <div className="p-6 space-y-6 max-w-[1600px] mx-auto text-slate-800">
+    <AnimatedPage className="p-6 space-y-6 max-w-[1600px] mx-auto text-slate-800">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -325,14 +334,22 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
       })()}
 
       {/* OVERVIEW / HUB VIEW */}
+      <AnimatePresence mode="wait">
+      <motion.div
+        key={activeSubTab}
+        initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={shouldReduceMotion ? undefined : { opacity: 0, y: -6 }}
+        transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+      >
       {activeSubTab === 'overview' && (
         <div className="space-y-6">
           {/* Top 4 Domain KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* KPI 1: Customer Segmentation */}
-            <div
+            <AnimatedCard
               onClick={() => setActiveSubTab('segmentation')}
-              className="bi-card p-4 hover:border-[#2855B8] cursor-pointer transition-all hover:shadow-md group"
+              className="p-4 hover:border-[#2855B8] cursor-pointer transition-all hover:shadow-md group"
             >
               <div className="flex items-center justify-between">
                 <div className="w-9 h-9 rounded-xl bg-blue-50 flex items-center justify-center text-[#2855B8] group-hover:bg-[#2855B8] group-hover:text-white transition-colors">
@@ -343,18 +360,18 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
               <div className="mt-3">
                 <span className="text-xs font-semibold text-slate-500">Segmented Customers</span>
                 <div className="text-xl font-bold font-mono text-slate-900 mt-0.5">
-                  {segmentation?.summary.total_customers_segmented.toLocaleString() || '0'}
+                  <AnimatedCounter value={segmentation?.summary.total_customers_segmented || 0} decimals={0} />
                 </div>
                 <div className="text-[11px] text-[#10B981] font-semibold mt-1">
                   {segmentation?.summary.segment_counts['Champions'] || 0} Champions Identified
                 </div>
               </div>
-            </div>
+            </AnimatedCard>
 
             {/* KPI 2: Sales Forecast Horizon */}
-            <div
+            <AnimatedCard
               onClick={() => setActiveSubTab('forecast')}
-              className="bi-card p-4 hover:border-[#25B8BA] cursor-pointer transition-all hover:shadow-md group"
+              className="p-4 hover:border-[#25B8BA] cursor-pointer transition-all hover:shadow-md group"
             >
               <div className="flex items-center justify-between">
                 <div className="w-9 h-9 rounded-xl bg-teal-50 flex items-center justify-center text-[#25B8BA] group-hover:bg-[#25B8BA] group-hover:text-white transition-colors">
@@ -373,15 +390,20 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
                   )}
                 </div>
                 <div className="text-[11px] text-slate-500 mt-1">
-                  Daily Baseline: ${(forecast?.historical_baseline_daily_avg || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                  Daily Baseline:{' '}
+                  <AnimatedCounter
+                    value={forecast?.historical_baseline_daily_avg || 0}
+                    prefix="$"
+                    decimals={0}
+                  />
                 </div>
               </div>
-            </div>
+            </AnimatedCard>
 
             {/* KPI 3: Purchase Propensity */}
-            <div
+            <AnimatedCard
               onClick={() => setActiveSubTab('propensity')}
-              className="bi-card p-4 hover:border-[#8B5CF6] cursor-pointer transition-all hover:shadow-md group"
+              className="p-4 hover:border-[#8B5CF6] cursor-pointer transition-all hover:shadow-md group"
             >
               <div className="flex items-center justify-between">
                 <div className="w-9 h-9 rounded-xl bg-purple-50 flex items-center justify-center text-[#8B5CF6] group-hover:bg-[#8B5CF6] group-hover:text-white transition-colors">
@@ -392,18 +414,26 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
               <div className="mt-3">
                 <span className="text-xs font-semibold text-slate-500">Sample Repeat Propensity</span>
                 <div className="text-xl font-bold font-mono text-slate-900 mt-0.5">
-                  {prediction ? `${(prediction.purchase_propensity_score * 100).toFixed(1)}%` : '--'}
+                  {prediction ? (
+                    <AnimatedCounter
+                      value={prediction.purchase_propensity_score * 100}
+                      suffix="%"
+                      decimals={1}
+                    />
+                  ) : (
+                    '--'
+                  )}
                 </div>
                 <div className="text-[11px] text-purple-700 font-semibold mt-1">
                   Tier: {prediction?.risk_tier || 'N/A'} (Cust #{targetCustomerId})
                 </div>
               </div>
-            </div>
+            </AnimatedCard>
 
             {/* KPI 4: Catalog Recommendations */}
-            <div
+            <AnimatedCard
               onClick={() => setActiveSubTab('recommendations')}
-              className="bi-card p-4 hover:border-[#F59E0B] cursor-pointer transition-all hover:shadow-md group"
+              className="p-4 hover:border-[#F59E0B] cursor-pointer transition-all hover:shadow-md group"
             >
               <div className="flex items-center justify-between">
                 <div className="w-9 h-9 rounded-xl bg-amber-50 flex items-center justify-center text-[#F59E0B] group-hover:bg-[#F59E0B] group-hover:text-white transition-colors">
@@ -414,19 +444,19 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
               <div className="mt-3">
                 <span className="text-xs font-semibold text-slate-500">Active Affinity Pairs</span>
                 <div className="text-xl font-bold font-mono text-slate-900 mt-0.5">
-                  {recommendations?.total_recommendations || 0} Products
+                  <AnimatedCounter value={recommendations?.total_recommendations || 0} suffix=" Products" decimals={0} />
                 </div>
                 <div className="text-[11px] text-amber-700 font-semibold mt-1">
                   Query SKU: {targetStockCode}
                 </div>
               </div>
-            </div>
+            </AnimatedCard>
           </div>
 
           {/* Quick Hub Grid: Forecast Preview & Customer Propensity Meter */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Forecast Preview Chart */}
-            <div className="bi-card p-5 bg-white space-y-4">
+            <AnimatedCard hoverEffect={false} className="p-5 bg-white space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                   <TrendingUp className="w-4 h-4 text-[#2855B8]" />
@@ -442,40 +472,73 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
               </div>
 
               <div className="h-[260px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={forecast?.forecast_points || []} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="predictedRevGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#2855B8" stopOpacity={0.3} />
-                        <stop offset="95%" stopColor="#2855B8" stopOpacity={0.0} />
-                      </linearGradient>
-                      <linearGradient id="boundsGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#25B8BA" stopOpacity={0.15} />
-                        <stop offset="95%" stopColor="#25B8BA" stopOpacity={0.02} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                    <XAxis dataKey="forecast_date" tick={{ fontSize: 10, fill: '#94A3B8' }} tickLine={false} />
-                    <YAxis
-                      tick={{ fontSize: 10, fill: '#94A3B8' }}
-                      tickLine={false}
-                      axisLine={false}
-                      tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
-                    />
-                    <Tooltip
-                      formatter={(val: any) => [`$${Number(val).toLocaleString(undefined, { minimumFractionDigits: 2 })}`, 'Revenue']}
-                      labelFormatter={(label) => `Projected Date: ${label}`}
-                    />
-                    <Area type="monotone" dataKey="upper_bound" stroke="#94A3B8" strokeDasharray="2 2" fill="none" />
-                    <Area type="monotone" dataKey="lower_bound" stroke="#94A3B8" strokeDasharray="2 2" fill="none" />
-                    <Area type="monotone" dataKey="predicted_revenue" stroke="#2855B8" strokeWidth={2.5} fill="url(#predictedRevGrad)" />
-                  </AreaChart>
-                </ResponsiveContainer>
+                <AnimatedChartContainer>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={forecast?.forecast_points || []} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="predictedRevGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#2855B8" stopOpacity={0.3} />
+                          <stop offset="95%" stopColor="#2855B8" stopOpacity={0.0} />
+                        </linearGradient>
+                        <linearGradient id="boundsGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#25B8BA" stopOpacity={0.15} />
+                          <stop offset="95%" stopColor="#25B8BA" stopOpacity={0.02} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
+                      <XAxis dataKey="forecast_date" tick={{ fontSize: 10, fill: '#94A3B8' }} tickLine={false} />
+                      <YAxis
+                        tick={{ fontSize: 10, fill: '#94A3B8' }}
+                        tickLine={false}
+                        axisLine={false}
+                        tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
+                      />
+                      <Tooltip
+                        formatter={(val: any) => [`$${Number(val).toLocaleString(undefined, { minimumFractionDigits: 2 })}`, 'Revenue']}
+                        labelFormatter={(label) => `Projected Date: ${label}`}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="upper_bound"
+                        stroke="#94A3B8"
+                        strokeDasharray="2 2"
+                        fill="none"
+                        isAnimationActive={!shouldReduceMotion}
+                        animationBegin={0}
+                        animationDuration={900}
+                        animationEasing="ease-out"
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="lower_bound"
+                        stroke="#94A3B8"
+                        strokeDasharray="2 2"
+                        fill="none"
+                        isAnimationActive={!shouldReduceMotion}
+                        animationBegin={180}
+                        animationDuration={900}
+                        animationEasing="ease-out"
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="predicted_revenue"
+                        stroke="#2855B8"
+                        strokeWidth={2.5}
+                        fill="url(#predictedRevGrad)"
+                        activeDot={{ r: 6, fill: '#2855B8', stroke: '#FFFFFF', strokeWidth: 2 }}
+                        isAnimationActive={!shouldReduceMotion}
+                        animationBegin={320}
+                        animationDuration={1100}
+                        animationEasing="ease-out"
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </AnimatedChartContainer>
               </div>
-            </div>
+            </AnimatedCard>
 
             {/* Segment Distribution Preview */}
-            <div className="bi-card p-5 bg-white space-y-4">
+            <AnimatedCard hoverEffect={false} className="p-5 bg-white space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                   <Users className="w-4 h-4 text-[#10B981]" />
@@ -492,24 +555,30 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
 
               <div className="flex flex-col sm:flex-row items-center gap-4 h-[260px]">
                 <div className="w-full sm:w-1/2 h-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={segmentPieData}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={50}
-                        outerRadius={80}
-                        paddingAngle={3}
-                        dataKey="value"
-                      >
-                        {segmentPieData.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={entry.color} />
-                        ))}
-                      </Pie>
-                      <Tooltip formatter={(v: any) => [v, 'Customers']} />
-                    </PieChart>
-                  </ResponsiveContainer>
+                  <AnimatedChartContainer>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={segmentPieData}
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={50}
+                          outerRadius={80}
+                          paddingAngle={3}
+                          dataKey="value"
+                          isAnimationActive={!shouldReduceMotion}
+                          animationBegin={180}
+                          animationDuration={1000}
+                          animationEasing="ease-out"
+                        >
+                          {segmentPieData.map((entry, index) => (
+                            <Cell key={`cell-${index}`} fill={entry.color} />
+                          ))}
+                        </Pie>
+                        <Tooltip formatter={(v: any) => [v, 'Customers']} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </AnimatedChartContainer>
                 </div>
 
                 <div className="w-full sm:w-1/2 space-y-2 text-xs">
@@ -524,7 +593,7 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
                   ))}
                 </div>
               </div>
-            </div>
+            </AnimatedCard>
           </div>
         </div>
       )}
@@ -532,7 +601,7 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
       {/* VIEW 2: SALES FORECASTING */}
       {activeSubTab === 'forecast' && (
         <div className="space-y-6">
-          <div className="bi-card p-6 bg-white space-y-6">
+          <AnimatedCard hoverEffect={false} className="p-6 bg-white space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
               <div>
                 <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
@@ -567,13 +636,19 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
                 <span className="text-[11px] font-semibold text-slate-500">Projected Horizon</span>
-                <div className="text-lg font-bold font-mono text-slate-900 mt-0.5">{forecastHorizon} Calendar Days</div>
+                <div className="text-lg font-bold font-mono text-slate-900 mt-0.5">
+                  <AnimatedCounter value={forecastHorizon} suffix=" Calendar Days" decimals={0} />
+                </div>
               </div>
 
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
                 <span className="text-[11px] font-semibold text-slate-500">Historical Daily Avg</span>
                 <div className="text-lg font-bold font-mono text-slate-900 mt-0.5">
-                  ${(forecast?.historical_baseline_daily_avg || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                  <AnimatedCounter
+                    value={forecast?.historical_baseline_daily_avg || 0}
+                    prefix="$"
+                    decimals={2}
+                  />
                 </div>
               </div>
 
@@ -594,41 +669,77 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
 
             {/* Large Interactive Forecast Chart */}
             <div className="h-[380px] w-full pt-2">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={forecast?.forecast_points || []} margin={{ top: 10, right: 20, left: 10, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="forecastArea" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#2855B8" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#2855B8" stopOpacity={0.0} />
-                    </linearGradient>
-                    <linearGradient id="ciBand" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#94A3B8" stopOpacity={0.2} />
-                      <stop offset="95%" stopColor="#94A3B8" stopOpacity={0.02} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                  <XAxis dataKey="forecast_date" tick={{ fontSize: 11, fill: '#64748B' }} tickLine={false} />
-                  <YAxis
-                    tick={{ fontSize: 11, fill: '#64748B' }}
-                    tickLine={false}
-                    axisLine={false}
-                    tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
-                  />
-                  <Tooltip
-                    contentStyle={{ borderRadius: '0.75rem', border: '1px solid #E2E8F0', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                    formatter={(val: any, name: any) => [
-                      `$${Number(val).toLocaleString(undefined, { minimumFractionDigits: 2 })}`,
-                      name === 'predicted_revenue' ? 'Projected Revenue' : name === 'upper_bound' ? 'Upper 95% Bound' : 'Lower 95% Bound',
-                    ]}
-                  />
-                  <Legend />
-                  <Area name="Upper 95% CI" type="monotone" dataKey="upper_bound" stroke="#94A3B8" strokeDasharray="3 3" fill="url(#ciBand)" />
-                  <Area name="Lower 95% CI" type="monotone" dataKey="lower_bound" stroke="#CBD5E1" strokeDasharray="3 3" fill="none" />
-                  <Area name="Projected Revenue" type="monotone" dataKey="predicted_revenue" stroke="#2855B8" strokeWidth={3} fill="url(#forecastArea)" />
-                </AreaChart>
-              </ResponsiveContainer>
+              <AnimatedChartContainer chartKey={forecastHorizon}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={forecast?.forecast_points || []} margin={{ top: 10, right: 20, left: 10, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="forecastArea" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#2855B8" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#2855B8" stopOpacity={0.0} />
+                      </linearGradient>
+                      <linearGradient id="ciBand" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#94A3B8" stopOpacity={0.2} />
+                        <stop offset="95%" stopColor="#94A3B8" stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
+                    <XAxis dataKey="forecast_date" tick={{ fontSize: 11, fill: '#64748B' }} tickLine={false} />
+                    <YAxis
+                      tick={{ fontSize: 11, fill: '#64748B' }}
+                      tickLine={false}
+                      axisLine={false}
+                      tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
+                    />
+                    <Tooltip
+                      contentStyle={{ borderRadius: '0.75rem', border: '1px solid #E2E8F0', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                      formatter={(val: any, name: any) => [
+                        `$${Number(val).toLocaleString(undefined, { minimumFractionDigits: 2 })}`,
+                        name === 'predicted_revenue' ? 'Projected Revenue' : name === 'upper_bound' ? 'Upper 95% Bound' : 'Lower 95% Bound',
+                      ]}
+                    />
+                    <Legend />
+                    <Area
+                      name="Upper 95% CI"
+                      type="monotone"
+                      dataKey="upper_bound"
+                      stroke="#94A3B8"
+                      strokeDasharray="3 3"
+                      fill="url(#ciBand)"
+                      isAnimationActive={!shouldReduceMotion}
+                      animationBegin={0}
+                      animationDuration={950}
+                      animationEasing="ease-out"
+                    />
+                    <Area
+                      name="Lower 95% CI"
+                      type="monotone"
+                      dataKey="lower_bound"
+                      stroke="#CBD5E1"
+                      strokeDasharray="3 3"
+                      fill="none"
+                      isAnimationActive={!shouldReduceMotion}
+                      animationBegin={180}
+                      animationDuration={950}
+                      animationEasing="ease-out"
+                    />
+                    <Area
+                      name="Projected Revenue"
+                      type="monotone"
+                      dataKey="predicted_revenue"
+                      stroke="#2855B8"
+                      strokeWidth={3}
+                      fill="url(#forecastArea)"
+                      activeDot={{ r: 6, fill: '#2855B8', stroke: '#FFFFFF', strokeWidth: 2 }}
+                      isAnimationActive={!shouldReduceMotion}
+                      animationBegin={340}
+                      animationDuration={1150}
+                      animationEasing="ease-out"
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </AnimatedChartContainer>
             </div>
-          </div>
+          </AnimatedCard>
         </div>
       )}
 
@@ -784,27 +895,31 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
                   <div>
                     <div className="flex justify-between text-xs font-bold text-slate-800 mb-1">
                       <span>30-Day Repeat Purchase Propensity</span>
-                      <span className="font-mono text-emerald-600">{(prediction.purchase_propensity_score * 100).toFixed(1)}%</span>
+                      <span className="font-mono text-emerald-600">
+                        <AnimatedCounter value={prediction.purchase_propensity_score * 100} suffix="%" decimals={1} />
+                      </span>
                     </div>
-                    <div className="w-full bg-slate-100 rounded-full h-3 overflow-hidden">
-                      <div
-                        className="bg-emerald-500 h-3 rounded-full transition-all duration-500"
-                        style={{ width: `${prediction.purchase_propensity_score * 100}%` }}
-                      />
-                    </div>
+                    <AnimatedProgressBar
+                      percentage={prediction.purchase_propensity_score * 100}
+                      color="#10B981"
+                      className="h-3 rounded-full"
+                      delay={0.08}
+                    />
                   </div>
 
                   <div>
                     <div className="flex justify-between text-xs font-bold text-slate-800 mb-1">
                       <span>Customer Churn Risk</span>
-                      <span className="font-mono text-red-500">{(prediction.churn_risk_score * 100).toFixed(1)}%</span>
+                      <span className="font-mono text-red-500">
+                        <AnimatedCounter value={prediction.churn_risk_score * 100} suffix="%" decimals={1} />
+                      </span>
                     </div>
-                    <div className="w-full bg-slate-100 rounded-full h-3 overflow-hidden">
-                      <div
-                        className="bg-red-500 h-3 rounded-full transition-all duration-500"
-                        style={{ width: `${prediction.churn_risk_score * 100}%` }}
-                      />
-                    </div>
+                    <AnimatedProgressBar
+                      percentage={prediction.churn_risk_score * 100}
+                      color="#EF4444"
+                      className="h-3 rounded-full"
+                      delay={0.18}
+                    />
                   </div>
                 </div>
 
@@ -830,7 +945,11 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
                   <div className="mt-4 pt-4 border-t border-slate-100">
                     <span className="text-xs font-semibold text-slate-500">Expected 30-Day Order Value</span>
                     <div className="text-2xl font-bold font-mono text-slate-900 mt-0.5">
-                      ${prediction.predicted_order_value_next_30d.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                      <AnimatedCounter
+                        value={prediction.predicted_order_value_next_30d}
+                        prefix="$"
+                        decimals={2}
+                      />
                     </div>
                   </div>
                 </div>
@@ -1088,6 +1207,8 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
           </div>
         </div>
       )}
-    </div>
+      </motion.div>
+      </AnimatePresence>
+    </AnimatedPage>
   );
 };

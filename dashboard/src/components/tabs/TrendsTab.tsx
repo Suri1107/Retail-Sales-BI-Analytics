@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useReducedMotion } from 'framer-motion';
 import {
   Calendar,
   Activity,
@@ -6,6 +7,7 @@ import {
 import { DailySalesMetric, MonthlySalesMetric } from '../../types';
 import { apiService } from '../../services/api';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
+import { AnimatedPage, AnimatedCard, AnimatedChartContainer } from '../common/MotionPrimitives';
 import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { useAuth } from '../../context/AuthContext';
@@ -29,6 +31,7 @@ interface TrendsTabProps {
 
 export const TrendsTab: React.FC<TrendsTabProps> = ({ refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const shouldReduceMotion = useReducedMotion();
   const [viewMode, setViewMode] = useState<'monthly' | 'daily'>('monthly');
   const [dailyData, setDailyData] = useState<DailySalesMetric[]>([]);
   const [monthlyData, setMonthlyData] = useState<MonthlySalesMetric[]>([]);
@@ -94,7 +97,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = ({ refreshTrigger }) => {
   }));
 
   return (
-    <div className="p-6 space-y-5 max-w-[1600px] mx-auto text-slate-800">
+    <AnimatedPage className="p-6 space-y-5 max-w-[1600px] mx-auto text-slate-800">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-slate-900 tracking-tight">Sales Trends & Trajectory</h2>
@@ -126,7 +129,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = ({ refreshTrigger }) => {
       </div>
 
       {/* Main Revenue Area Chart */}
-      <div className="bi-card p-5 bg-white">
+      <AnimatedCard hoverEffect={false} className="p-5 bg-white">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-sm font-bold text-slate-900">Commercial Revenue Trajectory</h3>
           <div className="flex items-center gap-4 text-xs font-semibold text-slate-600">
@@ -142,73 +145,121 @@ export const TrendsTab: React.FC<TrendsTabProps> = ({ refreshTrigger }) => {
         </div>
 
         <div className="h-72 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={chartData} margin={{ top: 10, right: 10, left: 10, bottom: 10 }}>
-              <defs>
-                <linearGradient id="netRevGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#2855B8" stopOpacity={0.2} />
-                  <stop offset="95%" stopColor="#2855B8" stopOpacity={0.0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
-              <XAxis dataKey="label" stroke="#94A3B8" fontSize={11} tickLine={false} />
-              <YAxis
-                stroke="#94A3B8"
-                fontSize={11}
-                tickLine={false}
-                axisLine={false}
-                tickFormatter={(val) => `£${(val / 1000).toFixed(0)}k`}
-              />
-              <Tooltip
-                formatter={(val: any, name: string) => [
-                  `£${Number(val).toLocaleString()}`,
-                  name === 'netRevenue' ? 'Net Revenue' : 'Gross Sales',
-                ]}
-                contentStyle={{
-                  backgroundColor: '#FFFFFF',
-                  border: '1px solid #E2E8F0',
-                  borderRadius: '10px',
-                }}
-              />
-              <Area type="monotone" dataKey="grossRevenue" stroke="#7657D6" strokeWidth={1.5} fillOpacity={0} />
-              <Area type="monotone" dataKey="netRevenue" stroke="#2855B8" strokeWidth={2.5} fill="url(#netRevGradient)" />
-            </AreaChart>
-          </ResponsiveContainer>
+          <AnimatedChartContainer chartKey={`rev-${viewMode}`}>
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={chartData} margin={{ top: 10, right: 10, left: 10, bottom: 10 }}>
+                <defs>
+                  <linearGradient id="netRevGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#2855B8" stopOpacity={0.22} />
+                    <stop offset="95%" stopColor="#2855B8" stopOpacity={0.0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                <XAxis dataKey="label" stroke="#94A3B8" fontSize={11} tickLine={false} />
+                <YAxis
+                  stroke="#94A3B8"
+                  fontSize={11}
+                  tickLine={false}
+                  axisLine={false}
+                  tickFormatter={(val) => `£${(val / 1000).toFixed(0)}k`}
+                />
+                <Tooltip
+                  formatter={(val: any, name: string) => [
+                    `£${Number(val).toLocaleString()}`,
+                    name === 'netRevenue' ? 'Net Revenue' : 'Gross Sales',
+                  ]}
+                  contentStyle={{
+                    backgroundColor: '#FFFFFF',
+                    border: '1px solid #E2E8F0',
+                    borderRadius: '10px',
+                  }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="grossRevenue"
+                  stroke="#7657D6"
+                  strokeWidth={1.75}
+                  fillOpacity={0}
+                  isAnimationActive={!shouldReduceMotion}
+                  animationBegin={0}
+                  animationDuration={1000}
+                  animationEasing="ease-out"
+                />
+                <Area
+                  type="monotone"
+                  dataKey="netRevenue"
+                  stroke="#2855B8"
+                  strokeWidth={2.5}
+                  fill="url(#netRevGradient)"
+                  activeDot={{ r: 6, fill: '#2855B8', stroke: '#FFFFFF', strokeWidth: 2 }}
+                  isAnimationActive={!shouldReduceMotion}
+                  animationBegin={240}
+                  animationDuration={1100}
+                  animationEasing="ease-out"
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </AnimatedChartContainer>
         </div>
-      </div>
+      </AnimatedCard>
 
       {/* Orders Volume + AOV Trend */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <div className="bi-card p-5 bg-white">
+        <AnimatedCard className="p-5 bg-white">
           <h3 className="text-sm font-bold text-slate-900 mb-4">Invoices & Processed Volume</h3>
           <div className="h-60 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData} margin={{ top: 5, right: 10, left: 10, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
-                <XAxis dataKey="label" stroke="#94A3B8" fontSize={11} tickLine={false} />
-                <YAxis stroke="#94A3B8" fontSize={11} tickLine={false} axisLine={false} />
-                <Tooltip contentStyle={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '10px' }} />
-                <Bar dataKey="orders" name="Invoices" fill="#2855B8" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            <AnimatedChartContainer chartKey={`orders-${viewMode}`}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData} margin={{ top: 5, right: 10, left: 10, bottom: 5 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                  <XAxis dataKey="label" stroke="#94A3B8" fontSize={11} tickLine={false} />
+                  <YAxis stroke="#94A3B8" fontSize={11} tickLine={false} axisLine={false} />
+                  <Tooltip contentStyle={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '10px' }} />
+                  <Bar
+                    dataKey="orders"
+                    name="Invoices"
+                    fill="#2855B8"
+                    radius={[4, 4, 0, 0]}
+                    isAnimationActive={!shouldReduceMotion}
+                    animationBegin={140}
+                    animationDuration={950}
+                    animationEasing="ease-out"
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </AnimatedChartContainer>
           </div>
-        </div>
+        </AnimatedCard>
 
-        <div className="bi-card p-5 bg-white">
+        <AnimatedCard className="p-5 bg-white">
           <h3 className="text-sm font-bold text-slate-900 mb-4">Average Order Value (AOV)</h3>
           <div className="h-60 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData} margin={{ top: 5, right: 10, left: 10, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
-                <XAxis dataKey="label" stroke="#94A3B8" fontSize={11} tickLine={false} />
-                <YAxis stroke="#94A3B8" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(val) => `£${val}`} />
-                <Tooltip formatter={(val: any) => [`£${Number(val).toFixed(2)}`, 'AOV']} contentStyle={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '10px' }} />
-                <Line type="monotone" dataKey="aov" name="AOV (£)" stroke="#7657D6" strokeWidth={2.5} dot={{ r: 3, fill: '#7657D6' }} />
-              </LineChart>
-            </ResponsiveContainer>
+            <AnimatedChartContainer chartKey={`aov-${viewMode}`}>
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={chartData} margin={{ top: 5, right: 10, left: 10, bottom: 5 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                  <XAxis dataKey="label" stroke="#94A3B8" fontSize={11} tickLine={false} />
+                  <YAxis stroke="#94A3B8" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(val) => `£${val}`} />
+                  <Tooltip formatter={(val: any) => [`£${Number(val).toFixed(2)}`, 'AOV']} contentStyle={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '10px' }} />
+                  <Line
+                    type="monotone"
+                    dataKey="aov"
+                    name="AOV (£)"
+                    stroke="#7657D6"
+                    strokeWidth={2.5}
+                    dot={{ r: 3, fill: '#7657D6' }}
+                    activeDot={{ r: 6, fill: '#7657D6', stroke: '#FFFFFF', strokeWidth: 2 }}
+                    isAnimationActive={!shouldReduceMotion}
+                    animationBegin={240}
+                    animationDuration={1100}
+                    animationEasing="ease-out"
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </AnimatedChartContainer>
           </div>
-        </div>
+        </AnimatedCard>
       </div>
-    </div>
+    </AnimatedPage>
   );
 };

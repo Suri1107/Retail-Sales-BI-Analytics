@@ -82,3 +82,47 @@ body {
   font-size: 0.85rem !important;
   font-weight: 600 !important;
 }
+
+/* Subtle Entrance for Chart Axes, Labels and Legends */
+@keyframes biChartAxisFadeIn {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.bi-chart-animated .recharts-cartesian-axis,
+.bi-chart-animated .recharts-cartesian-axis-tick {
+  animation: biChartAxisFadeIn 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.bi-chart-animated .recharts-legend-wrapper {
+  animation: biChartAxisFadeIn 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
+}
+
+/* Tactile Press & Hover Utilities */
+button,
+[role="button"] {
+  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+button:not(:disabled):active,
+[role="button"]:active {
+  transform: scale(0.975);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bi-card,
+  .bi-chart-animated .recharts-cartesian-axis,
+  .bi-chart-animated .recharts-cartesian-axis-tick,
+  .bi-chart-animated .recharts-legend-wrapper,
+  button,
+  [role="button"] {
+    animation: none !important;
+    transition: none !important;
+  }
+}

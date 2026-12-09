@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { useReducedMotion } from 'framer-motion';
 import { Package, Search, ArrowUpDown, Sparkles, Share2 } from 'lucide-react';
 import { ProductPerformanceMetric, ProductAffinityMetric } from '../../types';
 import { apiService } from '../../services/api';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
+import { AnimatedPage, AnimatedCard, AnimatedChartContainer } from '../common/MotionPrimitives';
 import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { useAuth } from '../../context/AuthContext';
@@ -23,6 +25,7 @@ interface ProductsTabProps {
 
 export const ProductsTab: React.FC<ProductsTabProps> = ({ refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const shouldReduceMotion = useReducedMotion();
   const [products, setProducts] = useState<ProductPerformanceMetric[]>([]);
   const [sortBy, setSortBy] = useState<'net_revenue' | 'total_quantity_sold' | 'average_selling_price'>('net_revenue');
   const [searchQuery, setSearchQuery] = useState('');
@@ -100,7 +103,7 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({ refreshTrigger }) => {
   }));
 
   return (
-    <div className="p-6 space-y-5 max-w-[1600px] mx-auto text-slate-800">
+    <AnimatedPage className="p-6 space-y-5 max-w-[1600px] mx-auto text-slate-800">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
@@ -140,42 +143,51 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({ refreshTrigger }) => {
       </div>
 
       {/* Top 10 Product Horizontal Bar Chart */}
-      <div className="bi-card p-5 bg-white">
+      <AnimatedCard hoverEffect={false} className="p-5 bg-white">
         <h3 className="text-sm font-bold text-slate-900 mb-4">Top 10 SKUs by Net Commercial Revenue</h3>
         <div className="h-64 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={top10} layout="vertical" margin={{ top: 5, right: 30, left: 120, bottom: 5 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" horizontal={false} />
-              <XAxis type="number" stroke="#94A3B8" fontSize={11} tickLine={false} tickFormatter={(val) => `£${(val / 1000).toFixed(0)}k`} />
-              <YAxis
-                dataKey="stockCode"
-                type="category"
-                stroke="#64748B"
-                fontSize={11}
-                tickLine={false}
-                width={110}
-                tickFormatter={(val, idx) => {
-                  const desc = top10[idx]?.name;
-                  return desc ? (desc.length > 16 ? desc.slice(0, 16) + '...' : desc) : val;
-                }}
-              />
-              <Tooltip
-                formatter={(val: any) => [`£${Number(val).toLocaleString()}`, 'Net Revenue']}
-                labelFormatter={(_label, payload) => payload[0]?.payload?.name || ''}
-                contentStyle={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '10px' }}
-              />
-              <Bar dataKey="netRevenue" radius={[0, 6, 6, 0]}>
-                {top10.map((_entry, index) => (
-                  <Cell key={`cell-${index}`} fill={index === 0 ? '#2855B8' : index === 1 ? '#25B8BA' : index === 2 ? '#7657D6' : '#93C5FD'} />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
+          <AnimatedChartContainer chartKey={sortBy}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={top10} layout="vertical" margin={{ top: 5, right: 30, left: 120, bottom: 5 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" horizontal={false} />
+                <XAxis type="number" stroke="#94A3B8" fontSize={11} tickLine={false} tickFormatter={(val) => `£${(val / 1000).toFixed(0)}k`} />
+                <YAxis
+                  dataKey="stockCode"
+                  type="category"
+                  stroke="#64748B"
+                  fontSize={11}
+                  tickLine={false}
+                  width={110}
+                  tickFormatter={(val, idx) => {
+                    const desc = top10[idx]?.name;
+                    return desc ? (desc.length > 16 ? desc.slice(0, 16) + '...' : desc) : val;
+                  }}
+                />
+                <Tooltip
+                  formatter={(val: any) => [`£${Number(val).toLocaleString()}`, 'Net Revenue']}
+                  labelFormatter={(_label, payload) => payload[0]?.payload?.name || ''}
+                  contentStyle={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '10px' }}
+                />
+                <Bar
+                  dataKey="netRevenue"
+                  radius={[0, 6, 6, 0]}
+                  isAnimationActive={!shouldReduceMotion}
+                  animationBegin={120}
+                  animationDuration={1000}
+                  animationEasing="ease-out"
+                >
+                  {top10.map((_entry, index) => (
+                    <Cell key={`cell-${index}`} fill={index === 0 ? '#2855B8' : index === 1 ? '#25B8BA' : index === 2 ? '#7657D6' : '#93C5FD'} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </AnimatedChartContainer>
         </div>
-      </div>
+      </AnimatedCard>
 
       {/* Product Table */}
-      <div className="bi-card p-0 overflow-hidden bg-white">
+      <AnimatedCard hoverEffect={false} className="p-0 overflow-hidden bg-white">
         <div className="p-4 border-b border-[#E5E9F2] flex items-center justify-between">
           <span className="text-xs font-semibold text-slate-700">Detailed Catalog Performance</span>
           <span className="text-xs font-mono text-slate-400">{filteredProducts.length} items</span>
@@ -211,10 +223,10 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({ refreshTrigger }) => {
             </tbody>
           </table>
         </div>
-      </div>
+      </AnimatedCard>
 
       {/* Market Basket Co-Purchase Affinity Table (Phase 3) */}
-      <div className="bi-card p-0 overflow-hidden bg-white">
+      <AnimatedCard hoverEffect={false} className="p-0 overflow-hidden bg-white">
         <div className="p-4 border-b border-[#E5E9F2] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -319,7 +331,7 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({ refreshTrigger }) => {
             </table>
           </div>
         )}
-      </div>
-    </div>
+      </AnimatedCard>
+    </AnimatedPage>
   );
 };

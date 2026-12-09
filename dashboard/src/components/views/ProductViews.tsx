@@ -3,6 +3,7 @@ import { Package, Search, ArrowUpDown } from 'lucide-react';
 import { ProductPerformanceMetric } from '../../types';
 import { apiService } from '../../services/api';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
+import { AnimatedPage, AnimatedCard } from '../common/MotionPrimitives';
 import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { useAuth } from '../../context/AuthContext';
@@ -63,7 +64,7 @@ export const ProductViews: React.FC<ProductViewsProps> = ({ viewType, refreshTri
   );
 
   return (
-    <div className="p-6 space-y-5 max-w-[1600px] mx-auto text-slate-800">
+    <AnimatedPage className="p-6 space-y-5 max-w-[1600px] mx-auto text-slate-800">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
@@ -104,7 +105,7 @@ export const ProductViews: React.FC<ProductViewsProps> = ({ viewType, refreshTri
         </div>
       </div>
 
-      <div className="bi-card p-0 overflow-hidden bg-white">
+      <AnimatedCard hoverEffect={false} className="p-0 overflow-hidden bg-white">
         <div className="p-4 border-b border-[#E5E9F2] flex items-center justify-between">
           <span className="text-xs font-semibold text-slate-700">Catalog SKUs</span>
           <span className="text-xs font-mono text-slate-400">{filtered.length} items</span>
@@ -140,7 +141,7 @@ export const ProductViews: React.FC<ProductViewsProps> = ({ viewType, refreshTri
             </tbody>
           </table>
         </div>
-      </div>
-    </div>
+      </AnimatedCard>
+    </AnimatedPage>
   );
 };

@@ -17,6 +17,8 @@ import {
 } from '../../types';
 import { apiService } from '../../services/api';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
+import { AnimatedCounter } from '../common/AnimatedCounter';
+import { AnimatedPage, AnimatedCard } from '../common/MotionPrimitives';
 import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { useAuth } from '../../context/AuthContext';
@@ -151,7 +153,7 @@ export const ReportsViews: React.FC<ReportsViewsProps> = ({ viewType, refreshTri
   };
 
   return (
-    <div className="p-6 space-y-5 max-w-[1600px] mx-auto text-slate-800">
+    <AnimatedPage className="p-6 space-y-5 max-w-[1600px] mx-auto text-slate-800">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
@@ -192,7 +194,7 @@ export const ReportsViews: React.FC<ReportsViewsProps> = ({ viewType, refreshTri
         </div>
       )}
 
-      <div className="bi-card p-6 bg-white space-y-6">
+      <AnimatedCard hoverEffect={false} className="p-6 bg-white space-y-6">
         <div className="flex justify-between items-start border-b border-[#E5E9F2] pb-4">
           <div>
             <h3 className="text-base font-bold text-slate-900">Retail Sales BI — Financial Summary</h3>
@@ -208,15 +210,21 @@ export const ReportsViews: React.FC<ReportsViewsProps> = ({ viewType, refreshTri
             <span className="font-semibold text-slate-700">Commercial Sales Revenue</span>
             <div className="flex justify-between">
               <span className="text-slate-500">Gross Commercial Billing:</span>
-              <span className="font-mono font-bold text-slate-900">£{overview.gross_sales.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+              <span className="font-mono font-bold text-slate-900">
+                <AnimatedCounter value={overview.gross_sales} prefix="£" decimals={2} />
+              </span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-500">Credit Note Deductions:</span>
-              <span className="font-mono font-bold text-[#EF4444]">-£{overview.credit_note_refunds.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+              <span className="font-mono font-bold text-[#EF4444]">
+                <AnimatedCounter value={overview.credit_note_refunds} prefix="-£" decimals={2} />
+              </span>
             </div>
             <div className="flex justify-between pt-2 border-t border-slate-200">
               <span className="font-bold text-slate-800">Final Net Sales:</span>
-              <span className="font-mono font-bold text-[#2855B8]">£{overview.net_sales.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+              <span className="font-mono font-bold text-[#2855B8]">
+                <AnimatedCounter value={overview.net_sales} prefix="£" decimals={2} />
+              </span>
             </div>
           </div>
 
@@ -224,15 +232,21 @@ export const ReportsViews: React.FC<ReportsViewsProps> = ({ viewType, refreshTri
             <span className="font-semibold text-slate-700">Transactional Operations</span>
             <div className="flex justify-between">
               <span className="text-slate-500">Total Commercial Invoices:</span>
-              <span className="font-mono font-bold text-slate-900">{overview.total_orders.toLocaleString()}</span>
+              <span className="font-mono font-bold text-slate-900">
+                <AnimatedCounter value={overview.total_orders} decimals={0} />
+              </span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-500">Average Order Value:</span>
-              <span className="font-mono font-bold text-slate-900">£{overview.average_order_value.toFixed(2)}</span>
+              <span className="font-mono font-bold text-slate-900">
+                <AnimatedCounter value={overview.average_order_value} prefix="£" decimals={2} />
+              </span>
             </div>
             <div className="flex justify-between pt-2 border-t border-slate-200">
               <span className="font-bold text-slate-800">Return Rate:</span>
-              <span className="font-mono font-bold text-[#EF4444]">{overview.return_rate_pct.toFixed(2)}%</span>
+              <span className="font-mono font-bold text-[#EF4444]">
+                <AnimatedCounter value={overview.return_rate_pct} suffix="%" decimals={2} />
+              </span>
             </div>
           </div>
         </div>
@@ -241,10 +255,10 @@ export const ReportsViews: React.FC<ReportsViewsProps> = ({ viewType, refreshTri
           <ShieldCheck className="w-4 h-4 text-[#10B981]" />
           <span>Certification: Derived from tamper-evident SQL Security Definer views (`v_gold_sales_overview`).</span>
         </div>
-      </div>
+      </AnimatedCard>
 
       {/* Persisted Report Generation History */}
-      <div className="bi-card p-0 overflow-hidden bg-white">
+      <AnimatedCard hoverEffect={false} className="p-0 overflow-hidden bg-white">
         <div className="p-4 border-b border-[#E5E9F2] flex items-center justify-between">
           <span className="text-xs font-bold text-slate-900 flex items-center gap-2">
             <Clock className="w-4 h-4 text-[#2855B8]" />
@@ -301,10 +315,10 @@ export const ReportsViews: React.FC<ReportsViewsProps> = ({ viewType, refreshTri
             </table>
           </div>
         )}
-      </div>
+      </AnimatedCard>
 
       {/* Saved Analytics Configurations */}
-      <div className="bi-card p-5 bg-white space-y-4">
+      <AnimatedCard hoverEffect={false} className="p-5 bg-white space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E9F2] pb-3">
           <div className="flex items-center gap-2">
             <Bookmark className="w-4 h-4 text-[#25B8BA]" />
@@ -359,7 +373,7 @@ export const ReportsViews: React.FC<ReportsViewsProps> = ({ viewType, refreshTri
             ))}
           </div>
         )}
-      </div>
-    </div>
+      </AnimatedCard>
+    </AnimatedPage>
   );
 };

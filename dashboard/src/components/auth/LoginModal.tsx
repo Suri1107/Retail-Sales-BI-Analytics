@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Lock, Mail, X, AlertCircle, Loader2, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useSound } from '../../context/SoundContext';
 
 interface LoginModalProps {
   isOpen: boolean;
@@ -10,6 +11,8 @@ interface LoginModalProps {
 
 export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
   const { login, error, clearError, tenantId } = useAuth();
+  const { playSound } = useSound();
+  const shouldReduceMotion = useReducedMotion();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -23,6 +26,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
     setIsSubmitting(false);
 
     if (success) {
+      playSound('success');
       onClose();
     }
   };
@@ -47,10 +51,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
 
           {/* Modal Container */}
           <motion.div
-            initial={{ scale: 0.95, opacity: 0, y: 15 }}
+            initial={shouldReduceMotion ? false : { scale: 0.94, opacity: 0, y: 18 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
-            exit={{ scale: 0.95, opacity: 0, y: 15 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 25 }}
+            exit={shouldReduceMotion ? undefined : { scale: 0.96, opacity: 0, y: 10 }}
+            transition={{ type: 'spring', stiffness: 320, damping: 25 }}
             className="relative w-full max-w-md z-10"
           >
             <div className="bg-white rounded-2xl p-7 border border-[#E5E9F2] shadow-2xl relative">

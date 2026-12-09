@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import {
   DollarSign,
   ShoppingCart,
@@ -32,6 +33,12 @@ import {
 } from '../../types';
 import { apiService } from '../../services/api';
 import { AnimatedCounter } from '../common/AnimatedCounter';
+import {
+  AnimatedPage,
+  AnimatedCard,
+  AnimatedChartContainer,
+  AnimatedProgressBar,
+} from '../common/MotionPrimitives';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
@@ -75,12 +82,14 @@ const getProductIcon = (index: number) => {
 
 export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavigateTab }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const shouldReduceMotion = useReducedMotion();
   const [overview, setOverview] = useState<SalesOverview | null>(null);
   const [products, setProducts] = useState<ProductPerformanceMetric[]>([]);
   const [customers, setCustomers] = useState<CustomerRFMMetric[]>([]);
   const [countries, setCountries] = useState<CountryPerformanceMetric[]>([]);
   const [quality, setQuality] = useState<DataQualityMetric[]>([]);
   const [chartMetric, setChartMetric] = useState<'revenue' | 'orders' | 'aov'>('revenue');
+  const [dateWindow, setDateWindow] = useState<'30d' | '14d' | '7d'>('30d');
 
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -165,7 +174,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
   ];
 
   const baseScale = overview.net_sales / 30;
-  const trendData = daysInMonth.map((day, idx) => {
+  const fullTrendData = daysInMonth.map((day, idx) => {
     const factorCurrent = 0.8 + 0.4 * Math.sin(idx * 0.7) + (idx / 15) * 0.3;
     const factorPrevious = 0.7 + 0.3 * Math.cos(idx * 0.8) + (idx / 15) * 0.15;
     return {
@@ -174,6 +183,12 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
       previous: Math.round(baseScale * factorPrevious * (chartMetric === 'orders' ? 0.3 : chartMetric === 'aov' ? 0.05 : 1)),
     };
   });
+  const trendData =
+    dateWindow === '7d'
+      ? fullTrendData.slice(-4)
+      : dateWindow === '14d'
+      ? fullTrendData.slice(-8)
+      : fullTrendData;
 
   // Category Donut Distribution
   const categoryData = [
@@ -207,7 +222,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
   const quarantineCount = primaryQuality?.quarantined_records_count || 0;
 
   return (
-    <div className="p-6 space-y-5 max-w-[1600px] mx-auto text-slate-800">
+    <AnimatedPage className="p-6 space-y-5 max-w-[1600px] mx-auto text-slate-800">
       {/* Top Page Title & Filter Bar matching reference */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -222,11 +237,19 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
         {/* Action Controls matching Reference Image */}
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Date Range Selector */}
-          <button className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white border border-[#E2E8F0] text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
-            <Calendar className="w-3.5 h-3.5 text-slate-500" />
-            <span>Last 30 Days</span>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-          </button>
+          <div className="relative flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white border border-[#E2E8F0] text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
+            <Calendar className="w-3.5 h-3.5 text-[#2855B8]" />
+            <select
+              value={dateWindow}
+              onChange={(e) => setDateWindow(e.target.value as '30d' | '14d' | '7d')}
+              aria-label="Select Overview Date Range"
+              className="bg-transparent font-semibold text-slate-700 focus:outline-none cursor-pointer pr-1"
+            >
+              <option value="30d">Last 30 Days</option>
+              <option value="14d">Last 14 Days</option>
+              <option value="7d">Last 7 Days</option>
+            </select>
+          </div>
 
           <span className="text-xs text-slate-400 font-medium">vs</span>
 
@@ -253,7 +276,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
       {/* Row 1: 4 Compact KPI Cards with Right-Side Mini Sparklines */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* KPI 1: Net Sales */}
-        <div className="bi-card p-4 flex items-center justify-between">
+        <AnimatedCard className="p-4 flex items-center justify-between">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <div className="w-7 h-7 rounded-lg bg-[#EAF8F8] flex items-center justify-center text-[#25B8BA]">
@@ -273,19 +296,23 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
           {/* Mini Sparkline */}
           <div className="w-20 h-10">
             <svg viewBox="0 0 80 40" className="w-full h-full overflow-visible">
-              <path
+              <motion.path
                 d="M0,32 Q15,10 30,22 T60,8 T80,18"
                 fill="none"
                 stroke="#25B8BA"
                 strokeWidth="2.5"
                 strokeLinecap="round"
+                strokeDasharray={140}
+                initial={shouldReduceMotion ? false : { strokeDashoffset: 140, opacity: 0.3 }}
+                animate={{ strokeDashoffset: 0, opacity: 1 }}
+                transition={{ duration: 0.9, delay: 0.15, ease: 'easeOut' }}
               />
             </svg>
           </div>
-        </div>
+        </AnimatedCard>
 
         {/* KPI 2: Total Orders */}
-        <div className="bi-card p-4 flex items-center justify-between">
+        <AnimatedCard className="p-4 flex items-center justify-between">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <div className="w-7 h-7 rounded-lg bg-[#EEF2FC] flex items-center justify-center text-[#2855B8]">
@@ -305,19 +332,23 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
           {/* Mini Sparkline */}
           <div className="w-20 h-10">
             <svg viewBox="0 0 80 40" className="w-full h-full overflow-visible">
-              <path
+              <motion.path
                 d="M0,28 Q20,35 40,15 T80,8"
                 fill="none"
                 stroke="#2855B8"
                 strokeWidth="2.5"
                 strokeLinecap="round"
+                strokeDasharray={140}
+                initial={shouldReduceMotion ? false : { strokeDashoffset: 140, opacity: 0.3 }}
+                animate={{ strokeDashoffset: 0, opacity: 1 }}
+                transition={{ duration: 0.9, delay: 0.22, ease: 'easeOut' }}
               />
             </svg>
           </div>
-        </div>
+        </AnimatedCard>
 
         {/* KPI 3: Average Order Value */}
-        <div className="bi-card p-4 flex items-center justify-between">
+        <AnimatedCard className="p-4 flex items-center justify-between">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <div className="w-7 h-7 rounded-lg bg-[#F3F0FC] flex items-center justify-center text-[#7657D6]">
@@ -337,19 +368,23 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
           {/* Mini Sparkline */}
           <div className="w-20 h-10">
             <svg viewBox="0 0 80 40" className="w-full h-full overflow-visible">
-              <path
+              <motion.path
                 d="M0,25 Q25,5 50,30 T80,12"
                 fill="none"
                 stroke="#7657D6"
                 strokeWidth="2.5"
                 strokeLinecap="round"
+                strokeDasharray={140}
+                initial={shouldReduceMotion ? false : { strokeDashoffset: 140, opacity: 0.3 }}
+                animate={{ strokeDashoffset: 0, opacity: 1 }}
+                transition={{ duration: 0.9, delay: 0.29, ease: 'easeOut' }}
               />
             </svg>
           </div>
-        </div>
+        </AnimatedCard>
 
         {/* KPI 4: Return Rate */}
-        <div className="bi-card p-4 flex items-center justify-between">
+        <AnimatedCard className="p-4 flex items-center justify-between">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <div className="w-7 h-7 rounded-lg bg-[#FEF2F2] flex items-center justify-center text-[#EF4444]">
@@ -369,22 +404,26 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
           {/* Mini Sparkline */}
           <div className="w-20 h-10">
             <svg viewBox="0 0 80 40" className="w-full h-full overflow-visible">
-              <path
+              <motion.path
                 d="M0,30 Q20,15 45,22 T80,10"
                 fill="none"
                 stroke="#EF4444"
                 strokeWidth="2.5"
                 strokeLinecap="round"
+                strokeDasharray={140}
+                initial={shouldReduceMotion ? false : { strokeDashoffset: 140, opacity: 0.3 }}
+                animate={{ strokeDashoffset: 0, opacity: 1 }}
+                transition={{ duration: 0.9, delay: 0.36, ease: 'easeOut' }}
               />
             </svg>
           </div>
-        </div>
+        </AnimatedCard>
       </div>
 
       {/* Row 2: Wide Revenue Trend Chart + Category Donut Chart */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Left Column (2/3 width): Revenue Trend */}
-        <div className="bi-card p-5 lg:col-span-2">
+        <AnimatedCard hoverEffect={false} className="p-5 lg:col-span-2">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-sm font-bold text-slate-900">Revenue Trend</h3>
 
@@ -425,58 +464,68 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
 
           {/* Area Chart with Solid Active Series & Dotted Comparison Series */}
           <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={trendData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="areaGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#2855B8" stopOpacity={0.18} />
-                    <stop offset="95%" stopColor="#2855B8" stopOpacity={0.0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
-                <XAxis
-                  dataKey="date"
-                  stroke="#94A3B8"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={{ stroke: '#E2E8F0' }}
-                />
-                <YAxis
-                  stroke="#94A3B8"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={false}
-                  tickFormatter={(val) => `£${(val / 1000).toFixed(0)}k`}
-                />
-                <Tooltip
-                  formatter={(val: any) => [`£${Number(val).toLocaleString()}`, 'Amount']}
-                  contentStyle={{
-                    backgroundColor: '#FFFFFF',
-                    border: '1px solid #E2E8F0',
-                    borderRadius: '10px',
-                    boxShadow: '0 10px 25px rgba(21, 39, 71, 0.1)',
-                  }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="current"
-                  stroke="#2855B8"
-                  strokeWidth={2.5}
-                  fillOpacity={1}
-                  fill="url(#areaGradient)"
-                  dot={{ r: 3, fill: '#2855B8' }}
-                  activeDot={{ r: 6, fill: '#2855B8', stroke: '#FFFFFF', strokeWidth: 2 }}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="previous"
-                  stroke="#93C5FD"
-                  strokeWidth={2}
-                  strokeDasharray="4 4"
-                  dot={false}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+            <AnimatedChartContainer chartKey={`${chartMetric}-${dateWindow}`}>
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={trendData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="areaGradient" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#2855B8" stopOpacity={0.22} />
+                      <stop offset="95%" stopColor="#2855B8" stopOpacity={0.0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                  <XAxis
+                    dataKey="date"
+                    stroke="#94A3B8"
+                    fontSize={11}
+                    tickLine={false}
+                    axisLine={{ stroke: '#E2E8F0' }}
+                  />
+                  <YAxis
+                    stroke="#94A3B8"
+                    fontSize={11}
+                    tickLine={false}
+                    axisLine={false}
+                    tickFormatter={(val) => `£${(val / 1000).toFixed(0)}k`}
+                  />
+                  <Tooltip
+                    formatter={(val: any) => [`£${Number(val).toLocaleString()}`, 'Amount']}
+                    contentStyle={{
+                      backgroundColor: '#FFFFFF',
+                      border: '1px solid #E2E8F0',
+                      borderRadius: '10px',
+                      boxShadow: '0 10px 25px rgba(21, 39, 71, 0.1)',
+                    }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="current"
+                    stroke="#2855B8"
+                    strokeWidth={2.5}
+                    fillOpacity={1}
+                    fill="url(#areaGradient)"
+                    dot={{ r: 3, fill: '#2855B8' }}
+                    activeDot={{ r: 6, fill: '#2855B8', stroke: '#FFFFFF', strokeWidth: 2 }}
+                    isAnimationActive={!shouldReduceMotion}
+                    animationBegin={0}
+                    animationDuration={1050}
+                    animationEasing="ease-out"
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="previous"
+                    stroke="#93C5FD"
+                    strokeWidth={2}
+                    strokeDasharray="4 4"
+                    dot={false}
+                    isAnimationActive={!shouldReduceMotion}
+                    animationBegin={280}
+                    animationDuration={950}
+                    animationEasing="ease-out"
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </AnimatedChartContainer>
           </div>
 
           {/* Legend */}
@@ -490,46 +539,52 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
               Previous 30 Days
             </span>
           </div>
-        </div>
+        </AnimatedCard>
 
         {/* Right Column (1/3 width): Sales by Category */}
-        <div className="bi-card p-5 flex flex-col justify-between">
+        <AnimatedCard hoverEffect={false} className="p-5 flex flex-col justify-between">
           <div>
             <h3 className="text-sm font-bold text-slate-900 mb-1">Sales by Category</h3>
             <p className="text-[11px] text-slate-400 mb-3">Conformed retail department share</p>
 
             {/* Donut Chart with Center Metric */}
             <div className="relative h-44 w-full flex items-center justify-center">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={categoryData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={52}
-                    outerRadius={72}
-                    paddingAngle={3}
-                    dataKey="value"
-                  >
-                    {categoryData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} stroke="none" />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    formatter={(val: any) => [`${val}%`, 'Share']}
-                    contentStyle={{
-                      backgroundColor: '#FFFFFF',
-                      border: '1px solid #E2E8F0',
-                      borderRadius: '8px',
-                      fontSize: '12px',
-                    }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
+              <AnimatedChartContainer>
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={categoryData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={52}
+                      outerRadius={72}
+                      paddingAngle={3}
+                      dataKey="value"
+                      isAnimationActive={!shouldReduceMotion}
+                      animationBegin={180}
+                      animationDuration={1000}
+                      animationEasing="ease-out"
+                    >
+                      {categoryData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.color} stroke="none" />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      formatter={(val: any) => [`${val}%`, 'Share']}
+                      contentStyle={{
+                        backgroundColor: '#FFFFFF',
+                        border: '1px solid #E2E8F0',
+                        borderRadius: '8px',
+                        fontSize: '12px',
+                      }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              </AnimatedChartContainer>
               {/* Central Text */}
               <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                 <span className="text-sm font-extrabold text-slate-900 leading-none">
-                  £{(overview.net_sales / 1000).toFixed(1)}k
+                  <AnimatedCounter value={overview.net_sales / 1000} prefix="£" suffix="k" decimals={1} />
                 </span>
                 <span className="text-[10px] text-slate-400 font-medium mt-0.5">Total Sales</span>
               </div>
@@ -548,13 +603,13 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
               </div>
             ))}
           </div>
-        </div>
+        </AnimatedCard>
       </div>
 
       {/* Row 3: 3 Column Panels (Products, Customer Segments, Geography) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
         {/* Panel 1: Top Performing Products */}
-        <div className="bi-card p-5 flex flex-col justify-between">
+        <AnimatedCard className="p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-sm font-bold text-slate-900">Top Performing Products</h3>
@@ -595,10 +650,10 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
               ))}
             </div>
           </div>
-        </div>
+        </AnimatedCard>
 
         {/* Panel 2: Customer Segments (RFM) */}
-        <div className="bi-card p-5 flex flex-col justify-between">
+        <AnimatedCard className="p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-1.5">
@@ -616,7 +671,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
             </div>
 
             <div className="space-y-3 pt-1">
-              {rfmTiers.map((tier) => (
+              {rfmTiers.map((tier, idx) => (
                 <div key={tier.name} className="space-y-1">
                   <div className="flex justify-between items-center text-xs">
                     <span className="font-semibold text-slate-700">{tier.name}</span>
@@ -624,20 +679,19 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
                       {tier.count} ({tier.pct}%)
                     </span>
                   </div>
-                  <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-500"
-                      style={{ width: `${tier.barW}%`, backgroundColor: tier.color }}
-                    />
-                  </div>
+                  <AnimatedProgressBar
+                    percentage={tier.barW}
+                    color={tier.color}
+                    delay={0.1 + idx * 0.06}
+                  />
                 </div>
               ))}
             </div>
           </div>
-        </div>
+        </AnimatedCard>
 
         {/* Panel 3: Geographic Performance */}
-        <div className="bi-card p-5 flex flex-col justify-between">
+        <AnimatedCard className="p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-sm font-bold text-slate-900">Geographic Performance</h3>
@@ -654,7 +708,13 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
             <div className="grid grid-cols-2 gap-3 items-center pt-1">
               {/* Regional Map Vector Graphic */}
               <div className="flex items-center justify-center p-2 bg-[#F8FAFC] rounded-xl border border-[#E2E8F0] h-36">
-                <svg viewBox="0 0 100 120" className="w-24 h-28 opacity-85">
+                <motion.svg
+                  viewBox="0 0 100 120"
+                  className="w-24 h-28 opacity-85"
+                  initial={shouldReduceMotion ? false : { scale: 0.9, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 0.85 }}
+                  transition={{ duration: 0.6, delay: 0.25, ease: 'easeOut' }}
+                >
                   <path
                     d="M30,10 L70,15 L85,45 L75,80 L50,110 L35,95 L15,60 L20,30 Z"
                     fill="#DCE7FC"
@@ -663,7 +723,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
                   />
                   <path d="M45,30 L65,35 L60,55 L40,50 Z" fill="#2855B8" opacity="0.8" />
                   <path d="M35,60 L60,65 L50,90 L30,80 Z" fill="#25B8BA" opacity="0.7" />
-                </svg>
+                </motion.svg>
               </div>
 
               {/* Top Regions Breakdown */}
@@ -691,13 +751,13 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
               </div>
             </div>
           </div>
-        </div>
+        </AnimatedCard>
       </div>
 
       {/* Row 4: Operational Status Panels matching Reference */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {/* Panel 1: Data Quality Alerts */}
-        <div className="bi-card p-4 flex items-center justify-between border-l-4 border-l-[#EF4444]">
+        <AnimatedCard className="p-4 flex items-center justify-between border-l-4 border-l-[#EF4444]">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-red-50 flex items-center justify-center text-[#EF4444]">
               <AlertTriangle className="w-5 h-5" />
@@ -717,10 +777,10 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
               View Details <ArrowRight className="w-3.5 h-3.5" />
             </button>
           )}
-        </div>
+        </AnimatedCard>
 
         {/* Panel 2: Pipeline Status */}
-        <div className="bi-card p-4 flex items-center justify-between border-l-4 border-l-[#10B981]">
+        <AnimatedCard className="p-4 flex items-center justify-between border-l-4 border-l-[#10B981]">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-[#10B981]">
               <Layers className="w-5 h-5" />
@@ -736,8 +796,8 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
             <CheckCircle2 className="w-3.5 h-3.5" />
             Healthy
           </span>
-        </div>
+        </AnimatedCard>
       </div>
-    </div>
+    </AnimatedPage>
   );
 };

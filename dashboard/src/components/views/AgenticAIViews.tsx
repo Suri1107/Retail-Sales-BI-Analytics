@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Bot,
   Send,
@@ -26,7 +27,9 @@ import {
 import { apiService } from '../../services/api';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { AuthRequiredState } from '../common/AuthRequiredState';
+import { AnimatedPage, AnimatedCard } from '../common/MotionPrimitives';
 import { useAuth } from '../../context/AuthContext';
+import { useSound } from '../../context/SoundContext';
 
 interface AgenticAIViewsProps {
   viewType: SubTabType;
@@ -44,6 +47,8 @@ const SUGGESTED_QUESTIONS = [
 
 export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading, user } = useAuth();
+  const { playSound } = useSound();
+  const shouldReduceMotion = useReducedMotion();
   const canApprove = user?.role === 'ADMIN' || user?.role === 'TENANT_ADMIN' || user?.role === 'ANALYST';
 
   const [activeSubTab, setActiveSubTab] = useState<string>(() => {
@@ -176,6 +181,7 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
           : prev
       );
       setDecisionMsg(`Workflow ${runId} recorded as ${decision} by human reviewer.`);
+      playSound('success');
       setReviewNotes('');
       const hist = await apiService.getAgentHistory(40);
       setAgentHistory(hist.items);
@@ -198,7 +204,7 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
   }
 
   return (
-    <div className="p-6 space-y-6 max-w-[1600px] mx-auto text-slate-800">
+    <AnimatedPage className="p-6 space-y-6 max-w-[1600px] mx-auto text-slate-800">
       {/* Header + Sub-Navigation */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
@@ -256,6 +262,14 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
       </div>
 
       {/* TAB 1: AI BUSINESS INTELLIGENCE ASSISTANT */}
+      <AnimatePresence mode="wait">
+      <motion.div
+        key={activeSubTab}
+        initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={shouldReduceMotion ? undefined : { opacity: 0, y: -6 }}
+        transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+      >
       {activeSubTab === 'assistant' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-4">
@@ -296,7 +310,7 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
             ) : (
               <div className="space-y-4">
                 {chatHistory.map((item, idx) => (
-                  <div key={idx} className="bi-card p-5 bg-white space-y-3 animate-fadeIn">
+                  <AnimatedCard key={`${idx}-${item.question.slice(0, 24)}`} hoverEffect={false} className="p-5 bg-white space-y-3">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <span className="font-bold text-xs text-slate-900">Q: {item.question}</span>
                       <div className="flex items-center gap-1.5">
@@ -326,7 +340,7 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
                       <span>{item.provider_disclaimer}</span>
                       {item.analysis_period && <span className="font-mono">Period: {item.analysis_period}</span>}
                     </div>
-                  </div>
+                  </AnimatedCard>
                 ))}
               </div>
             )}
@@ -381,7 +395,7 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {anomalies.map((a) => (
-              <div key={a.fingerprint} className="bi-card p-4 bg-white space-y-2.5 border-l-4 border-l-amber-500">
+              <AnimatedCard key={a.fingerprint} className="p-4 bg-white space-y-2.5 border-l-4 border-l-amber-500">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <AlertTriangle className={`w-4 h-4 ${a.severity === 'HIGH' ? 'text-red-500' : 'text-amber-500'}`} />
@@ -411,7 +425,7 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
                     <span className="text-emerald-600 font-semibold">Acknowledged</span>
                   )}
                 </div>
-              </div>
+              </AnimatedCard>
             ))}
           </div>
         </div>
@@ -421,7 +435,7 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
       {activeSubTab === 'recommendations' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {recommendations.map((rec) => (
-            <div key={rec.recommendation_id} className="bi-card p-5 bg-white space-y-3">
+            <AnimatedCard key={rec.recommendation_id} className="p-5 bg-white space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Lightbulb className="w-4 h-4 text-[#2855B8]" />
@@ -454,7 +468,7 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
                   <span className="font-mono text-[#2855B8]">{rec.source_model_version_id}</span>
                 )}
               </div>
-            </div>
+            </AnimatedCard>
           ))}
         </div>
       )}
@@ -609,6 +623,8 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
           </div>
         </div>
       )}
-    </div>
+      </motion.div>
+      </AnimatePresence>
+    </AnimatedPage>
   );
 };

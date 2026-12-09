@@ -19,6 +19,7 @@ import {
   UserSummaryItem,
 } from '../../types';
 import { AuthRequiredState } from '../common/AuthRequiredState';
+import { AnimatedPage } from '../common/MotionPrimitives';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 
 interface AdminViewsProps {
@@ -161,7 +162,7 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ viewType, refreshTrigger
   }
 
   return (
-    <div className="p-6 space-y-5 max-w-[1600px] mx-auto text-slate-800">
+    <AnimatedPage className="p-6 space-y-5 max-w-[1600px] mx-auto text-slate-800">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
@@ -527,6 +528,6 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ viewType, refreshTrigger
           )}
         </div>
       )}
-    </div>
+    </AnimatedPage>
   );
 };

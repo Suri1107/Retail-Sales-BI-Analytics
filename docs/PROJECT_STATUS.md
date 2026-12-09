@@ -23,11 +23,12 @@
 | **M11** | Complete Data Persistence Architecture | Complete | Migration `007` (9 tables) + Grant `04`, external `storage/` archival, UI integration, `a2844b8` pushed |
 | **M12** | Actual ML Training, Evaluation & Migration 008 | Complete (Part C & D Registered) | Controlled activation of `MDL_CUST_5906AFE772`, `MDL_PROD_B372BF8302`, `MDL_FC_HEURISTIC_V1`; Migration 008 (`v_gold_ml_customer_daily_activity`, `v_gold_ml_invoice_baskets`) verified; temporal Propensity `MDL_PURC_066F4C22AE` (`ROC-AUC=0.7442`) & Basket CF `MDL_PROD_289B3943D6` (`NDCG@5=0.1587`) trained and awaiting activation approval |
 | **M13** | Agentic AI Intelligence Layer | Complete | `/api/v1/agent/*` endpoints, lazy `300s` cached Gold Q&A, Modified Z-Score anomalies (`6` live), ML-backed recommendations, `PENDING_REVIEW` 8-step workflow + RBAC approval, `AgenticAIViews` dashboard integration |
+| **UX+** | Premium Animation & Interaction Upgrade | Complete | Staggered card float/settle entrance, spring tab & sub-tab transitions, smooth value-updating `AnimatedCounter`, animated Recharts graphs across all tabs, Web Audio sound effects with `Sound On / Muted` toggle, `prefers-reduced-motion` compliant |
 
 ## 2. Verified Integrity & Test Snapshot
 - **Backend Test Suite (`pytest backend/tests/`):** `130 passed` (`5` new Milestone 13 unit/security tests; full suite re-verified via `scripts/git_backup.ps1`)
 - **Frontend TypeScript (`tsc --noEmit`):** Exit code `0` (zero errors)
-- **Frontend Production Build (`vite build`):** `2,432` modules transformed cleanly (`29.17s`)
+- **Frontend Production Build (`vite build`):** `2,435` modules transformed cleanly (`16.51s`)
 - **Live Agentic AI Smoke Check (`scratch/verify_milestone13_live.py`):** Passed end-to-end against live FastAPI + MySQL 8.4 (`19,865` orders / `4,372` customers summary, `6` anomalies, ML recommendations, workflow approval history, cross-tenant block, pending models unchanged)
 - **MySQL Live Baseline Immutability (`retail_sales_db`):**
   - Bronze (`retail_transactions`): `541,909` rows preserved
