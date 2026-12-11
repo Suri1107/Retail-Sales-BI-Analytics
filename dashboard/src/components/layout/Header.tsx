@@ -13,9 +13,13 @@ import {
   Volume2,
   VolumeX,
   Menu,
+  Globe2,
+  MapPin,
 } from 'lucide-react';
 import { AuthModalMode, useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 import { useSound } from '../../context/SoundContext';
+import { GlobalRegion } from '../../utils/geographyCurrency';
 
 interface HeaderProps {
   onRefresh: () => void;
@@ -24,6 +28,17 @@ interface HeaderProps {
   onOpenMobileMenu?: () => void;
 }
 
+const formatRateTimestamp = (iso: string): string => {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return 'Recent';
+  return dt.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+};
+
 export const Header: React.FC<HeaderProps> = ({
   onRefresh,
   isRefreshing = false,
@@ -31,13 +46,28 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenMobileMenu,
 }) => {
   const { isAuthenticated, user, tenantId, logout, setTenantId } = useAuth();
-  const { soundEnabled, toggleSound } = useSound();
+  const {
+    regions,
+    region,
+    country,
+    availableCountries,
+    currencyCode,
+    currencySymbol,
+    exchangeRate,
+    rateTimestamp,
+    isLiveRate,
+    isRefreshingRates,
+    setRegion,
+    setCountry,
+    refreshRates,
+  } = useCurrency();
+  const { soundEnabled, toggleSound, playSound } = useSound();
   const shouldReduceMotion = useReducedMotion();
 
   return (
-    <header className="h-16 px-3 sm:px-6 bg-white border-b border-[#E5E9F2] flex items-center justify-between gap-2 sticky top-0 z-20 shadow-sm">
-      {/* Left: Mobile Menu + Context Selector & RLS Enforced Badge */}
-      <div className="flex items-center gap-2 sm:gap-4 min-w-0">
+    <header className="min-h-16 py-2 px-3 sm:px-5 bg-white border-b border-[#E5E9F2] flex flex-wrap items-center justify-between gap-2 sticky top-0 z-20 shadow-sm">
+      {/* Left: Mobile Menu + Tenant Context + Region -> Country + Currency Badge */}
+      <div className="flex flex-wrap items-center gap-2 min-w-0">
         {onOpenMobileMenu && (
           <button
             onClick={onOpenMobileMenu}
@@ -48,24 +78,103 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
         )}
 
-        {/* Context Selector Pill */}
-        <div className="relative flex items-center gap-1.5 sm:gap-2 bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E2E8F0] px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 shadow-sm transition-colors max-w-[190px] sm:max-w-none">
+        {/* Tenant Context Selector Pill */}
+        <div className="relative flex items-center gap-1.5 bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E2E8F0] px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 shadow-sm transition-colors max-w-[160px] sm:max-w-[190px]">
           <Layers className="w-3.5 h-3.5 text-[#2855B8] flex-shrink-0" />
-          <span className="hidden sm:inline text-slate-500 font-normal">Context:</span>
           <select
+            aria-label="Select tenant context"
             value={tenantId}
             onChange={(e) => setTenantId(e.target.value)}
             className="bg-transparent text-slate-800 font-semibold focus:outline-none cursor-pointer pr-1 truncate"
           >
-            <option value="TENANT_DEFAULT">TENANT_DEFAULT (Active)</option>
-            <option value="TENANT_EUR">TENANT_EUR (Europe Region)</option>
-            <option value="TENANT_US">TENANT_US (North America)</option>
+            <option value="TENANT_DEFAULT">TENANT_DEFAULT</option>
+            <option value="TENANT_EUR">TENANT_EUR</option>
+            <option value="TENANT_US">TENANT_US</option>
           </select>
           <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none flex-shrink-0" />
         </div>
 
+        {/* Global Region Selector */}
+        <div className="relative flex items-center gap-1.5 bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E2E8F0] px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 shadow-sm transition-colors">
+          <Globe2 className="w-3.5 h-3.5 text-[#2855B8] flex-shrink-0" />
+          <span className="hidden xl:inline text-slate-500 font-normal">Region:</span>
+          <select
+            aria-label="Select global region"
+            value={region}
+            onChange={(e) => {
+              playSound('click');
+              setRegion(e.target.value as GlobalRegion);
+            }}
+            className="bg-transparent text-slate-800 font-semibold focus:outline-none cursor-pointer pr-1"
+          >
+            {regions.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none flex-shrink-0" />
+        </div>
+
+        {/* Filtered Country Selector (beside Region) */}
+        <div className="relative flex items-center gap-1.5 bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E2E8F0] px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 shadow-sm transition-colors">
+          <MapPin className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+          <span className="hidden xl:inline text-slate-500 font-normal">Country:</span>
+          <select
+            aria-label="Select country"
+            value={country}
+            onChange={(e) => {
+              playSound('click');
+              setCountry(e.target.value);
+            }}
+            className="bg-transparent text-slate-800 font-semibold focus:outline-none cursor-pointer pr-1 max-w-[145px] truncate"
+          >
+            {availableCountries.map((c) => (
+              <option key={c.country} value={c.country}>
+                {c.country} ({c.currencyCode})
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none flex-shrink-0" />
+        </div>
+
+        {/* Live / Cached FX Badge + Timestamp */}
+        <div
+          className="hidden sm:flex items-center gap-1.5 bg-blue-50/70 border border-blue-200/80 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-[#152747]"
+          title={`Base dataset currency GBP converted at 1 GBP = ${exchangeRate.toFixed(4)} ${currencyCode} (${isLiveRate ? 'Live FX feed' : 'Cached FX fallback'}). Updated: ${rateTimestamp}`}
+        >
+          <span
+            className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
+              isLiveRate ? 'bg-emerald-500' : 'bg-amber-500'
+            }`}
+          />
+          <span className="font-mono font-bold text-[#2855B8]">
+            {currencySymbol} {currencyCode}
+          </span>
+          <span className="hidden 2xl:inline text-slate-500 font-normal">
+            (1£={exchangeRate >= 10 ? exchangeRate.toFixed(2) : exchangeRate.toFixed(3)})
+          </span>
+          <span className="hidden lg:inline text-slate-400 font-normal">·</span>
+          <span className="hidden lg:inline text-slate-500 font-normal">
+            {isLiveRate ? 'Live' : 'Cached'} {formatRateTimestamp(rateTimestamp)}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              playSound('click');
+              refreshRates();
+            }}
+            disabled={isRefreshingRates}
+            aria-label="Refresh exchange rates"
+            title="Refresh live exchange rates"
+            className="p-0.5 rounded hover:bg-blue-100 text-[#2855B8] transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3 h-3 ${isRefreshingRates ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+
         {/* RLS Enforced Badge */}
-        <div className="hidden lg:flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+        <div className="hidden 2xl:flex items-center gap-1.5 text-xs font-semibold text-slate-700">
           <CheckCircle2 className="w-4 h-4 text-[#10B981] fill-[#10B981]/15" />
           <span>RLS Enforced</span>
         </div>

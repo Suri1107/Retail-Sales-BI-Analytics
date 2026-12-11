@@ -1,8 +1,8 @@
 # Project Status — Retail Sales BI Analytics Platform
 
-**Last Verified Date:** 2026-12-09  
+**Last Verified Date:** 2026-12-11  
 **Active Branch:** `main` (`https://github.com/Suri1107/Retail-Sales-BI-Analytics.git`)  
-**Current Milestone:** Milestone 15 Complete — Production Readiness & Deployment Audit Verified (`140` tests, fail-closed secret & tenant security, `/health/ready`, `3.7ms` cached analytics, mobile drawer, Docker/Nginx packaging)
+**Current Milestone:** Global Region/Country & Live FX Currency Upgrade Verified (`147` tests passed, `tsc --noEmit` exit `0`, `vite build` `2,437` modules)
 
 ---
 
@@ -27,11 +27,12 @@
 | **M14** | Production-Grade AI Intelligence | Complete | `AIProviderService` (`Gemini` header auth + fallback), multi-turn `conversation_id` memory, `reasoning_steps`, ML explainability, `investigate_anomaly` RCA, grounding `evaluation`, `AgenticAIViews` upgrade, `5` new tests |
 | **M15** | Production Readiness & Deployment | Complete | Fail-closed secret check, `45213`/`20323`/`20326` -> `403`, security headers + request IDs, login rate limit `429`, tenant TTL cache (`3.7ms` warm), `/health/live` & `/health/ready`, mobile drawer, Docker + Nginx configs (`docker` CLI absent locally) |
 | **Auth+** | Log In & Create Account Upgrade | Complete | `POST /api/v1/auth/signup` (Argon2id, safe default `ANALYST`, duplicate `409`, rate limit `429`), dual-mode animated `LoginModal` redirecting to `Log In`, all `"Sign In"` replaced with `"Log In"`, live E2E verified |
+| **FX+** | Global Region, Country & Live Currency System | Complete | 5 Regions -> filtered Country selector defaulting to `Asia-Pacific / India (INR)`, live `/analytics/fx-rates` with 15m TTL cache + fallback + timestamp, single-hop GBP presentation conversion across all tabs, charts, KPIs, ML & AI views, `test_fx_currency.py` (`5` passed) |
 
 ## 2. Verified Integrity & Test Snapshot
-- **Backend Test Suite (`pytest backend/tests/`):** `142 passed` (`2` new self-signup & security tests; verified via `scripts/git_backup.ps1`)
+- **Backend Test Suite (`pytest backend/tests/`):** `147 passed` (`5` new FX service & endpoint tests in `test_fx_currency.py`)
 - **Frontend TypeScript (`tsc --noEmit`):** Exit code `0` (zero errors)
-- **Frontend Production Build (`vite build`):** `2,435` modules transformed cleanly
+- **Frontend Production Build (`vite build`):** `2,437` modules transformed cleanly
 - **Live E2E Readiness Check (`scratch/verify_milestone15_live.py`):** Verified `/health/live`, `/health/ready`, `HTTP 403` blocked-tenant enforcement, `/analytics/overview` cache (`27,068ms` cold -> `3.7ms` warm), Gold baseline (`541,909` staged, `32` quarantined), and unchanged inactive pending ML models (`MDL_PURC_066F4C22AE`, `MDL_PROD_289B3943D6`)
 - **MySQL Live Baseline Immutability (`retail_sales_db`):**
   - Bronze (`retail_transactions`): `541,909` rows preserved

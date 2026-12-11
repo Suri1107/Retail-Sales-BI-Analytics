@@ -8,6 +8,7 @@ import { AnimatedPage, AnimatedCard, AnimatedChartContainer } from '../common/Mo
 import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 import {
   BarChart,
   Bar,
@@ -25,6 +26,7 @@ interface ProductsTabProps {
 
 export const ProductsTab: React.FC<ProductsTabProps> = ({ refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { formatCurrency, formatCompactCurrency } = useCurrency();
   const shouldReduceMotion = useReducedMotion();
   const [products, setProducts] = useState<ProductPerformanceMetric[]>([]);
   const [sortBy, setSortBy] = useState<'net_revenue' | 'total_quantity_sold' | 'average_selling_price'>('net_revenue');
@@ -150,7 +152,7 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({ refreshTrigger }) => {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={top10} layout="vertical" margin={{ top: 5, right: 30, left: 120, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" horizontal={false} />
-                <XAxis type="number" stroke="#94A3B8" fontSize={11} tickLine={false} tickFormatter={(val) => `£${(val / 1000).toFixed(0)}k`} />
+                <XAxis type="number" stroke="#94A3B8" fontSize={11} tickLine={false} tickFormatter={(val) => formatCompactCurrency(Number(val))} />
                 <YAxis
                   dataKey="stockCode"
                   type="category"
@@ -164,7 +166,7 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({ refreshTrigger }) => {
                   }}
                 />
                 <Tooltip
-                  formatter={(val: any) => [`£${Number(val).toLocaleString()}`, 'Net Revenue']}
+                  formatter={(val: any) => [formatCurrency(Number(val)), 'Net Revenue']}
                   labelFormatter={(_label, payload) => payload[0]?.payload?.name || ''}
                   contentStyle={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '10px' }}
                 />
@@ -213,10 +215,10 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({ refreshTrigger }) => {
                   <td className="py-2.5 px-4 font-mono font-bold text-[#2855B8]">{p.stock_code}</td>
                   <td className="py-2.5 px-4 text-slate-800 max-w-xs truncate">{p.description || 'No description'}</td>
                   <td className="py-2.5 px-4 text-right font-mono text-slate-700">{p.total_quantity_sold.toLocaleString()}</td>
-                  <td className="py-2.5 px-4 text-right font-mono text-slate-600">£{p.gross_revenue.toFixed(2)}</td>
-                  <td className="py-2.5 px-4 text-right font-mono text-[#EF4444]">{p.refund_value > 0 ? `-£${p.refund_value.toFixed(2)}` : '£0.00'}</td>
-                  <td className="py-2.5 px-4 text-right font-mono font-bold text-slate-900">£{p.net_revenue.toFixed(2)}</td>
-                  <td className="py-2.5 px-4 text-right font-mono text-violet-700 font-semibold">£{p.average_selling_price.toFixed(2)}</td>
+                  <td className="py-2.5 px-4 text-right font-mono text-slate-600">{formatCurrency(p.gross_revenue)}</td>
+                  <td className="py-2.5 px-4 text-right font-mono text-[#EF4444]">{p.refund_value > 0 ? `-${formatCurrency(p.refund_value)}` : formatCurrency(0)}</td>
+                  <td className="py-2.5 px-4 text-right font-mono font-bold text-slate-900">{formatCurrency(p.net_revenue)}</td>
+                  <td className="py-2.5 px-4 text-right font-mono text-violet-700 font-semibold">{formatCurrency(p.average_selling_price)}</td>
                   <td className="py-2.5 px-4 text-right font-mono text-slate-600">{p.orders_count}</td>
                 </tr>
               ))}

@@ -28,6 +28,7 @@ from backend.app.schemas.analytics import (
     ProductPerformanceResponse,
     DataQualityExceptionMetric,
     DataQualityExceptionResponse,
+    FXRatesResponse,
     SalesOverviewResponse,
 )
 from backend.app.schemas.persistence import (
@@ -39,6 +40,7 @@ from backend.app.schemas.persistence import (
     SavedAnalyticsConfigListResponse,
 )
 from backend.app.services.analytics_persistence_service import AnalyticsPersistenceService
+from backend.app.services.fx_service import FXRateService
 
 router = APIRouter()
 
@@ -581,3 +583,13 @@ async def download_persisted_report(
         db, current_user.tenant_id, report_id
     )
     return FileResponse(path=file_path, filename=download_name, media_type="text/csv")
+
+
+@router.get("/fx-rates", response_model=FXRatesResponse, summary="Get Live / Cached FX Exchange Rates (Base: GBP)")
+async def get_fx_exchange_rates(
+    force_refresh: bool = Query(default=False, description="Bypass TTL cache and fetch fresh live FX quotes"),
+):
+    """Returns presentation-layer FX conversion rates relative to GBP (1.0)."""
+    payload = await FXRateService.get_rates(force_refresh=force_refresh)
+    return FXRatesResponse(**payload)
+

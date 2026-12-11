@@ -13,6 +13,7 @@ import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 import {
   BarChart,
   Bar,
@@ -30,6 +31,7 @@ interface GeographyTabProps {
 
 export const GeographyTab: React.FC<GeographyTabProps> = ({ refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { currencySymbol, locale, countryConfig, convertAmount, formatCurrency, formatCompactCurrency } = useCurrency();
   const shouldReduceMotion = useReducedMotion();
   const [countries, setCountries] = useState<CountryPerformanceMetric[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -45,8 +47,8 @@ export const GeographyTab: React.FC<GeographyTabProps> = ({ refreshTrigger }) =>
     } catch (err: any) {
       setError(
         err.response?.data?.detail ||
-          err.message ||
-          'Failed to load geographical performance analytics.'
+        err.message ||
+        'Failed to load geographical performance analytics.'
       );
     } finally {
       setLoading(false);
@@ -132,9 +134,10 @@ export const GeographyTab: React.FC<GeographyTabProps> = ({ refreshTrigger }) =>
           </p>
           <div className="mt-2 text-2xl font-bold text-slate-900 tracking-tight">
             <AnimatedCounter
-              value={totalGlobalRevenue}
-              prefix="£"
-              decimals={2}
+              value={convertAmount(totalGlobalRevenue)}
+              prefix={currencySymbol}
+              decimals={countryConfig.zeroDecimal ? 0 : 2}
+              locale={locale}
               className="text-slate-900"
             />
           </div>
@@ -159,7 +162,7 @@ export const GeographyTab: React.FC<GeographyTabProps> = ({ refreshTrigger }) =>
           <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between text-xs">
             <span className="text-slate-500">Domestic Net Value</span>
             <span className="font-mono text-[#7657D6] font-semibold">
-              £{top1?.net_revenue.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+              {top1 ? formatCurrency(top1.net_revenue) : formatCurrency(0)}
             </span>
           </div>
         </AnimatedCard>
@@ -170,9 +173,10 @@ export const GeographyTab: React.FC<GeographyTabProps> = ({ refreshTrigger }) =>
           </p>
           <div className="mt-2 text-2xl font-bold text-slate-900 tracking-tight">
             <AnimatedCounter
-              value={totalGlobalRevenue - (top1?.net_revenue || 0)}
-              prefix="£"
-              decimals={2}
+              value={convertAmount(totalGlobalRevenue - (top1?.net_revenue || 0))}
+              prefix={currencySymbol}
+              decimals={countryConfig.zeroDecimal ? 0 : 2}
+              locale={locale}
               className="text-slate-900"
             />
           </div>
@@ -225,11 +229,11 @@ export const GeographyTab: React.FC<GeographyTabProps> = ({ refreshTrigger }) =>
                   fontSize={11}
                   tickLine={false}
                   axisLine={false}
-                  tickFormatter={(val) => `£${(val / 1000).toFixed(0)}k`}
+                  tickFormatter={(val) => formatCompactCurrency(Number(val))}
                 />
                 <Tooltip
                   formatter={(val: any) => [
-                    `£${Number(val).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+                    formatCurrency(Number(val)),
                     'Net Revenue',
                   ]}
                   contentStyle={{
@@ -300,16 +304,16 @@ export const GeographyTab: React.FC<GeographyTabProps> = ({ refreshTrigger }) =>
                     {c.total_units_sold.toLocaleString()}
                   </td>
                   <td className="py-2.5 px-4 text-right font-mono text-slate-600">
-                    £{c.gross_revenue.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    {formatCurrency(c.gross_revenue)}
                   </td>
                   <td className="py-2.5 px-4 text-right font-mono text-rose-600">
-                    {c.refund_value > 0 ? `-£${c.refund_value.toFixed(2)}` : '£0.00'}
+                    {c.refund_value > 0 ? `-${formatCurrency(c.refund_value)}` : formatCurrency(0)}
                   </td>
                   <td className="py-2.5 px-4 text-right font-mono font-bold text-slate-900">
-                    £{c.net_revenue.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    {formatCurrency(c.net_revenue)}
                   </td>
                   <td className="py-2.5 px-4 text-right font-mono text-[#7657D6] font-semibold">
-                    £{c.average_order_value.toFixed(2)}
+                    {formatCurrency(c.average_order_value)}
                   </td>
                 </tr>
               ))}

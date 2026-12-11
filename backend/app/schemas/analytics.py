@@ -1,6 +1,6 @@
 """Pydantic schemas for Gold Layer BI Analytics endpoints."""
 
-from typing import List, Optional
+from typing import Dict, List, Optional
 from pydantic import BaseModel, Field
 
 
@@ -184,3 +184,15 @@ class DataQualityExceptionMetric(BaseModel):
 class DataQualityExceptionResponse(BaseModel):
     items: List[DataQualityExceptionMetric]
     total_count: int
+
+
+class FXRatesResponse(BaseModel):
+    """Cached live foreign exchange rates anchored on canonical GBP base currency."""
+    base_currency: str = "GBP"
+    rates: Dict[str, float]
+    is_live: bool
+    source: str
+    fetched_at: str
+    provider_updated_at: str
+    cache_ttl_seconds: int
+

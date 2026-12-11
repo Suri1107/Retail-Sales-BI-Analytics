@@ -47,6 +47,7 @@ import {
   AgentWorkflowRunResponse,
   AgentHistoryResponse,
   ConversationTurn,
+  FXRatesResponse,
 } from '../types';
 
 const API_BASE_URL = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL || '/api/v1';
@@ -522,6 +523,14 @@ export const apiService = {
   async getAgentHistory(limit: number = 40): Promise<AgentHistoryResponse> {
     const response = await apiClient.get<AgentHistoryResponse>('/agent/history', {
       params: { limit },
+    });
+    return response.data;
+  },
+
+  async getFxRates(forceRefresh: boolean = false): Promise<FXRatesResponse> {
+    const response = await apiClient.get<FXRatesResponse>('/analytics/fx-rates', {
+      params: forceRefresh ? { force_refresh: true } : undefined,
+      timeout: 15000,
     });
     return response.data;
   },

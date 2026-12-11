@@ -13,6 +13,7 @@ import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 import {
   BarChart,
   Bar,
@@ -29,6 +30,7 @@ interface CancellationsTabProps {
 
 export const CancellationsTab: React.FC<CancellationsTabProps> = ({ refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { currencySymbol, locale, countryConfig, convertAmount, formatCurrency, formatCompactCurrency } = useCurrency();
   const shouldReduceMotion = useReducedMotion();
   const [data, setData] = useState<CancellationChurnMetric[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -137,9 +139,10 @@ export const CancellationsTab: React.FC<CancellationsTabProps> = ({ refreshTrigg
           </p>
           <div className="mt-2 text-2xl font-bold text-rose-600 tracking-tight">
             <AnimatedCounter
-              value={totalRefundValue}
-              prefix="£"
-              decimals={2}
+              value={convertAmount(totalRefundValue)}
+              prefix={currencySymbol}
+              decimals={countryConfig.zeroDecimal ? 0 : 2}
+              locale={locale}
               className="text-rose-600"
             />
           </div>
@@ -207,11 +210,11 @@ export const CancellationsTab: React.FC<CancellationsTabProps> = ({ refreshTrigg
                   fontSize={11}
                   tickLine={false}
                   axisLine={false}
-                  tickFormatter={(val) => `£${(val / 1000).toFixed(0)}k`}
+                  tickFormatter={(val) => formatCompactCurrency(Number(val))}
                 />
                 <Tooltip
                   formatter={(val: any) => [
-                    `£${Number(val).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+                    formatCurrency(Number(val)),
                     'Refund Value',
                   ]}
                   contentStyle={{
@@ -222,7 +225,7 @@ export const CancellationsTab: React.FC<CancellationsTabProps> = ({ refreshTrigg
                 />
                 <Bar
                   dataKey="returns"
-                  name="Refund Value (£)"
+                  name={`Refund Value (${currencySymbol})`}
                   fill="#EF4444"
                   radius={[5, 5, 0, 0]}
                   isAnimationActive={!shouldReduceMotion}
@@ -267,7 +270,7 @@ export const CancellationsTab: React.FC<CancellationsTabProps> = ({ refreshTrigg
                     {item.customer_id ? `#${item.customer_id}` : 'General / Guest'}
                   </td>
                   <td className="py-2.5 px-4 text-right font-mono font-bold text-rose-600">
-                    -£{item.return_value.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    -{formatCurrency(item.return_value)}
                   </td>
                   <td className="py-2.5 px-4 text-right font-mono text-slate-600">
                     {item.return_invoice_count || 1}

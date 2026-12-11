@@ -7,6 +7,7 @@ import { AnimatedPage, AnimatedCard } from '../common/MotionPrimitives';
 import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 
 interface SalesViewsProps {
   viewType: 'sales-orders' | 'sales-revenue';
@@ -15,6 +16,7 @@ interface SalesViewsProps {
 
 export const SalesViews: React.FC<SalesViewsProps> = ({ viewType, refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { formatCurrency } = useCurrency();
   const [dailyData, setDailyData] = useState<DailySalesMetric[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -117,10 +119,10 @@ export const SalesViews: React.FC<SalesViewsProps> = ({ viewType, refreshTrigger
                   <td className="py-2.5 px-4 text-right font-mono text-slate-700">{row.total_invoices}</td>
                   <td className="py-2.5 px-4 text-right font-mono text-slate-600">{row.total_customers}</td>
                   <td className="py-2.5 px-4 text-right font-mono text-slate-700">{row.total_units_sold.toLocaleString()}</td>
-                  <td className="py-2.5 px-4 text-right font-mono text-slate-600">£{row.gross_commercial_revenue.toFixed(2)}</td>
-                  <td className="py-2.5 px-4 text-right font-mono text-[#EF4444]">{row.credit_note_refunds > 0 ? `-£${row.credit_note_refunds.toFixed(2)}` : '£0.00'}</td>
-                  <td className="py-2.5 px-4 text-right font-mono font-bold text-slate-900">£{row.net_commercial_revenue.toFixed(2)}</td>
-                  <td className="py-2.5 px-4 text-right font-mono text-[#2855B8] font-semibold">£{row.average_order_value.toFixed(2)}</td>
+                  <td className="py-2.5 px-4 text-right font-mono text-slate-600">{formatCurrency(row.gross_commercial_revenue)}</td>
+                  <td className="py-2.5 px-4 text-right font-mono text-[#EF4444]">{row.credit_note_refunds > 0 ? `-${formatCurrency(row.credit_note_refunds)}` : formatCurrency(0)}</td>
+                  <td className="py-2.5 px-4 text-right font-mono font-bold text-slate-900">{formatCurrency(row.net_commercial_revenue)}</td>
+                  <td className="py-2.5 px-4 text-right font-mono text-[#2855B8] font-semibold">{formatCurrency(row.average_order_value)}</td>
                 </tr>
               ))}
             </tbody>

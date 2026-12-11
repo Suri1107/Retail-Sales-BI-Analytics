@@ -22,6 +22,7 @@ import { AnimatedPage, AnimatedCard } from '../common/MotionPrimitives';
 import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 
 interface ReportsViewsProps {
   viewType: 'reports-financial' | 'reports-audit';
@@ -30,6 +31,16 @@ interface ReportsViewsProps {
 
 export const ReportsViews: React.FC<ReportsViewsProps> = ({ viewType, refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const {
+    country,
+    currencyCode,
+    currencySymbol,
+    locale,
+    countryConfig,
+    exchangeRate,
+    convertAmount,
+    formatCurrency,
+  } = useCurrency();
   const [overview, setOverview] = useState<SalesOverview | null>(null);
   const [reports, setReports] = useState<GeneratedReportItem[]>([]);
   const [configs, setConfigs] = useState<SavedAnalyticsConfigItem[]>([]);
@@ -78,7 +89,12 @@ export const ReportsViews: React.FC<ReportsViewsProps> = ({ viewType, refreshTri
       const reportType = viewType === 'reports-financial' ? 'FINANCIAL_STATEMENT' : 'AUDIT_LINEAGE';
       const created = await apiService.generateReport({
         report_type: reportType,
-        parameters_json: { source_view: viewType },
+        parameters_json: {
+          source_view: viewType,
+          display_country: country,
+          display_currency: currencyCode,
+          fx_rate_from_gbp: exchangeRate,
+        },
       });
       setReports((prev) => [created, ...prev]);
       setStatusMessage(`Persisted report ${created.report_id} to MySQL & archive storage.`);
@@ -211,19 +227,34 @@ export const ReportsViews: React.FC<ReportsViewsProps> = ({ viewType, refreshTri
             <div className="flex justify-between">
               <span className="text-slate-500">Gross Commercial Billing:</span>
               <span className="font-mono font-bold text-slate-900">
-                <AnimatedCounter value={overview.gross_sales} prefix="£" decimals={2} />
+                <AnimatedCounter
+                  value={convertAmount(overview.gross_sales)}
+                  prefix={currencySymbol}
+                  decimals={countryConfig.zeroDecimal ? 0 : 2}
+                  locale={locale}
+                />
               </span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-500">Credit Note Deductions:</span>
               <span className="font-mono font-bold text-[#EF4444]">
-                <AnimatedCounter value={overview.credit_note_refunds} prefix="-£" decimals={2} />
+                <AnimatedCounter
+                  value={convertAmount(overview.credit_note_refunds)}
+                  prefix={`-${currencySymbol}`}
+                  decimals={countryConfig.zeroDecimal ? 0 : 2}
+                  locale={locale}
+                />
               </span>
             </div>
             <div className="flex justify-between pt-2 border-t border-slate-200">
               <span className="font-bold text-slate-800">Final Net Sales:</span>
               <span className="font-mono font-bold text-[#2855B8]">
-                <AnimatedCounter value={overview.net_sales} prefix="£" decimals={2} />
+                <AnimatedCounter
+                  value={convertAmount(overview.net_sales)}
+                  prefix={currencySymbol}
+                  decimals={countryConfig.zeroDecimal ? 0 : 2}
+                  locale={locale}
+                />
               </span>
             </div>
           </div>
@@ -239,7 +270,12 @@ export const ReportsViews: React.FC<ReportsViewsProps> = ({ viewType, refreshTri
             <div className="flex justify-between">
               <span className="text-slate-500">Average Order Value:</span>
               <span className="font-mono font-bold text-slate-900">
-                <AnimatedCounter value={overview.average_order_value} prefix="£" decimals={2} />
+                <AnimatedCounter
+                  value={convertAmount(overview.average_order_value)}
+                  prefix={currencySymbol}
+                  decimals={countryConfig.zeroDecimal ? 0 : 2}
+                  locale={locale}
+                />
               </span>
             </div>
             <div className="flex justify-between pt-2 border-t border-slate-200">
@@ -293,7 +329,7 @@ export const ReportsViews: React.FC<ReportsViewsProps> = ({ viewType, refreshTri
                     <td className="py-2.5 px-4 font-mono text-[11px]">{r.report_type}</td>
                     <td className="py-2.5 px-4 font-mono text-[11px] text-slate-600">{r.active_upload_id || 'N/A'}</td>
                     <td className="py-2.5 px-4 text-right font-mono font-semibold text-slate-900">
-                      £{Number(r.snapshot_metrics_json?.net_sales || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                      {formatCurrency(Number(r.snapshot_metrics_json?.net_sales || 0))}
                     </td>
                     <td className="py-2.5 px-4 text-slate-500 text-[11px]">{r.generated_at}</td>
                     <td className="py-2.5 px-4 text-center">

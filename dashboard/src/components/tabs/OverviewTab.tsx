@@ -43,6 +43,7 @@ import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 import {
   AreaChart,
   Area,
@@ -82,6 +83,14 @@ const getProductIcon = (index: number) => {
 
 export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavigateTab }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const {
+    currencySymbol,
+    locale,
+    countryConfig,
+    convertAmount,
+    formatCurrency,
+    formatCompactCurrency,
+  } = useCurrency();
   const shouldReduceMotion = useReducedMotion();
   const [overview, setOverview] = useState<SalesOverview | null>(null);
   const [products, setProducts] = useState<ProductPerformanceMetric[]>([]);
@@ -115,8 +124,8 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
     } catch (err: any) {
       setError(
         err.response?.data?.detail ||
-          err.message ||
-          'Failed to load executive overview analytics.'
+        err.message ||
+        'Failed to load executive overview analytics.'
       );
     } finally {
       setLoading(false);
@@ -169,7 +178,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
 
   // Dual-line Revenue Trend Series (Simulating 30-day trajectory matching reference layout)
   const daysInMonth = [
-    'Mar 1', 'Mar 3', 'Mar 5', 'Mar 7', 'Mar 9', 'Mar 11', 'Mar 13', 
+    'Mar 1', 'Mar 3', 'Mar 5', 'Mar 7', 'Mar 9', 'Mar 11', 'Mar 13',
     'Mar 15', 'Mar 17', 'Mar 19', 'Mar 21', 'Mar 23', 'Mar 25', 'Mar 27', 'Mar 29'
   ];
 
@@ -187,8 +196,8 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
     dateWindow === '7d'
       ? fullTrendData.slice(-4)
       : dateWindow === '14d'
-      ? fullTrendData.slice(-8)
-      : fullTrendData;
+        ? fullTrendData.slice(-8)
+        : fullTrendData;
 
   // Category Donut Distribution
   const categoryData = [
@@ -285,7 +294,12 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
               <span className="text-xs font-semibold text-slate-600">Net Sales</span>
             </div>
             <div className="text-2xl font-extrabold text-slate-900 tracking-tight pt-1">
-              <AnimatedCounter value={overview.net_sales} prefix="£ " decimals={0} />
+              <AnimatedCounter
+                value={convertAmount(overview.net_sales)}
+                prefix={`${currencySymbol} `}
+                decimals={0}
+                locale={locale}
+              />
             </div>
             <div className="flex items-center gap-1 text-[11px] font-semibold text-[#10B981]">
               <ArrowUpRight className="w-3 h-3" />
@@ -357,7 +371,12 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
               <span className="text-xs font-semibold text-slate-600">Average Order Value</span>
             </div>
             <div className="text-2xl font-extrabold text-slate-900 tracking-tight pt-1">
-              <AnimatedCounter value={overview.average_order_value} prefix="£ " decimals={2} />
+              <AnimatedCounter
+                value={convertAmount(overview.average_order_value)}
+                prefix={`${currencySymbol} `}
+                decimals={countryConfig.zeroDecimal ? 0 : 2}
+                locale={locale}
+              />
             </div>
             <div className="flex items-center gap-1 text-[11px] font-semibold text-[#10B981]">
               <ArrowUpRight className="w-3 h-3" />
@@ -431,31 +450,28 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
             <div className="flex items-center bg-[#F1F5F9] p-0.5 rounded-lg border border-[#E2E8F0]">
               <button
                 onClick={() => setChartMetric('revenue')}
-                className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${
-                  chartMetric === 'revenue'
-                    ? 'bg-[#152747] text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+                className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${chartMetric === 'revenue'
+                  ? 'bg-[#152747] text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+                  }`}
               >
                 Revenue
               </button>
               <button
                 onClick={() => setChartMetric('orders')}
-                className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${
-                  chartMetric === 'orders'
-                    ? 'bg-[#152747] text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+                className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${chartMetric === 'orders'
+                  ? 'bg-[#152747] text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+                  }`}
               >
                 Orders
               </button>
               <button
                 onClick={() => setChartMetric('aov')}
-                className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${
-                  chartMetric === 'aov'
-                    ? 'bg-[#152747] text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+                className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${chartMetric === 'aov'
+                  ? 'bg-[#152747] text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+                  }`}
               >
                 AOV
               </button>
@@ -486,10 +502,18 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
                     fontSize={11}
                     tickLine={false}
                     axisLine={false}
-                    tickFormatter={(val) => `£${(val / 1000).toFixed(0)}k`}
+                    tickFormatter={(val) =>
+                      chartMetric === 'orders'
+                        ? Number(val).toLocaleString(locale)
+                        : formatCompactCurrency(Number(val))
+                    }
                   />
                   <Tooltip
-                    formatter={(val: any) => [`£${Number(val).toLocaleString()}`, 'Amount']}
+                    formatter={(val: any) =>
+                      chartMetric === 'orders'
+                        ? [Number(val).toLocaleString(locale), 'Orders']
+                        : [formatCurrency(Number(val)), 'Amount']
+                    }
                     contentStyle={{
                       backgroundColor: '#FFFFFF',
                       border: '1px solid #E2E8F0',
@@ -584,7 +608,16 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
               {/* Central Text */}
               <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                 <span className="text-sm font-extrabold text-slate-900 leading-none">
-                  <AnimatedCounter value={overview.net_sales / 1000} prefix="£" suffix="k" decimals={1} />
+                  {(() => {
+                    const converted = convertAmount(overview.net_sales);
+                    if (converted >= 1_000_000_000) {
+                      return <AnimatedCounter value={converted / 1_000_000_000} prefix={currencySymbol} suffix="B" decimals={2} locale={locale} />;
+                    }
+                    if (converted >= 1_000_000) {
+                      return <AnimatedCounter value={converted / 1_000_000} prefix={currencySymbol} suffix="M" decimals={1} locale={locale} />;
+                    }
+                    return <AnimatedCounter value={converted / 1000} prefix={currencySymbol} suffix="k" decimals={1} locale={locale} />;
+                  })()}
                 </span>
                 <span className="text-[10px] text-slate-400 font-medium mt-0.5">Total Sales</span>
               </div>
@@ -641,7 +674,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
                     </span>
                   </div>
                   <div className="col-span-4 text-right font-semibold text-slate-900 font-mono">
-                    £{p.net_revenue.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                    {formatCurrency(p.net_revenue, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                   </div>
                   <div className={`col-span-2 text-right font-semibold font-mono ${idx === 4 ? 'text-[#EF4444]' : 'text-[#10B981]'}`}>
                     {idx === 4 ? '-2.1%' : `+${(12.4 - idx * 2.5).toFixed(1)}%`}

@@ -37,6 +37,7 @@ import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { AnimatedPage, AnimatedCard } from '../common/MotionPrimitives';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 import { useSound } from '../../context/SoundContext';
 
 interface AgenticAIViewsProps {
@@ -55,7 +56,17 @@ const SUGGESTED_QUESTIONS = [
 
 export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading, user } = useAuth();
+  const { formatCurrency } = useCurrency();
   const { playSound } = useSound();
+
+  const formatEvidenceDisplay = (raw: string): string => {
+    const match = raw.trim().match(/^(-?)\s*[£$]\s*([\d,]+(?:\.\d+)?)$/);
+    if (!match) return raw;
+    const numeric = Number(match[2].replace(/,/g, ''));
+    if (!Number.isFinite(numeric)) return raw;
+    const signed = match[1] === '-' ? -numeric : numeric;
+    return formatCurrency(signed);
+  };
   const shouldReduceMotion = useReducedMotion();
   const canApprove = user?.role === 'ADMIN' || user?.role === 'TENANT_ADMIN' || user?.role === 'ANALYST';
 
@@ -394,7 +405,7 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
                         {item.evidence_metrics.map((ev, eIdx) => (
                           <div key={eIdx} className="p-2.5 rounded-lg border border-[#E5E9F2] bg-white">
                             <div className="text-[10px] text-slate-500">{ev.label}</div>
-                            <div className="text-xs font-bold font-mono text-slate-900 mt-0.5">{ev.value}</div>
+                            <div className="text-xs font-bold font-mono text-slate-900 mt-0.5">{formatEvidenceDisplay(ev.value)}</div>
                             <div className="text-[9px] font-mono text-slate-400 mt-0.5">{ev.source}</div>
                           </div>
                         ))}

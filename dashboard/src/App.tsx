@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { SubTabType } from './types';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { CurrencyProvider } from './context/CurrencyContext';
 import { SoundProvider, useSound } from './context/SoundContext';
 import { apiService } from './services/api';
 import { AuroraBackground } from './components/common/AuroraBackground';
@@ -184,7 +185,9 @@ export const App: React.FC = () => {
   return (
     <SoundProvider>
       <AuthProvider>
-        <DashboardContent />
+        <CurrencyProvider>
+          <DashboardContent />
+        </CurrencyProvider>
       </AuthProvider>
     </SoundProvider>
   );

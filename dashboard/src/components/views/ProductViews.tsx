@@ -7,6 +7,7 @@ import { AnimatedPage, AnimatedCard } from '../common/MotionPrimitives';
 import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 
 interface ProductViewsProps {
   viewType: 'products-catalog' | 'products-inventory';
@@ -15,6 +16,7 @@ interface ProductViewsProps {
 
 export const ProductViews: React.FC<ProductViewsProps> = ({ viewType, refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { formatCurrency } = useCurrency();
   const [products, setProducts] = useState<ProductPerformanceMetric[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -131,10 +133,10 @@ export const ProductViews: React.FC<ProductViewsProps> = ({ viewType, refreshTri
                   <td className="py-2.5 px-4 font-mono font-bold text-[#2855B8]">{p.stock_code}</td>
                   <td className="py-2.5 px-4 text-slate-800 max-w-sm truncate">{p.description || 'No description'}</td>
                   <td className="py-2.5 px-4 text-right font-mono text-slate-700">{p.total_quantity_sold.toLocaleString()}</td>
-                  <td className="py-2.5 px-4 text-right font-mono text-slate-600">£{p.gross_revenue.toFixed(2)}</td>
-                  <td className="py-2.5 px-4 text-right font-mono text-[#EF4444]">{p.refund_value > 0 ? `-£${p.refund_value.toFixed(2)}` : '£0.00'}</td>
-                  <td className="py-2.5 px-4 text-right font-mono font-bold text-slate-900">£{p.net_revenue.toFixed(2)}</td>
-                  <td className="py-2.5 px-4 text-right font-mono text-violet-700 font-semibold">£{p.average_selling_price.toFixed(2)}</td>
+                  <td className="py-2.5 px-4 text-right font-mono text-slate-600">{formatCurrency(p.gross_revenue)}</td>
+                  <td className="py-2.5 px-4 text-right font-mono text-[#EF4444]">{p.refund_value > 0 ? `-${formatCurrency(p.refund_value)}` : formatCurrency(0)}</td>
+                  <td className="py-2.5 px-4 text-right font-mono font-bold text-slate-900">{formatCurrency(p.net_revenue)}</td>
+                  <td className="py-2.5 px-4 text-right font-mono text-violet-700 font-semibold">{formatCurrency(p.average_selling_price)}</td>
                   <td className="py-2.5 px-4 text-right font-mono text-slate-600">{p.orders_count}</td>
                 </tr>
               ))}

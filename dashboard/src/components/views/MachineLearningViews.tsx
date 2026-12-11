@@ -53,6 +53,7 @@ import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 
 interface MachineLearningViewsProps {
   viewType: SubTabType;
@@ -73,6 +74,14 @@ const PRESET_PRODUCTS = ['22423', '85123A', 'POST', '20725', '22197'];
 
 export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ viewType, refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading, user } = useAuth();
+  const {
+    currencySymbol,
+    locale,
+    countryConfig,
+    convertAmount,
+    formatCurrency,
+    formatCompactCurrency,
+  } = useCurrency();
   const shouldReduceMotion = useReducedMotion();
   const canTrainModels = user?.role === 'ADMIN' || user?.role === 'TENANT_ADMIN' || user?.role === 'DATA_ENGINEER';
 
@@ -392,9 +401,10 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
                 <div className="text-[11px] text-slate-500 mt-1">
                   Daily Baseline:{' '}
                   <AnimatedCounter
-                    value={forecast?.historical_baseline_daily_avg || 0}
-                    prefix="$"
+                    value={convertAmount(forecast?.historical_baseline_daily_avg || 0)}
+                    prefix={currencySymbol}
                     decimals={0}
+                    locale={locale}
                   />
                 </div>
               </div>
@@ -491,10 +501,10 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
                         tick={{ fontSize: 10, fill: '#94A3B8' }}
                         tickLine={false}
                         axisLine={false}
-                        tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
+                        tickFormatter={(v) => formatCompactCurrency(Number(v))}
                       />
                       <Tooltip
-                        formatter={(val: any) => [`$${Number(val).toLocaleString(undefined, { minimumFractionDigits: 2 })}`, 'Revenue']}
+                        formatter={(val: any) => [formatCurrency(Number(val)), 'Revenue']}
                         labelFormatter={(label) => `Projected Date: ${label}`}
                       />
                       <Area
@@ -645,9 +655,10 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
                 <span className="text-[11px] font-semibold text-slate-500">Historical Daily Avg</span>
                 <div className="text-lg font-bold font-mono text-slate-900 mt-0.5">
                   <AnimatedCounter
-                    value={forecast?.historical_baseline_daily_avg || 0}
-                    prefix="$"
-                    decimals={2}
+                    value={convertAmount(forecast?.historical_baseline_daily_avg || 0)}
+                    prefix={currencySymbol}
+                    decimals={countryConfig.zeroDecimal ? 0 : 2}
+                    locale={locale}
                   />
                 </div>
               </div>
@@ -688,12 +699,12 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
                       tick={{ fontSize: 11, fill: '#64748B' }}
                       tickLine={false}
                       axisLine={false}
-                      tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
+                      tickFormatter={(v) => formatCompactCurrency(Number(v))}
                     />
                     <Tooltip
                       contentStyle={{ borderRadius: '0.75rem', border: '1px solid #E2E8F0', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
                       formatter={(val: any, name: any) => [
-                        `$${Number(val).toLocaleString(undefined, { minimumFractionDigits: 2 })}`,
+                        formatCurrency(Number(val)),
                         name === 'predicted_revenue' ? 'Projected Revenue' : name === 'upper_bound' ? 'Upper 95% Bound' : 'Lower 95% Bound',
                       ]}
                     />
@@ -810,7 +821,7 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
                       </td>
                       <td className="py-3 px-4 text-right font-mono text-slate-700">{cust.total_orders}</td>
                       <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
-                        ${cust.net_monetary_value.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        {formatCurrency(cust.net_monetary_value)}
                       </td>
                       <td className="py-3 px-4 text-right font-mono text-slate-600">{cust.recency_days}d</td>
                       <td className="py-3 px-4 text-right font-mono text-amber-700">{cust.return_rate_pct}%</td>
@@ -946,9 +957,10 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
                     <span className="text-xs font-semibold text-slate-500">Expected 30-Day Order Value</span>
                     <div className="text-2xl font-bold font-mono text-slate-900 mt-0.5">
                       <AnimatedCounter
-                        value={prediction.predicted_order_value_next_30d}
-                        prefix="$"
-                        decimals={2}
+                        value={convertAmount(prediction.predicted_order_value_next_30d)}
+                        prefix={currencySymbol}
+                        decimals={countryConfig.zeroDecimal ? 0 : 2}
+                        locale={locale}
                       />
                     </div>
                   </div>

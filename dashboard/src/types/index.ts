@@ -829,3 +829,14 @@ export interface AgentHistoryResponse {
   items: AgentHistoryItem[];
   total_count: number;
 }
+
+export interface FXRatesResponse {
+  base_currency: string;
+  rates: Record<string, number>;
+  is_live: boolean;
+  source: string;
+  fetched_at: string;
+  provider_updated_at: string;
+  cache_ttl_seconds: number;
+}
+

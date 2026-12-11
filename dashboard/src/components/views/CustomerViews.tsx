@@ -7,6 +7,7 @@ import { AnimatedPage, AnimatedCard } from '../common/MotionPrimitives';
 import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 
 interface CustomerViewsProps {
   viewType: 'customers-directory' | 'customers-cohorts';
@@ -15,6 +16,7 @@ interface CustomerViewsProps {
 
 export const CustomerViews: React.FC<CustomerViewsProps> = ({ viewType, refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { formatCurrency } = useCurrency();
   const [customers, setCustomers] = useState<CustomerRFMMetric[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -141,9 +143,9 @@ export const CustomerViews: React.FC<CustomerViewsProps> = ({ viewType, refreshT
                   </td>
                   <td className="py-2.5 px-4 text-right font-mono text-slate-700">{c.total_orders}</td>
                   <td className="py-2.5 px-4 text-right font-mono text-slate-600">{c.total_units_purchased.toLocaleString()}</td>
-                  <td className="py-2.5 px-4 text-right font-mono text-slate-600">£{c.total_monetary_value.toFixed(2)}</td>
-                  <td className="py-2.5 px-4 text-right font-mono text-[#EF4444]">{c.total_refunds > 0 ? `-£${c.total_refunds.toFixed(2)}` : '£0.00'}</td>
-                  <td className="py-2.5 px-4 text-right font-mono font-bold text-slate-900">£{c.net_monetary_value.toFixed(2)}</td>
+                  <td className="py-2.5 px-4 text-right font-mono text-slate-600">{formatCurrency(c.total_monetary_value)}</td>
+                  <td className="py-2.5 px-4 text-right font-mono text-[#EF4444]">{c.total_refunds > 0 ? `-${formatCurrency(c.total_refunds)}` : formatCurrency(0)}</td>
+                  <td className="py-2.5 px-4 text-right font-mono font-bold text-slate-900">{formatCurrency(c.net_monetary_value)}</td>
                   <td className="py-2.5 px-4 text-right font-mono text-slate-500">{c.return_rate_pct.toFixed(1)}%</td>
                 </tr>
               ))}

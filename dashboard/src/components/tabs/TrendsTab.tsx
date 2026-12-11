@@ -11,6 +11,7 @@ import { AnimatedPage, AnimatedCard, AnimatedChartContainer } from '../common/Mo
 import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 import {
   AreaChart,
   Area,
@@ -31,6 +32,7 @@ interface TrendsTabProps {
 
 export const TrendsTab: React.FC<TrendsTabProps> = ({ refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { currencySymbol, formatCurrency, formatCompactCurrency } = useCurrency();
   const shouldReduceMotion = useReducedMotion();
   const [viewMode, setViewMode] = useState<'monthly' | 'daily'>('monthly');
   const [dailyData, setDailyData] = useState<DailySalesMetric[]>([]);
@@ -161,11 +163,11 @@ export const TrendsTab: React.FC<TrendsTabProps> = ({ refreshTrigger }) => {
                   fontSize={11}
                   tickLine={false}
                   axisLine={false}
-                  tickFormatter={(val) => `£${(val / 1000).toFixed(0)}k`}
+                  tickFormatter={(val) => formatCompactCurrency(Number(val))}
                 />
                 <Tooltip
                   formatter={(val: any, name: string) => [
-                    `£${Number(val).toLocaleString()}`,
+                    formatCurrency(Number(val)),
                     name === 'netRevenue' ? 'Net Revenue' : 'Gross Sales',
                   ]}
                   contentStyle={{
@@ -239,12 +241,12 @@ export const TrendsTab: React.FC<TrendsTabProps> = ({ refreshTrigger }) => {
                 <LineChart data={chartData} margin={{ top: 5, right: 10, left: 10, bottom: 5 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
                   <XAxis dataKey="label" stroke="#94A3B8" fontSize={11} tickLine={false} />
-                  <YAxis stroke="#94A3B8" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(val) => `£${val}`} />
-                  <Tooltip formatter={(val: any) => [`£${Number(val).toFixed(2)}`, 'AOV']} contentStyle={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '10px' }} />
+                  <YAxis stroke="#94A3B8" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(val) => formatCompactCurrency(Number(val))} />
+                  <Tooltip formatter={(val: any) => [formatCurrency(Number(val)), 'AOV']} contentStyle={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '10px' }} />
                   <Line
                     type="monotone"
                     dataKey="aov"
-                    name="AOV (£)"
+                    name={`AOV (${currencySymbol})`}
                     stroke="#7657D6"
                     strokeWidth={2.5}
                     dot={{ r: 3, fill: '#7657D6' }}

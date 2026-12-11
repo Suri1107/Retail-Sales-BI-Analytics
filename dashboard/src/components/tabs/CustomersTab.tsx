@@ -14,6 +14,7 @@ import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 import {
   PieChart,
   Pie,
@@ -29,6 +30,7 @@ interface CustomersTabProps {
 
 export const CustomersTab: React.FC<CustomersTabProps> = ({ refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { currencySymbol, locale, countryConfig, convertAmount, formatCurrency } = useCurrency();
   const shouldReduceMotion = useReducedMotion();
   const [customers, setCustomers] = useState<CustomerRFMMetric[]>([]);
   const [repeatOnly, setRepeatOnly] = useState<boolean>(false);
@@ -186,9 +188,10 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({ refreshTrigger }) =>
               </p>
               <div className="mt-2 text-2xl font-bold text-slate-900 tracking-tight">
                 <AnimatedCounter
-                  value={totalCustomerSpend}
-                  prefix="£"
-                  decimals={2}
+                  value={convertAmount(totalCustomerSpend)}
+                  prefix={currencySymbol}
+                  decimals={countryConfig.zeroDecimal ? 0 : 2}
+                  locale={locale}
                   className="text-slate-900"
                 />
               </div>
@@ -327,13 +330,13 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({ refreshTrigger }) =>
                       {c.total_units_purchased.toLocaleString()}
                     </td>
                     <td className="py-2.5 px-4 text-right font-mono text-slate-600">
-                      £{c.total_monetary_value.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                      {formatCurrency(c.total_monetary_value)}
                     </td>
                     <td className="py-2.5 px-4 text-right font-mono text-rose-600">
-                      {c.total_refunds > 0 ? `-£${c.total_refunds.toFixed(2)}` : '£0.00'}
+                      {c.total_refunds > 0 ? `-${formatCurrency(c.total_refunds)}` : formatCurrency(0)}
                     </td>
                     <td className="py-2.5 px-4 text-right font-mono font-bold text-slate-900">
-                      £{c.net_monetary_value.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                      {formatCurrency(c.net_monetary_value)}
                     </td>
                   </tr>
                 ))}
