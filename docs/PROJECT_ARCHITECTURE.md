@@ -58,3 +58,7 @@
 ## 11. Private Customer Workspaces (Milestone 16)
 - **Per-Customer Isolation:** `POST /api/v1/auth/signup` provisions a dedicated `WS_<12HEX>` workspace in `app_tenants` + `app_tenant_settings` for every new customer (`OPERATOR` role), decoupling data ownership completely from Region/Country currency preferences.
 - **Scoped Workspace Ownership:** `require_workspace_owner_or_roles` (`backend/app/api/deps.py`) grants `OPERATOR` dataset ingestion/activation, ML training/activation, and workspace settings access strictly inside their own `WS_*` tenant while blocking global `ADMIN` endpoints and shared `TENANT_DEFAULT` mutations.
+
+## 12. Private Appsmith Administration Dashboard (Milestone 17)
+- **Platform-Owner-Only Read-Only APIs:** `/api/v1/admin/appsmith/*` (`backend/app/api/v1/endpoints/appsmith_admin.py`) enforces `require_platform_owner` (`ADMIN` on `TENANT_DEFAULT` + optional `PLATFORM_OWNER_EMAILS` allowlist), exposes paginated/filterable telemetry without `password_hash` or secrets, and uses `analytics_cache` for Gold chart snapshots.
+- **Appsmith Artifacts:** `deploy/appsmith/docker-compose.appsmith.yml`, `deploy/appsmith/retail_bi_admin_dashboard.json`, and `docs/APPSMITH_ADMIN_GUIDE.md`.

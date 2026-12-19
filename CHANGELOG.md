@@ -2,6 +2,13 @@
 
 All notable milestones and verified changes for the **Retail Sales BI Analytics Platform** are documented below.
 
+## [Milestone 17] — Private Appsmith Administration Dashboard
+- Added platform-owner-exclusive (`require_platform_owner` in `backend/app/api/deps.py`) read-only administration APIs under `/api/v1/admin/appsmith/*` (`backend/app/api/v1/endpoints/appsmith_admin.py`, `backend/app/services/appsmith_admin_service.py`, `backend/app/schemas/appsmith_admin.py`, mounted in `backend/app/api/v1/router.py`).
+- Exposed paginated, searchable, and filterable read-only endpoints for platform statistics, MySQL pool health & `storage/` usage (`/overview`), registered users excluding `password_hash` (`/users`), login history (`/login-history`), secret-scrubbed activity logs (`/activity`), uploaded files with column counts & archived dataset previews (`/uploads`, `/uploads/{upload_id}/preview`), cached Gold analytics charts (`/analytics`), saved reports (`/reports`), and ML model registry + prediction + AI workflow telemetry (`/ml`).
+- Added `PLATFORM_OWNER_EMAILS` optional allowlist and localhost Appsmith CORS origin defaults in `backend/app/core/config.py` and `.env.example`.
+- Prepared localhost-bound Appsmith CE deployment (`deploy/appsmith/docker-compose.appsmith.yml`), importable 5-page Appsmith JSON application with 30s auto-refresh (`deploy/appsmith/retail_bi_admin_dashboard.json`), and setup guide (`docs/APPSMITH_ADMIN_GUIDE.md`).
+- Added `backend/tests/test_appsmith_admin.py` (`3` tests) and verified live MySQL 8.4 endpoints (`scratch/verify_milestone17_appsmith_live.py`).
+
 ## [Milestone 16] — Private Customer Workspaces
 - Upgraded `POST /api/v1/auth/signup` (`backend/app/api/v1/endpoints/auth.py`, `backend/app/schemas/persistence.py`) so every newly registered customer automatically receives a private, isolated `WS_*` workspace (`app_tenants` + `app_tenant_settings`) and `OPERATOR` workspace-owner role (never global `ADMIN`), while filtering `WS_*` workspaces out of `GET /api/v1/auth/tenants` and keeping `TENANT_DEFAULT` intact for development.
 - Added `require_workspace_owner_or_roles` (`backend/app/api/deps.py`) and applied it to dataset management (`/datasets/upload`, `/process`, `/activate`, `/archive/{upload_id}/download`), ML training/activation (`/ml/models/train`, `/ml/models/{id}/activate`), and `/auth/tenant-settings` so private workspace owners can manage, activate, and model their own datasets without global `ADMIN` privileges while shared-tenant `OPERATOR`s remain blocked (`403`).

@@ -1,0 +1,18 @@
+# Private Appsmith CE Administration Console (Bound to localhost only)
+# Launch with: docker compose -f deploy/appsmith/docker-compose.appsmith.yml up -d
+services:
+  appsmith:
+    image: index.docker.io/appsmith/appsmith-ce:latest
+    container_name: retail_bi_appsmith_admin
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - appsmith_stacks:/appsmith-stacks
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      - APPSMITH_DISABLE_TELEMETRY=true
+    restart: unless-stopped
+
+volumes:
+  appsmith_stacks:

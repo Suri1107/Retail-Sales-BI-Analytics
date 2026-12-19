@@ -1,7 +1,7 @@
 """API v1 master router."""
 
 from fastapi import APIRouter
-from backend.app.api.v1.endpoints import agent, analytics, auth, datasets, health, ml
+from backend.app.api.v1.endpoints import agent, analytics, appsmith_admin, auth, datasets, health, ml
 
 api_router = APIRouter()
 
@@ -22,3 +22,6 @@ api_router.include_router(ml.router, prefix="/ml", tags=["Machine Learning"])
 
 # Mount Agentic AI Intelligence Layer endpoints
 api_router.include_router(agent.router, prefix="/agent", tags=["Agentic AI"])
+
+# Mount Private Platform Owner Appsmith Administration endpoints (Read-Only)
+api_router.include_router(appsmith_admin.router, prefix="/admin/appsmith", tags=["Appsmith Admin"])

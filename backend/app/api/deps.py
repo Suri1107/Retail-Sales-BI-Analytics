@@ -84,6 +84,25 @@ def require_workspace_owner_or_roles(allowed_roles: List[str]) -> Callable[[Toke
     return workspace_checker
 
 
+async def require_platform_owner(
+    current_user: TokenPayload = Depends(get_current_active_user),
+) -> TokenPayload:
+    """Restricts private Appsmith administration endpoints exclusively to the platform owner."""
+    if current_user.role != "ADMIN" or current_user.tenant_id != "TENANT_DEFAULT":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: Platform owner administrator privileges required.",
+        )
+    if settings.PLATFORM_OWNER_EMAILS:
+        allowed = {e.lower() for e in settings.PLATFORM_OWNER_EMAILS}
+        if current_user.email.lower() not in allowed:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Forbidden: Account is not authorized as platform owner.",
+            )
+    return current_user
+
+
 async def get_tenant_db_session(
     current_user: TokenPayload = Depends(get_current_active_user),
 ) -> AsyncGenerator[AsyncSession, None]:

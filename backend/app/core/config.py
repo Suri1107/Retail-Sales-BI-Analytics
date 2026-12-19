@@ -29,6 +29,8 @@ class Settings(BaseSettings):
         "http://127.0.0.1:3000",
         "http://localhost:5173",
         "http://127.0.0.1:5173",
+        "http://localhost:8080",
+        "http://127.0.0.1:8080",
     ]
 
     @field_validator("BACKEND_CORS_ORIGINS", mode="before")
@@ -83,6 +85,18 @@ class Settings(BaseSettings):
     MAX_UPLOAD_SIZE_BYTES: int = 52_428_800  # 50 MB
     ALLOWED_FILE_EXTENSIONS: List[str] = [".csv", ".xlsx"]
     STORAGE_ROOT: Path = _PROJECT_ROOT / "storage"
+
+    # Platform Owner Allowlist for Private Appsmith Admin Console (empty = any ADMIN on TENANT_DEFAULT)
+    PLATFORM_OWNER_EMAILS: List[str] = []
+
+    @field_validator("PLATFORM_OWNER_EMAILS", mode="before")
+    @classmethod
+    def assemble_owner_emails(cls, v: Union[str, List[str]]) -> List[str]:
+        if isinstance(v, str) and not v.startswith("["):
+            return [i.strip().lower() for i in v.split(",") if i.strip()]
+        if isinstance(v, list):
+            return [str(i).strip().lower() for i in v if str(i).strip()]
+        return []
 
     # Optional External AI Provider Configuration (Deterministic Analytical Fallback when unset)
     AI_PROVIDER: str = "deterministic"

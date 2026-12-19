@@ -1,0 +1,425 @@
+{
+  "artifactJsonType": "APPLICATION",
+  "clientSchemaVersion": 2,
+  "serverSchemaVersion": 9,
+  "exportedApplication": {
+    "name": "Retail BI Private Admin Console",
+    "slug": "retail-bi-private-admin",
+    "evaluationVersion": 2,
+    "applicationVersion": 2,
+    "appLayout": {
+      "type": "FLUID"
+    },
+    "color": "#152747",
+    "icon": "bar-chart",
+    "pages": [
+      { "id": "PlatformOverview", "isDefault": true },
+      { "id": "UsersAndSecurity", "isDefault": false },
+      { "id": "UploadsAndPreview", "isDefault": false },
+      { "id": "AnalyticsAndReports", "isDefault": false },
+      { "id": "MLAndAITelemetry", "isDefault": false }
+    ]
+  },
+  "datasourceList": [
+    {
+      "name": "RetailBI_Admin_API",
+      "pluginId": "restapi-plugin",
+      "datasourceConfiguration": {
+        "url": "http://host.docker.internal:8000/api/v1",
+        "headers": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{appsmith.store.owner_jwt || ''}}"
+          }
+        ]
+      }
+    }
+  ],
+  "pageList": [
+    {
+      "unpublishedPage": {
+        "name": "PlatformOverview",
+        "slug": "platform-overview",
+        "layouts": [
+          {
+            "dsl": {
+              "widgetName": "MainContainer",
+              "type": "CANVAS_WIDGET",
+              "children": [
+                {
+                  "widgetName": "HeaderTitle",
+                  "type": "TEXT_WIDGET",
+                  "text": "Retail BI — Private Platform Owner Admin Console (Read-Only)",
+                  "fontSize": "1.25rem",
+                  "fontStyle": "BOLD",
+                  "topRow": 0,
+                  "bottomRow": 4,
+                  "leftColumn": 0,
+                  "rightColumn": 44
+                },
+                {
+                  "widgetName": "AutoRefreshBadge",
+                  "type": "TEXT_WIDGET",
+                  "text": "Last Sync: {{get_overview.data?.refreshed_at || 'Pending'}} | DB: {{get_overview.data?.database?.status || 'checking'}}",
+                  "topRow": 0,
+                  "bottomRow": 4,
+                  "leftColumn": 44,
+                  "rightColumn": 64
+                },
+                {
+                  "widgetName": "OverviewStatsChart",
+                  "type": "CHART_WIDGET",
+                  "chartType": "COLUMN_CHART",
+                  "chartName": "User Roles & Upload Status",
+                  "chartData": {
+                    "roles": {
+                      "seriesName": "Users by Role",
+                      "data": "{{Object.entries(get_overview.data?.role_breakdown || {}).map(([x, y]) => ({x, y}))}}"
+                    }
+                  },
+                  "topRow": 5,
+                  "bottomRow": 28,
+                  "leftColumn": 0,
+                  "rightColumn": 32
+                },
+                {
+                  "widgetName": "StorageUsageTable",
+                  "type": "TABLE_WIDGET_V2",
+                  "tableData": "{{get_overview.data?.storage || []}}",
+                  "topRow": 5,
+                  "bottomRow": 28,
+                  "leftColumn": 32,
+                  "rightColumn": 64
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "unpublishedPage": {
+        "name": "UsersAndSecurity",
+        "slug": "users-and-security",
+        "layouts": [
+          {
+            "dsl": {
+              "widgetName": "MainContainer",
+              "type": "CANVAS_WIDGET",
+              "children": [
+                {
+                  "widgetName": "UserSearchInput",
+                  "type": "INPUT_WIDGET_V2",
+                  "label": "Search Users / Logs",
+                  "defaultText": "",
+                  "topRow": 0,
+                  "bottomRow": 5,
+                  "leftColumn": 0,
+                  "rightColumn": 24
+                },
+                {
+                  "widgetName": "UsersTable",
+                  "type": "TABLE_WIDGET_V2",
+                  "tableData": "{{get_users.data?.items || []}}",
+                  "serverSidePaginationEnabled": true,
+                  "totalRecordsCount": "{{get_users.data?.total_count || 0}}",
+                  "onPageChange": "{{get_users.run()}}",
+                  "topRow": 6,
+                  "bottomRow": 26,
+                  "leftColumn": 0,
+                  "rightColumn": 64
+                },
+                {
+                  "widgetName": "LoginHistoryTable",
+                  "type": "TABLE_WIDGET_V2",
+                  "tableData": "{{get_login_history.data?.items || []}}",
+                  "serverSidePaginationEnabled": true,
+                  "totalRecordsCount": "{{get_login_history.data?.total_count || 0}}",
+                  "topRow": 27,
+                  "bottomRow": 46,
+                  "leftColumn": 0,
+                  "rightColumn": 32
+                },
+                {
+                  "widgetName": "ActivityLogsTable",
+                  "type": "TABLE_WIDGET_V2",
+                  "tableData": "{{get_activity_logs.data?.items || []}}",
+                  "serverSidePaginationEnabled": true,
+                  "totalRecordsCount": "{{get_activity_logs.data?.total_count || 0}}",
+                  "topRow": 27,
+                  "bottomRow": 46,
+                  "leftColumn": 32,
+                  "rightColumn": 64
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "unpublishedPage": {
+        "name": "UploadsAndPreview",
+        "slug": "uploads-and-preview",
+        "layouts": [
+          {
+            "dsl": {
+              "widgetName": "MainContainer",
+              "type": "CANVAS_WIDGET",
+              "children": [
+                {
+                  "widgetName": "UploadsTable",
+                  "type": "TABLE_WIDGET_V2",
+                  "tableData": "{{get_uploads.data?.items || []}}",
+                  "serverSidePaginationEnabled": true,
+                  "totalRecordsCount": "{{get_uploads.data?.total_count || 0}}",
+                  "onRowSelected": "{{preview_upload.run()}}",
+                  "topRow": 0,
+                  "bottomRow": 24,
+                  "leftColumn": 0,
+                  "rightColumn": 64
+                },
+                {
+                  "widgetName": "DatasetPreviewTable",
+                  "type": "TABLE_WIDGET_V2",
+                  "tableData": "{{preview_upload.data?.preview_rows || []}}",
+                  "topRow": 25,
+                  "bottomRow": 48,
+                  "leftColumn": 0,
+                  "rightColumn": 64
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "unpublishedPage": {
+        "name": "AnalyticsAndReports",
+        "slug": "analytics-and-reports",
+        "layouts": [
+          {
+            "dsl": {
+              "widgetName": "MainContainer",
+              "type": "CANVAS_WIDGET",
+              "children": [
+                {
+                  "widgetName": "MonthlyRevenueChart",
+                  "type": "CHART_WIDGET",
+                  "chartType": "AREA_CHART",
+                  "chartName": "Monthly Net Commercial Revenue (GBP)",
+                  "chartData": {
+                    "netRev": {
+                      "seriesName": "Net Revenue",
+                      "data": "{{(get_analytics.data?.monthly_trends || []).map(r => ({x: r.period, y: r.net_revenue}))}}"
+                    }
+                  },
+                  "topRow": 0,
+                  "bottomRow": 24,
+                  "leftColumn": 0,
+                  "rightColumn": 36
+                },
+                {
+                  "widgetName": "TopCountriesChart",
+                  "type": "CHART_WIDGET",
+                  "chartType": "BAR_CHART",
+                  "chartName": "Top Markets by Net Revenue",
+                  "chartData": {
+                    "countries": {
+                      "seriesName": "Net Revenue",
+                      "data": "{{(get_analytics.data?.top_countries || []).map(r => ({x: r.country, y: r.net_revenue}))}}"
+                    }
+                  },
+                  "topRow": 0,
+                  "bottomRow": 24,
+                  "leftColumn": 36,
+                  "rightColumn": 64
+                },
+                {
+                  "widgetName": "SavedReportsTable",
+                  "type": "TABLE_WIDGET_V2",
+                  "tableData": "{{get_reports.data?.items || []}}",
+                  "serverSidePaginationEnabled": true,
+                  "totalRecordsCount": "{{get_reports.data?.total_count || 0}}",
+                  "topRow": 25,
+                  "bottomRow": 46,
+                  "leftColumn": 0,
+                  "rightColumn": 64
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "unpublishedPage": {
+        "name": "MLAndAITelemetry",
+        "slug": "ml-and-ai-telemetry",
+        "layouts": [
+          {
+            "dsl": {
+              "widgetName": "MainContainer",
+              "type": "CANVAS_WIDGET",
+              "children": [
+                {
+                  "widgetName": "MLModelsTable",
+                  "type": "TABLE_WIDGET_V2",
+                  "tableData": "{{get_ml_and_ai.data?.models || []}}",
+                  "topRow": 0,
+                  "bottomRow": 18,
+                  "leftColumn": 0,
+                  "rightColumn": 64
+                },
+                {
+                  "widgetName": "MLPredictionsTable",
+                  "type": "TABLE_WIDGET_V2",
+                  "tableData": "{{get_ml_and_ai.data?.predictions || []}}",
+                  "serverSidePaginationEnabled": true,
+                  "totalRecordsCount": "{{get_ml_and_ai.data?.predictions_total || 0}}",
+                  "topRow": 19,
+                  "bottomRow": 36,
+                  "leftColumn": 0,
+                  "rightColumn": 32
+                },
+                {
+                  "widgetName": "AIWorkflowHistoryTable",
+                  "type": "TABLE_WIDGET_V2",
+                  "tableData": "{{get_ml_and_ai.data?.ai_workflows || []}}",
+                  "serverSidePaginationEnabled": true,
+                  "totalRecordsCount": "{{get_ml_and_ai.data?.ai_workflows_total || 0}}",
+                  "topRow": 19,
+                  "bottomRow": 36,
+                  "leftColumn": 32,
+                  "rightColumn": 64
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "actionList": [
+    {
+      "name": "get_overview",
+      "pageId": "PlatformOverview",
+      "datasource": "RetailBI_Admin_API",
+      "executeOnLoad": true,
+      "actionConfiguration": { "httpMethod": "GET", "path": "/admin/appsmith/overview" }
+    },
+    {
+      "name": "get_users",
+      "pageId": "UsersAndSecurity",
+      "datasource": "RetailBI_Admin_API",
+      "executeOnLoad": true,
+      "actionConfiguration": {
+        "httpMethod": "GET",
+        "path": "/admin/appsmith/users",
+        "queryParameters": [
+          { "key": "q", "value": "{{UserSearchInput.text || ''}}" },
+          { "key": "page", "value": "{{UsersTable.pageNo || 1}}" },
+          { "key": "page_size", "value": "{{UsersTable.pageSize || 25}}" }
+        ]
+      }
+    },
+    {
+      "name": "get_login_history",
+      "pageId": "UsersAndSecurity",
+      "datasource": "RetailBI_Admin_API",
+      "executeOnLoad": true,
+      "actionConfiguration": {
+        "httpMethod": "GET",
+        "path": "/admin/appsmith/login-history",
+        "queryParameters": [
+          { "key": "q", "value": "{{UserSearchInput.text || ''}}" },
+          { "key": "page", "value": "{{LoginHistoryTable.pageNo || 1}}" },
+          { "key": "page_size", "value": "{{LoginHistoryTable.pageSize || 25}}" }
+        ]
+      }
+    },
+    {
+      "name": "get_activity_logs",
+      "pageId": "UsersAndSecurity",
+      "datasource": "RetailBI_Admin_API",
+      "executeOnLoad": true,
+      "actionConfiguration": {
+        "httpMethod": "GET",
+        "path": "/admin/appsmith/activity",
+        "queryParameters": [
+          { "key": "q", "value": "{{UserSearchInput.text || ''}}" },
+          { "key": "page", "value": "{{ActivityLogsTable.pageNo || 1}}" },
+          { "key": "page_size", "value": "{{ActivityLogsTable.pageSize || 25}}" }
+        ]
+      }
+    },
+    {
+      "name": "get_uploads",
+      "pageId": "UploadsAndPreview",
+      "datasource": "RetailBI_Admin_API",
+      "executeOnLoad": true,
+      "actionConfiguration": {
+        "httpMethod": "GET",
+        "path": "/admin/appsmith/uploads",
+        "queryParameters": [
+          { "key": "page", "value": "{{UploadsTable.pageNo || 1}}" },
+          { "key": "page_size", "value": "{{UploadsTable.pageSize || 25}}" }
+        ]
+      }
+    },
+    {
+      "name": "preview_upload",
+      "pageId": "UploadsAndPreview",
+      "datasource": "RetailBI_Admin_API",
+      "executeOnLoad": false,
+      "actionConfiguration": {
+        "httpMethod": "GET",
+        "path": "/admin/appsmith/uploads/{{UploadsTable.selectedRow.upload_id}}/preview",
+        "queryParameters": [{ "key": "limit", "value": "20" }]
+      }
+    },
+    {
+      "name": "get_analytics",
+      "pageId": "AnalyticsAndReports",
+      "datasource": "RetailBI_Admin_API",
+      "executeOnLoad": true,
+      "actionConfiguration": { "httpMethod": "GET", "path": "/admin/appsmith/analytics" }
+    },
+    {
+      "name": "get_reports",
+      "pageId": "AnalyticsAndReports",
+      "datasource": "RetailBI_Admin_API",
+      "executeOnLoad": true,
+      "actionConfiguration": {
+        "httpMethod": "GET",
+        "path": "/admin/appsmith/reports",
+        "queryParameters": [
+          { "key": "page", "value": "{{SavedReportsTable.pageNo || 1}}" },
+          { "key": "page_size", "value": "{{SavedReportsTable.pageSize || 25}}" }
+        ]
+      }
+    },
+    {
+      "name": "get_ml_and_ai",
+      "pageId": "MLAndAITelemetry",
+      "datasource": "RetailBI_Admin_API",
+      "executeOnLoad": true,
+      "actionConfiguration": {
+        "httpMethod": "GET",
+        "path": "/admin/appsmith/ml",
+        "queryParameters": [
+          { "key": "page", "value": "{{MLPredictionsTable.pageNo || 1}}" },
+          { "key": "page_size", "value": "{{MLPredictionsTable.pageSize || 25}}" }
+        ]
+      }
+    }
+  ],
+  "jsObjectList": [
+    {
+      "name": "AdminAutoRefresh",
+      "pageId": "PlatformOverview",
+      "body": "export default {\n  startPolling() {\n    setInterval(() => {\n      get_overview.run();\n    }, 30000);\n  }\n}"
+    }
+  ]
+}
