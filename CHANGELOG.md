@@ -2,6 +2,15 @@
 
 All notable milestones and verified changes for the **Retail Sales BI Analytics Platform** are documented below.
 
+## [Milestone 18B] — Distinct Analytical Sub-Views (Zero Duplicate Tables)
+- Replaced duplicate `SalesViews.tsx` rendering with two distinct analytical views backed by live `/analytics/daily`, `/analytics/monthly`, and `/analytics/overview` APIs:
+  - **Commercial Orders (`sales-orders`):** Order KPIs (`Total Commercial Orders`, `Total Units Fulfilled`, `AOV`, `Guest Checkout Orders`), animated daily order volume `AreaChart`, and searchable order/fulfillment ledger with `Units / Order`.
+  - **Revenue Reconciliation (`sales-revenue`):** Reconciliation KPIs (`Gross Commercial Billing`, `Credit Note Deductions`, `Net Commercial Revenue`, `Reconciliation Variance`), Gross-to-Net Waterfall `BarChart`, Monthly Gross vs. Net & Refunds `BarChart`, and daily expected-vs-reported variance audit table.
+- Replaced duplicate `ProductViews.tsx` rendering with two distinct analytical views backed by `/analytics/products` and `/analytics/daily`:
+  - **Merchandising Catalog (`products-catalog`):** Catalog KPIs, Top 10 SKU Revenue Contribution horizontal `BarChart`, click-to-inspect SKU detail drawer, and pricing/share directory.
+  - **Velocity Analysis (`products-inventory`):** Active selling-span calculation, `Units / Day` and `Units / Order` KPIs, Daily Unit Demand `AreaChart`, and Fast / Steady / Slow Mover tier rankings.
+- Upgraded `CustomerViews.tsx` (`customers-directory` vs `customers-cohorts`) so **LTV & Cohort Retention** groups customers by actual `first_purchase_date` month (`YYYY-MM`), rendering Cohort Retention % & Avg LTV charts and cohort table distinct from the searchable **Customer Account Directory**.
+
 ## [Data Quality & Sidebar Tenant Sync Upgrade]
 - Upgraded `DataQualityTab.tsx` with an animated Valid vs. Quarantined donut chart (`PieChart`), a 4-card completeness/integrity summary (Total Staged & Valid %, Conformed Missing Values & Field Completeness %, Invalid/Quarantined, Duplicates & Completeness), a green `"100% Data Quality — No Issues Detected"` state when all tracked anomaly counts are zero, and fixed integer/k Y-axis tick formatting (`allowDecimals={false}`) eliminating repeated `0k` labels.
 - Fixed the private-workspace sidebar tenant mismatch in `AuthContext.tsx` and `Sidebar.tsx` so `WS_*` workspace IDs are preserved across `getActiveTenants()` directory refreshes and displayed identically in both Header and Sidebar.

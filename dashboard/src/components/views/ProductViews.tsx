@@ -1,9 +1,23 @@
-import React, { useEffect, useState } from 'react';
-import { Package, Search, ArrowUpDown } from 'lucide-react';
-import { ProductPerformanceMetric } from '../../types';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useReducedMotion } from 'framer-motion';
+import { Package, Gauge, Search, ArrowUpDown, TrendingUp, X } from 'lucide-react';
+import {
+  BarChart,
+  Bar,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  Cell,
+} from 'recharts';
+import { DailySalesMetric, ProductPerformanceMetric } from '../../types';
 import { apiService } from '../../services/api';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
-import { AnimatedPage, AnimatedCard } from '../common/MotionPrimitives';
+import { AnimatedCounter } from '../common/AnimatedCounter';
+import { AnimatedPage, AnimatedCard, AnimatedChartContainer } from '../common/MotionPrimitives';
 import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { useAuth } from '../../context/AuthContext';
@@ -16,20 +30,41 @@ interface ProductViewsProps {
 
 export const ProductViews: React.FC<ProductViewsProps> = ({ viewType, refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
-  const { formatCurrency } = useCurrency();
+  const {
+    currencySymbol,
+    locale,
+    countryConfig,
+    convertAmount,
+    formatCurrency,
+    formatCompactCurrency,
+  } = useCurrency();
+  const shouldReduceMotion = useReducedMotion();
+
   const [products, setProducts] = useState<ProductPerformanceMetric[]>([]);
+  const [dailyTrends, setDailyTrends] = useState<DailySalesMetric[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [sortBy, setSortBy] = useState<'net_revenue' | 'total_quantity_sold' | 'average_selling_price'>('net_revenue');
+  const [sortBy, setSortBy] = useState<'net_revenue' | 'total_quantity_sold' | 'average_selling_price'>(
+    viewType === 'products-inventory' ? 'total_quantity_sold' : 'net_revenue'
+  );
+  const [selectedSku, setSelectedSku] = useState<ProductPerformanceMetric | null>(null);
+
+  useEffect(() => {
+    setSortBy(viewType === 'products-inventory' ? 'total_quantity_sold' : 'net_revenue');
+  }, [viewType]);
 
   const fetchProducts = async () => {
     if (!isAuthenticated) return;
     setLoading(true);
     setError(null);
     try {
-      const resp = await apiService.getProducts(50, sortBy);
-      setProducts(resp.items);
+      const [prodResp, dailyResp] = await Promise.all([
+        apiService.getProducts(100, sortBy),
+        apiService.getDailyTrends(undefined, undefined, 90),
+      ]);
+      setProducts(prodResp.items);
+      setDailyTrends(dailyResp.items);
     } catch (err: any) {
       setError(err.response?.data?.detail || err.message || 'Failed to load products.');
     } finally {
@@ -45,6 +80,47 @@ export const ProductViews: React.FC<ProductViewsProps> = ({ viewType, refreshTri
     }
   }, [isAuthenticated, refreshTrigger, sortBy]);
 
+  const filtered = useMemo(
+    () =>
+      products.filter(
+        (p) =>
+          p.stock_code.toLowerCase().includes(search.toLowerCase()) ||
+          (p.description && p.description.toLowerCase().includes(search.toLowerCase()))
+      ),
+    [products, search]
+  );
+
+  // Calendar day span from actual daily sales history for real Units/Day calculation
+  const activeDaySpan = useMemo(() => {
+    if (!dailyTrends || dailyTrends.length === 0) return 1;
+    const dates = dailyTrends.map((d) => new Date(d.sales_date).getTime()).filter((t) => !Number.isNaN(t));
+    if (dates.length <= 1) return Math.max(1, dates.length);
+    const minT = Math.min(...dates);
+    const maxT = Math.max(...dates);
+    return Math.max(1, Math.round((maxT - minT) / 86400000) + 1);
+  }, [dailyTrends]);
+
+  const velocityRows = useMemo(() => {
+    const enriched = filtered.map((p) => {
+      const unitsPerDay = p.total_quantity_sold / activeDaySpan;
+      const unitsPerOrder = p.orders_count > 0 ? p.total_quantity_sold / p.orders_count : 0;
+      return { ...p, unitsPerDay, unitsPerOrder };
+    });
+    const sortedRates = [...enriched].map((e) => e.unitsPerDay).sort((a, b) => a - b);
+    const fastCutoff = sortedRates.length > 0 ? sortedRates[Math.floor(sortedRates.length * 0.75)] : 0;
+    const slowCutoff = sortedRates.length > 0 ? sortedRates[Math.floor(sortedRates.length * 0.25)] : 0;
+    return enriched.map((e, idx) => ({
+      ...e,
+      rank: idx + 1,
+      tier:
+        e.unitsPerDay >= fastCutoff && e.unitsPerDay > 0
+          ? ('Fast Mover' as const)
+          : e.unitsPerDay <= slowCutoff
+            ? ('Slow Mover' as const)
+            : ('Steady Mover' as const),
+    }));
+  }, [filtered, activeDaySpan]);
+
   if (authLoading || (isAuthenticated && loading)) return <LoadingSkeleton rows={6} className="p-6" />;
 
   if (!isAuthenticated) {
@@ -56,27 +132,47 @@ export const ProductViews: React.FC<ProductViewsProps> = ({ viewType, refreshTri
     );
   }
 
-  if (error) return <div className="p-6"><ErrorState title="Products Analytics Error" message={error} onRetry={fetchProducts} /></div>;
-  if (!products || products.length === 0) return <div className="p-6"><EmptyState title="No Products Found" description="No SKU velocity records found." /></div>;
+  if (error) {
+    return (
+      <div className="p-6">
+        <ErrorState title="Products Analytics Error" message={error} onRetry={fetchProducts} />
+      </div>
+    );
+  }
 
-  const filtered = products.filter(
-    (p) =>
-      p.stock_code.toLowerCase().includes(search.toLowerCase()) ||
-      (p.description && p.description.toLowerCase().includes(search.toLowerCase()))
-  );
+  if (!products || products.length === 0) {
+    return (
+      <div className="p-6">
+        <EmptyState title="No Products Found" description="No SKU velocity records found." />
+      </div>
+    );
+  }
+
+  const totalCatalogNet = products.reduce((s, p) => s + p.net_revenue, 0);
+  const totalCatalogGross = products.reduce((s, p) => s + p.gross_revenue, 0);
+  const totalCatalogRefund = products.reduce((s, p) => s + p.refund_value, 0);
+  const totalCatalogUnits = products.reduce((s, p) => s + p.total_quantity_sold, 0);
+  const totalCatalogOrders = products.reduce((s, p) => s + p.orders_count, 0);
+  const weightedAsp = totalCatalogUnits > 0 ? totalCatalogGross / totalCatalogUnits : 0;
+  const top10Catalog = products.slice(0, 10);
 
   return (
     <AnimatedPage className="p-6 space-y-5 max-w-[1600px] mx-auto text-slate-800">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <Package className="w-5 h-5 text-[#2855B8]" />
-            {viewType === 'products-catalog' ? 'Merchandising Catalog' : 'Velocity & Inventory Demand'}
+            {viewType === 'products-catalog' ? (
+              <Package className="w-5 h-5 text-[#2855B8]" />
+            ) : (
+              <Gauge className="w-5 h-5 text-[#25B8BA]" />
+            )}
+            {viewType === 'products-catalog' ? 'Merchandising Catalog' : 'Velocity Analysis & Demand'}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             {viewType === 'products-catalog'
-              ? 'Catalog-level commercial turnover, pricing stability, and return impact'
-              : 'SKU velocity rankings and units sold per commercial transaction'}
+              ? 'SKU pricing directory, product revenue contribution, and click-to-inspect SKU details'
+              : 'Units per calendar day, units per order, demand trends, and fast/slow mover rankings'}
           </p>
         </div>
 
@@ -107,43 +203,373 @@ export const ProductViews: React.FC<ProductViewsProps> = ({ viewType, refreshTri
         </div>
       </div>
 
-      <AnimatedCard hoverEffect={false} className="p-0 overflow-hidden bg-white">
-        <div className="p-4 border-b border-[#E5E9F2] flex items-center justify-between">
-          <span className="text-xs font-semibold text-slate-700">Catalog SKUs</span>
-          <span className="text-xs font-mono text-slate-400">{filtered.length} items</span>
-        </div>
+      {viewType === 'products-catalog' ? (
+        <>
+          {/* Merchandising KPIs */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <AnimatedCard className="p-5 bg-white">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Catalog SKUs Loaded</p>
+              <div className="mt-2 text-2xl font-bold text-slate-900">
+                <AnimatedCounter value={products.length} decimals={0} className="text-slate-900" />
+              </div>
+              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between text-xs">
+                <span className="text-slate-500">Filtered</span>
+                <span className="font-mono font-semibold text-[#2855B8]">{filtered.length} SKUs</span>
+              </div>
+            </AnimatedCard>
 
-        <div className="overflow-x-auto max-h-[550px]">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[#F8FAFC] text-slate-500 border-b border-[#E5E9F2] font-semibold sticky top-0">
-              <tr>
-                <th className="py-3 px-4">Stock Code</th>
-                <th className="py-3 px-4">Description</th>
-                <th className="py-3 px-4 text-right">Units Sold</th>
-                <th className="py-3 px-4 text-right">Gross Billing</th>
-                <th className="py-3 px-4 text-right">Refund Deductions</th>
-                <th className="py-3 px-4 text-right">Net Revenue</th>
-                <th className="py-3 px-4 text-right">ASP</th>
-                <th className="py-3 px-4 text-right">Orders</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F1F5F9]">
-              {filtered.map((p) => (
-                <tr key={p.stock_code} className="hover:bg-slate-50 transition-colors">
-                  <td className="py-2.5 px-4 font-mono font-bold text-[#2855B8]">{p.stock_code}</td>
-                  <td className="py-2.5 px-4 text-slate-800 max-w-sm truncate">{p.description || 'No description'}</td>
-                  <td className="py-2.5 px-4 text-right font-mono text-slate-700">{p.total_quantity_sold.toLocaleString()}</td>
-                  <td className="py-2.5 px-4 text-right font-mono text-slate-600">{formatCurrency(p.gross_revenue)}</td>
-                  <td className="py-2.5 px-4 text-right font-mono text-[#EF4444]">{p.refund_value > 0 ? `-${formatCurrency(p.refund_value)}` : formatCurrency(0)}</td>
-                  <td className="py-2.5 px-4 text-right font-mono font-bold text-slate-900">{formatCurrency(p.net_revenue)}</td>
-                  <td className="py-2.5 px-4 text-right font-mono text-violet-700 font-semibold">{formatCurrency(p.average_selling_price)}</td>
-                  <td className="py-2.5 px-4 text-right font-mono text-slate-600">{p.orders_count}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </AnimatedCard>
+            <AnimatedCard className="p-5 bg-white">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Catalog Net Revenue</p>
+              <div className="mt-2 text-2xl font-bold text-[#2855B8]">
+                <AnimatedCounter
+                  value={convertAmount(totalCatalogNet)}
+                  prefix={currencySymbol}
+                  decimals={countryConfig.zeroDecimal ? 0 : 2}
+                  locale={locale}
+                  className="text-[#2855B8]"
+                />
+              </div>
+              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between text-xs">
+                <span className="text-slate-500">Top SKU Share</span>
+                <span className="font-mono font-semibold text-emerald-600">
+                  {totalCatalogNet > 0 && products[0]
+                    ? `${((products[0].net_revenue / totalCatalogNet) * 100).toFixed(1)}%`
+                    : '0.0%'}
+                </span>
+              </div>
+            </AnimatedCard>
+
+            <AnimatedCard className="p-5 bg-white">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Weighted Selling Price</p>
+              <div className="mt-2 text-2xl font-bold text-[#7657D6]">
+                <AnimatedCounter
+                  value={convertAmount(weightedAsp)}
+                  prefix={currencySymbol}
+                  decimals={countryConfig.zeroDecimal ? 0 : 2}
+                  locale={locale}
+                  className="text-[#7657D6]"
+                />
+              </div>
+              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between text-xs">
+                <span className="text-slate-500">Avg Unit Price</span>
+                <span className="font-mono font-semibold text-slate-700">Catalog-wide</span>
+              </div>
+            </AnimatedCard>
+
+            <AnimatedCard className="p-5 bg-white">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Catalog Refund Impact</p>
+              <div className="mt-2 text-2xl font-bold text-rose-600">
+                <AnimatedCounter
+                  value={convertAmount(totalCatalogRefund)}
+                  prefix={`-${currencySymbol}`}
+                  decimals={countryConfig.zeroDecimal ? 0 : 2}
+                  locale={locale}
+                  className="text-rose-600"
+                />
+              </div>
+              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between text-xs">
+                <span className="text-slate-500">Return % of Gross</span>
+                <span className="font-mono font-semibold text-rose-600">
+                  {totalCatalogGross > 0 ? `${((totalCatalogRefund / totalCatalogGross) * 100).toFixed(2)}%` : '0.00%'}
+                </span>
+              </div>
+            </AnimatedCard>
+          </div>
+
+          {/* SKU Contribution Bar Chart */}
+          <AnimatedCard hoverEffect={false} className="p-5 bg-white">
+            <h3 className="text-sm font-bold text-slate-900 mb-1">Top 10 SKU Revenue Contribution</h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Net revenue distribution across highest-contributing catalog items (click any table row to inspect)
+            </p>
+            <div className="h-64 w-full">
+              <AnimatedChartContainer>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={top10Catalog} layout="vertical" margin={{ top: 5, right: 25, left: 30, bottom: 5 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" horizontal={false} />
+                    <XAxis
+                      type="number"
+                      stroke="#94A3B8"
+                      fontSize={11}
+                      tickFormatter={(v) => formatCompactCurrency(Number(v))}
+                    />
+                    <YAxis type="category" dataKey="stock_code" stroke="#64748B" fontSize={11} width={75} />
+                    <Tooltip
+                      formatter={(val: any) => [formatCurrency(Number(val)), 'Net Revenue']}
+                      contentStyle={{ backgroundColor: '#fff', border: '1px solid #E2E8F0', borderRadius: '10px' }}
+                    />
+                    <Bar dataKey="net_revenue" radius={[0, 5, 5, 0]} isAnimationActive={!shouldReduceMotion}>
+                      {top10Catalog.map((_e, idx) => (
+                        <Cell key={idx} fill={idx < 3 ? '#2855B8' : idx < 6 ? '#25B8BA' : '#94A3B8'} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </AnimatedChartContainer>
+            </div>
+          </AnimatedCard>
+
+          {/* Product Details Inspector (if selected) */}
+          {selectedSku && (
+            <AnimatedCard className="p-5 bg-blue-50/40 border-blue-200">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-blue-100 text-[#2855B8]">
+                    SKU Detail · {selectedSku.stock_code}
+                  </span>
+                  <h4 className="text-sm font-bold text-slate-900 mt-1.5">
+                    {selectedSku.description || 'No description'}
+                  </h4>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedSku(null)}
+                  className="p-1 rounded hover:bg-white text-slate-500"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-4 text-xs">
+                <div className="bg-white p-3 rounded-lg border border-blue-100">
+                  <div className="text-slate-500">Net Revenue</div>
+                  <div className="font-mono font-bold text-[#2855B8] mt-0.5">{formatCurrency(selectedSku.net_revenue)}</div>
+                </div>
+                <div className="bg-white p-3 rounded-lg border border-blue-100">
+                  <div className="text-slate-500">Catalog Share</div>
+                  <div className="font-mono font-bold text-slate-900 mt-0.5">
+                    {totalCatalogNet > 0 ? `${((selectedSku.net_revenue / totalCatalogNet) * 100).toFixed(2)}%` : '0.00%'}
+                  </div>
+                </div>
+                <div className="bg-white p-3 rounded-lg border border-blue-100">
+                  <div className="text-slate-500">Avg Selling Price</div>
+                  <div className="font-mono font-bold text-[#7657D6] mt-0.5">
+                    {formatCurrency(selectedSku.average_selling_price)}
+                  </div>
+                </div>
+                <div className="bg-white p-3 rounded-lg border border-blue-100">
+                  <div className="text-slate-500">Units / Orders</div>
+                  <div className="font-mono font-bold text-slate-800 mt-0.5">
+                    {selectedSku.total_quantity_sold.toLocaleString()} / {selectedSku.orders_count.toLocaleString()}
+                  </div>
+                </div>
+                <div className="bg-white p-3 rounded-lg border border-blue-100">
+                  <div className="text-slate-500">Refunds</div>
+                  <div className="font-mono font-bold text-rose-600 mt-0.5">
+                    -{formatCurrency(selectedSku.refund_value)}
+                  </div>
+                </div>
+              </div>
+            </AnimatedCard>
+          )}
+
+          {/* Merchandising SKU Directory */}
+          <AnimatedCard hoverEffect={false} className="p-0 overflow-hidden bg-white">
+            <div className="p-4 border-b border-[#E5E9F2] flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-700">Merchandising SKU Directory</span>
+              <span className="text-xs font-mono text-slate-400">{filtered.length} SKUs</span>
+            </div>
+            <div className="overflow-x-auto max-h-[460px]">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#F8FAFC] text-slate-500 border-b border-[#E5E9F2] font-semibold sticky top-0">
+                  <tr>
+                    <th className="py-3 px-4">Stock Code</th>
+                    <th className="py-3 px-4">Product Description</th>
+                    <th className="py-3 px-4 text-right">ASP</th>
+                    <th className="py-3 px-4 text-right">Gross Billing</th>
+                    <th className="py-3 px-4 text-right">Refunds</th>
+                    <th className="py-3 px-4 text-right">Net Revenue</th>
+                    <th className="py-3 px-4 text-right">Share %</th>
+                    <th className="py-3 px-4 text-right">Orders</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1F5F9]">
+                  {filtered.map((p) => (
+                    <tr
+                      key={`${p.stock_code}-${p.description}`}
+                      onClick={() => setSelectedSku(p)}
+                      className="hover:bg-blue-50/40 cursor-pointer transition-colors"
+                    >
+                      <td className="py-2.5 px-4 font-mono font-bold text-[#2855B8]">{p.stock_code}</td>
+                      <td className="py-2.5 px-4 text-slate-800 max-w-sm truncate">{p.description || 'No description'}</td>
+                      <td className="py-2.5 px-4 text-right font-mono text-violet-700 font-semibold">
+                        {formatCurrency(p.average_selling_price)}
+                      </td>
+                      <td className="py-2.5 px-4 text-right font-mono text-slate-600">{formatCurrency(p.gross_revenue)}</td>
+                      <td className="py-2.5 px-4 text-right font-mono text-rose-600">
+                        {p.refund_value > 0 ? `-${formatCurrency(p.refund_value)}` : formatCurrency(0)}
+                      </td>
+                      <td className="py-2.5 px-4 text-right font-mono font-bold text-slate-900">
+                        {formatCurrency(p.net_revenue)}
+                      </td>
+                      <td className="py-2.5 px-4 text-right font-mono text-slate-600">
+                        {totalCatalogNet > 0 ? `${((p.net_revenue / totalCatalogNet) * 100).toFixed(2)}%` : '0.00%'}
+                      </td>
+                      <td className="py-2.5 px-4 text-right font-mono text-slate-600">{p.orders_count.toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </AnimatedCard>
+        </>
+      ) : (
+        <>
+          {/* Velocity Analysis KPIs */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <AnimatedCard className="p-5 bg-white">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Selling Window Span</p>
+              <div className="mt-2 text-2xl font-bold text-slate-900">
+                <AnimatedCounter value={activeDaySpan} suffix=" days" decimals={0} className="text-slate-900" />
+              </div>
+              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between text-xs">
+                <span className="text-slate-500">Observed Dates</span>
+                <span className="font-mono font-semibold text-[#2855B8]">{dailyTrends.length} days</span>
+              </div>
+            </AnimatedCard>
+
+            <AnimatedCard className="p-5 bg-white">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Catalog Units / Day</p>
+              <div className="mt-2 text-2xl font-bold text-[#25B8BA]">
+                <AnimatedCounter
+                  value={totalCatalogUnits / activeDaySpan}
+                  decimals={1}
+                  className="text-[#25B8BA]"
+                />
+              </div>
+              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between text-xs">
+                <span className="text-slate-500">Total Units Sold</span>
+                <span className="font-mono font-semibold text-slate-700">{totalCatalogUnits.toLocaleString()}</span>
+              </div>
+            </AnimatedCard>
+
+            <AnimatedCard className="p-5 bg-white">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Avg Units / Order</p>
+              <div className="mt-2 text-2xl font-bold text-[#2855B8]">
+                <AnimatedCounter
+                  value={totalCatalogOrders > 0 ? totalCatalogUnits / totalCatalogOrders : 0}
+                  decimals={1}
+                  className="text-[#2855B8]"
+                />
+              </div>
+              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between text-xs">
+                <span className="text-slate-500">SKU Basket Depth</span>
+                <span className="font-mono font-semibold text-slate-700">Commercial</span>
+              </div>
+            </AnimatedCard>
+
+            <AnimatedCard className="p-5 bg-white">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Fast-Mover SKUs</p>
+              <div className="mt-2 text-2xl font-bold text-emerald-700">
+                <AnimatedCounter
+                  value={velocityRows.filter((r) => r.tier === 'Fast Mover').length}
+                  decimals={0}
+                  className="text-emerald-700"
+                />
+              </div>
+              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between text-xs">
+                <span className="text-slate-500">Top Quartile</span>
+                <span className="font-mono font-semibold text-emerald-600">High Demand</span>
+              </div>
+            </AnimatedCard>
+          </div>
+
+          {/* Daily Unit Demand Trend Chart */}
+          <AnimatedCard hoverEffect={false} className="p-5 bg-white">
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2 mb-1">
+              <TrendingUp className="w-4 h-4 text-[#25B8BA]" />
+              Daily Unit Demand Velocity
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Units sold per calendar day across active selling dates
+            </p>
+            <div className="h-64 w-full">
+              <AnimatedChartContainer>
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={dailyTrends} margin={{ top: 10, right: 20, left: 10, bottom: 10 }}>
+                    <defs>
+                      <linearGradient id="velGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#25B8BA" stopOpacity={0.3} />
+                        <stop offset="95%" stopColor="#25B8BA" stopOpacity={0.0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                    <XAxis dataKey="sales_date" stroke="#64748B" fontSize={11} tickLine={false} minTickGap={24} />
+                    <YAxis stroke="#94A3B8" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
+                    <Tooltip
+                      formatter={(val: any) => [`${Number(val).toLocaleString()} units`, 'Units Sold']}
+                      contentStyle={{ backgroundColor: '#fff', border: '1px solid #E2E8F0', borderRadius: '10px' }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="total_units_sold"
+                      stroke="#25B8BA"
+                      strokeWidth={2}
+                      fill="url(#velGrad)"
+                      isAnimationActive={!shouldReduceMotion}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </AnimatedChartContainer>
+            </div>
+          </AnimatedCard>
+
+          {/* Velocity Rankings Table */}
+          <AnimatedCard hoverEffect={false} className="p-0 overflow-hidden bg-white">
+            <div className="p-4 border-b border-[#E5E9F2] flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-700">SKU Velocity Rankings (Fast / Steady / Slow Movers)</span>
+              <span className="text-xs font-mono text-slate-400">{velocityRows.length} SKUs ranked</span>
+            </div>
+            <div className="overflow-x-auto max-h-[460px]">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#F8FAFC] text-slate-500 border-b border-[#E5E9F2] font-semibold sticky top-0">
+                  <tr>
+                    <th className="py-3 px-4">Rank</th>
+                    <th className="py-3 px-4">Stock Code</th>
+                    <th className="py-3 px-4">Description</th>
+                    <th className="py-3 px-4 text-center">Velocity Tier</th>
+                    <th className="py-3 px-4 text-right">Units / Day</th>
+                    <th className="py-3 px-4 text-right">Units / Order</th>
+                    <th className="py-3 px-4 text-right">Total Units</th>
+                    <th className="py-3 px-4 text-right">Orders</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1F5F9]">
+                  {velocityRows.map((p) => (
+                    <tr key={`${p.stock_code}-${p.description}`} className="hover:bg-slate-50 transition-colors">
+                      <td className="py-2.5 px-4 font-mono text-slate-500">#{p.rank}</td>
+                      <td className="py-2.5 px-4 font-mono font-bold text-[#2855B8]">{p.stock_code}</td>
+                      <td className="py-2.5 px-4 text-slate-800 max-w-sm truncate">{p.description || 'No description'}</td>
+                      <td className="py-2.5 px-4 text-center">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                            p.tier === 'Fast Mover'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : p.tier === 'Slow Mover'
+                                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                : 'bg-blue-50 text-[#2855B8] border-blue-200'
+                          }`}
+                        >
+                          {p.tier}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-4 text-right font-mono font-bold text-slate-900">
+                        {p.unitsPerDay.toFixed(2)}
+                      </td>
+                      <td className="py-2.5 px-4 text-right font-mono text-[#7657D6] font-semibold">
+                        {p.unitsPerOrder.toFixed(1)}
+                      </td>
+                      <td className="py-2.5 px-4 text-right font-mono text-slate-700">
+                        {p.total_quantity_sold.toLocaleString()}
+                      </td>
+                      <td className="py-2.5 px-4 text-right font-mono text-slate-600">{p.orders_count.toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </AnimatedCard>
+        </>
+      )}
     </AnimatedPage>
   );
 };

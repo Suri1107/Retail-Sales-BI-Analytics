@@ -2,7 +2,7 @@
 
 **Last Verified Date:** 2026-12-19  
 **Active Branch:** `main` (`https://github.com/Suri1107/Retail-Sales-BI-Analytics.git`)  
-**Current Milestone:** Milestone 18A Complete — Interactive Global Sales Map & Domestic Geography KPIs Verified (`158` backend tests, `tsc --noEmit`, `vite build`)
+**Current Milestone:** Milestone 18B Complete — Distinct Sales, Product & Customer Analytical Sub-Views Verified (`158` backend tests, `tsc --noEmit`, `vite build`)
 
 ---
 
@@ -35,6 +35,7 @@
 | **M17D** | Permanent Gold Summary Optimization | Complete (Live Deployed) | Version-scoped `gold_agg_*` (`utf8mb4_bin`), `010b` view switch, decoupled resumable chunked affinity (`sp_refresh_tenant_affinity_chunk`), paginated `/affinity` + fast-path guard, live cold APIs `11.8–638.7 ms` (`overview` `39.69 ms` cold / `13.43 ms` warm, exact `19,865` orders / `9,679,867.53` net sales), `158` tests |
 | **M18A** | Interactive Global Sales Map | Complete | Locally bundled `d3-geo` + `world-atlas` 7-continent choropleth (`GlobalSalesMap.tsx`), ISO-3166 normalization + unmatched location report (`countryIsoMap.ts`), metric switcher, zoom/pan/fullscreen/continent presets, selected-country Domestic Net Value & Cross-Border Share fix (`GeographyTab.tsx`) |
 | **DQ+** | Data Quality & Sidebar Sync | Complete | Animated Valid/Quarantined donut chart, `100% Data Quality — No Issues Detected` clean state, fixed Y-axis integer/`k` formatting, completeness/missing/duplicate/invalid metrics (`DataQualityTab.tsx`), and `WS_*` sidebar tenant sync fix (`AuthContext.tsx`, `Sidebar.tsx`) |
+| **M18B** | Distinct Analytical Sub-Views | Complete | Replaced duplicate tables in `SalesViews.tsx` (Orders vs Gross-to-Net Reconciliation Waterfall), `ProductViews.tsx` (Merchandising Catalog vs Velocity `Units/Day` & Fast/Slow Movers), and `CustomerViews.tsx` (Directory vs `first_purchase_date` Cohort Retention & LTV) |
 
 ## 2. Verified Integrity & Test Snapshot
 - **Backend Test Suite (`pytest backend/tests/`):** `158 passed` (all `158` tests passing against live `retail_sales_db`)
