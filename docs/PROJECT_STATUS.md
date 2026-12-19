@@ -2,7 +2,7 @@
 
 **Last Verified Date:** 2026-12-19  
 **Active Branch:** `main` (`https://github.com/Suri1107/Retail-Sales-BI-Analytics.git`)  
-**Current Milestone:** Milestone 17D Complete — Permanent Gold Summary Optimization Deployed & Verified (`158` backend tests, `11.8–638.7 ms` cold APIs on `541,877` rows)
+**Current Milestone:** Milestone 18A Complete — Interactive Global Sales Map & Domestic Geography KPIs Verified (`158` backend tests, `tsc --noEmit`, `vite build`)
 
 ---
 
@@ -33,6 +33,7 @@
 | **M17** | Unified Auth & Private Admin Dashboard | Complete | 3-option animated `LoginModal` (`User` / `Create Account` / `Admin` + `Back`), `POST /auth/admin/login` with TOTP MFA & `require_platform_owner`, full 8-module `PlatformAdminDashboard` (30s auto-refresh, dark/light theme, CSV export, schema preview, `runtime_metrics`) + Appsmith artifacts (`154` tests) |
 | **M17C** | Login Simplification & Performance | Complete | Simplified `Sign In` modal (`Sign in as User` / `Sign in as Admin`), dataset-version-aware `TenantTTLCache` + singleflight + `900s` TTL + startup prewarm, React `lazy()` tab splitting, progressive KPI-first `OverviewTab`, client TTL deduplication (`155` tests) |
 | **M17D** | Permanent Gold Summary Optimization | Complete (Live Deployed) | Version-scoped `gold_agg_*` (`utf8mb4_bin`), `010b` view switch, decoupled resumable chunked affinity (`sp_refresh_tenant_affinity_chunk`), paginated `/affinity` + fast-path guard, live cold APIs `11.8–638.7 ms` (`overview` `39.69 ms` cold / `13.43 ms` warm, exact `19,865` orders / `9,679,867.53` net sales), `158` tests |
+| **M18A** | Interactive Global Sales Map | Complete | Locally bundled `d3-geo` + `world-atlas` 7-continent choropleth (`GlobalSalesMap.tsx`), ISO-3166 normalization + unmatched location report (`countryIsoMap.ts`), metric switcher, zoom/pan/fullscreen/continent presets, selected-country Domestic Net Value & Cross-Border Share fix (`GeographyTab.tsx`) |
 
 ## 2. Verified Integrity & Test Snapshot
 - **Backend Test Suite (`pytest backend/tests/`):** `158 passed` (all `158` tests passing against live `retail_sales_db`)

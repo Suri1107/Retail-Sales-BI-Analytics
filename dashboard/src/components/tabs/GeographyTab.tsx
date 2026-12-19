@@ -14,6 +14,8 @@ import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { useAuth } from '../../context/AuthContext';
 import { useCurrency } from '../../context/CurrencyContext';
+import { normalizeCountryName } from '../../utils/countryIsoMap';
+import { GlobalSalesMap } from './GlobalSalesMap';
 import {
   BarChart,
   Bar,
@@ -31,7 +33,15 @@ interface GeographyTabProps {
 
 export const GeographyTab: React.FC<GeographyTabProps> = ({ refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
-  const { currencySymbol, locale, countryConfig, convertAmount, formatCurrency, formatCompactCurrency } = useCurrency();
+  const {
+    country: selectedCountry,
+    currencySymbol,
+    locale,
+    countryConfig,
+    convertAmount,
+    formatCurrency,
+    formatCompactCurrency,
+  } = useCurrency();
   const shouldReduceMotion = useReducedMotion();
   const [countries, setCountries] = useState<CountryPerformanceMetric[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -100,7 +110,18 @@ export const GeographyTab: React.FC<GeographyTabProps> = ({ refreshTrigger }) =>
   }
 
   const totalGlobalRevenue = countries.reduce((acc, c) => acc + c.net_revenue, 0);
-  const top1 = countries[0];
+  const selectedNorm = normalizeCountryName(selectedCountry);
+  const domesticMetric = countries.find((c) => {
+    const rowNorm = normalizeCountryName(c.country);
+    if (selectedNorm.isoNumeric && rowNorm.isoNumeric) {
+      return selectedNorm.isoNumeric === rowNorm.isoNumeric;
+    }
+    return rowNorm.canonicalName.toLowerCase() === selectedNorm.canonicalName.toLowerCase();
+  });
+  const domesticNet = domesticMetric?.net_revenue ?? 0;
+  const domesticSharePct = totalGlobalRevenue > 0 ? (domesticNet / totalGlobalRevenue) * 100 : 0;
+  const internationalNet = totalGlobalRevenue - domesticNet;
+  const crossBorderSharePct = totalGlobalRevenue > 0 ? (internationalNet / totalGlobalRevenue) * 100 : 0;
   const top10 = countries.slice(0, 10);
 
   return (
@@ -149,11 +170,11 @@ export const GeographyTab: React.FC<GeographyTabProps> = ({ refreshTrigger }) =>
 
         <AnimatedCard className="p-5 bg-white">
           <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            Primary Market: {top1?.country || 'N/A'}
+            Domestic Market: {selectedCountry}
           </p>
           <div className="mt-2 text-2xl font-bold text-slate-900 tracking-tight">
             <AnimatedCounter
-              value={top1 ? (top1.net_revenue / (totalGlobalRevenue || 1)) * 100 : 0}
+              value={domesticSharePct}
               suffix="%"
               decimals={1}
               className="text-slate-900"
@@ -162,7 +183,7 @@ export const GeographyTab: React.FC<GeographyTabProps> = ({ refreshTrigger }) =>
           <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between text-xs">
             <span className="text-slate-500">Domestic Net Value</span>
             <span className="font-mono text-[#7657D6] font-semibold">
-              {top1 ? formatCurrency(top1.net_revenue) : formatCurrency(0)}
+              {formatCurrency(domesticNet)}
             </span>
           </div>
         </AnimatedCard>
@@ -173,7 +194,7 @@ export const GeographyTab: React.FC<GeographyTabProps> = ({ refreshTrigger }) =>
           </p>
           <div className="mt-2 text-2xl font-bold text-slate-900 tracking-tight">
             <AnimatedCounter
-              value={convertAmount(totalGlobalRevenue - (top1?.net_revenue || 0))}
+              value={convertAmount(internationalNet)}
               prefix={currencySymbol}
               decimals={countryConfig.zeroDecimal ? 0 : 2}
               locale={locale}
@@ -183,11 +204,7 @@ export const GeographyTab: React.FC<GeographyTabProps> = ({ refreshTrigger }) =>
           <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between text-xs">
             <span className="text-slate-500">Cross-Border Share</span>
             <span className="font-mono text-emerald-600 font-bold">
-              {(
-                ((totalGlobalRevenue - (top1?.net_revenue || 0)) / (totalGlobalRevenue || 1)) *
-                100
-              ).toFixed(1)}
-              %
+              {crossBorderSharePct.toFixed(1)}%
             </span>
           </div>
         </AnimatedCard>
@@ -321,6 +338,9 @@ export const GeographyTab: React.FC<GeographyTabProps> = ({ refreshTrigger }) =>
           </table>
         </div>
       </AnimatedCard>
+
+      {/* Interactive Global Sales Choropleth Map */}
+      <GlobalSalesMap countries={countries} />
     </AnimatedPage>
   );
 };

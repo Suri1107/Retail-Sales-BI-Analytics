@@ -2,6 +2,11 @@
 
 All notable milestones and verified changes for the **Retail Sales BI Analytics Platform** are documented below.
 
+## [Milestone 18A] — Interactive Global Sales Map & Domestic Geography KPIs
+- Added interactive 7-continent world choropleth map (`dashboard/src/components/tabs/GlobalSalesMap.tsx`) powered by `d3-geo`, `topojson-client`, and locally bundled `world-atlas/countries-110m.json` below the existing Geography KPIs, bar chart, and country table without duplicate API/DB queries.
+- Implemented ISO-3166 country normalization (`dashboard/src/utils/countryIsoMap.ts`) with unmapped/microstate location reporting, log-scaled light-to-dark blue gradient, grey missing-data fill, distinct negative-revenue highlight (`#E11D48`), dynamic legend, hover tooltips, click detail drawer, metric switcher (`Revenue`, `Orders`, `Customers`, `Refunds`, `Units Sold`), continent presets (defaulting to World), zoom/pan/reset, fullscreen toggle, and live currency conversion.
+- Fixed `GeographyTab.tsx` Domestic Market KPIs so `Domestic Net Value` and `Cross-Border Share` are computed from the user's selected country in `CurrencyContext` rather than the highest-revenue country.
+
 ## [Milestone 17D] — Permanent Gold Summary Optimization & Resumable Affinity
 - Implemented version-scoped pre-aggregated Gold summary tables (`sql/migrations/010_permanent_gold_optimization.sql`, `gold_agg_*` keyed by `(tenant_id, dataset_id, upload_id, fencing_token)` with `utf8mb4_bin` collation) and switched the 7 `v_gold_*` views via `sql/migrations/010b_switch_gold_views.sql` (`SQL SECURITY DEFINER`, joining `tenant_dataset_active_version`).
 - Decoupled full SKU co-purchase affinity into a separate resumable chunked background procedure (`sp_refresh_tenant_affinity_chunk` + `gold_agg_affinity_job_status` + `scripts/run_m17d_affinity_job.py` + non-blocking post-activation task in `DatasetService._run_background_affinity_job`) while keeping the 6 core summaries synchronous during `activate_dataset` and blocking partial/incomplete affinity results (`js.status = 'COMPLETED'`).
