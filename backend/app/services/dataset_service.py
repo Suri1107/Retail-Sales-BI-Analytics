@@ -437,7 +437,7 @@ class DatasetService:
         try:
             await db.execute(text("CALL sp_stage_raw_transactions(:tenant_id, :dataset_id, :upload_id, :fencing_token);"), params)
             await db.execute(text("CALL sp_transform_to_work(:tenant_id, :dataset_id, :upload_id, :fencing_token);"), params)
-            await db.execute(text("CALL sp_validate_and_prepare_manifest(:tenant_id, :dataset_id, :upload_id, :fencing_token);"), params)
+            await db.execute(text("CALL sp_validate_and_prepare_manifest(:tenant_id, :dataset_id, :upload_id, :fencing_token, FALSE);"), params)
             if user_id:
                 await record_activity(
                     db, tenant_id, user_id, user_role,

@@ -64,6 +64,26 @@ def require_roles(allowed_roles: List[str]) -> Callable[[TokenPayload], TokenPay
     return role_checker
 
 
+def require_workspace_owner_or_roles(allowed_roles: List[str]) -> Callable[[TokenPayload], TokenPayload]:
+    """Allows specified global/tenant roles OR an OPERATOR inside their own private WS_* workspace."""
+    async def workspace_checker(
+        current_user: TokenPayload = Depends(get_current_active_user),
+    ) -> TokenPayload:
+        is_private_owner = (
+            current_user.role == "OPERATOR"
+            and bool(current_user.tenant_id)
+            and current_user.tenant_id.startswith("WS_")
+        )
+        if current_user.role not in allowed_roles and not is_private_owner:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Forbidden: User role '{current_user.role}' is unauthorized for this endpoint.",
+            )
+        return current_user
+
+    return workspace_checker
+
+
 async def get_tenant_db_session(
     current_user: TokenPayload = Depends(get_current_active_user),
 ) -> AsyncGenerator[AsyncSession, None]:

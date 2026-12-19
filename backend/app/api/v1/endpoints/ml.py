@@ -4,7 +4,11 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.api.deps import get_current_active_user, get_tenant_db_session, require_roles
+from backend.app.api.deps import (
+    get_current_active_user,
+    get_tenant_db_session,
+    require_workspace_owner_or_roles,
+)
 from backend.app.core.security import TokenPayload
 from backend.app.schemas.ml import (
     CustomerSegmentationResponse,
@@ -93,7 +97,7 @@ async def list_ml_models(
     "/models/train",
     response_model=MLTrainResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_roles(["ADMIN", "TENANT_ADMIN", "DATA_ENGINEER"]))],
+    dependencies=[Depends(require_workspace_owner_or_roles(["ADMIN", "TENANT_ADMIN", "DATA_ENGINEER"]))],
     summary="Train and Register Reproducible ML Model Artifact",
 )
 async def train_ml_model(
@@ -109,7 +113,7 @@ async def train_ml_model(
 @router.post(
     "/models/{model_version_id}/activate",
     response_model=MLModelRegistryItem,
-    dependencies=[Depends(require_roles(["ADMIN", "TENANT_ADMIN"]))],
+    dependencies=[Depends(require_workspace_owner_or_roles(["ADMIN", "TENANT_ADMIN"]))],
     summary="Activate Registered Model Version",
 )
 async def activate_ml_model(

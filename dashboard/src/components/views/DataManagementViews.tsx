@@ -64,8 +64,11 @@ export const DataManagementViews: React.FC<DataManagementViewsProps> = ({ viewTy
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Role permissions: Only ADMIN or TENANT_ADMIN can activate datasets
-  const isAdmin = user?.role === 'ADMIN' || user?.role === 'TENANT_ADMIN';
+  // Role permissions: ADMIN, TENANT_ADMIN, or OPERATOR owning a private WS_* workspace can activate datasets
+  const isAdmin =
+    user?.role === 'ADMIN' ||
+    user?.role === 'TENANT_ADMIN' ||
+    (user?.role === 'OPERATOR' && (user?.tenant_id || '').startsWith('WS_'));
 
   // Load Active Version Pointer and Manifests
   const fetchDataManagementData = async () => {

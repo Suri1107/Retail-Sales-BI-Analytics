@@ -83,7 +83,11 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
     formatCompactCurrency,
   } = useCurrency();
   const shouldReduceMotion = useReducedMotion();
-  const canTrainModels = user?.role === 'ADMIN' || user?.role === 'TENANT_ADMIN' || user?.role === 'DATA_ENGINEER';
+  const canTrainModels =
+    user?.role === 'ADMIN' ||
+    user?.role === 'TENANT_ADMIN' ||
+    user?.role === 'DATA_ENGINEER' ||
+    (user?.role === 'OPERATOR' && (user?.tenant_id || '').startsWith('WS_'));
 
   // Active view tab state (if navigating inside ML hub)
   const [activeSubTab, setActiveSubTab] = useState<string>(() => {

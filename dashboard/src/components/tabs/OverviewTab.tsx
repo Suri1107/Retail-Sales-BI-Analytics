@@ -167,11 +167,22 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
 
   if (!overview || overview.total_orders === 0) {
     return (
-      <div className="p-6">
+      <div className="p-6 space-y-4">
         <EmptyState
-          title="No Active Sales Records"
-          description="There are no commercial transactions in the active dataset for the selected tenant."
+          title="Your Private Workspace is Ready"
+          description="No active dataset has been uploaded and activated in this workspace yet. Upload your CSV or XLSX retail transactions to populate KPIs, charts, reports, and ML predictions."
         />
+        {onNavigateTab && (
+          <div className="flex justify-center">
+            <button
+              onClick={() => onNavigateTab('data-uploads')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#2855B8] hover:bg-[#1E4496] text-white text-xs font-semibold shadow-sm transition-all cursor-pointer"
+            >
+              <span>Upload &amp; Activate Dataset</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        )}
       </div>
     );
   }

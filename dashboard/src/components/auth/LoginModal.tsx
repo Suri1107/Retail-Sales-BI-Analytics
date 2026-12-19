@@ -30,7 +30,6 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
     error,
     clearError,
     tenantId,
-    availableTenants,
     authModalMode,
     setAuthModalMode,
   } = useAuth();
@@ -46,7 +45,6 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
   const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [regTenantId, setRegTenantId] = useState(tenantId || 'TENANT_DEFAULT');
 
   const [localError, setLocalError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -55,9 +53,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
   useEffect(() => {
     if (isOpen) {
       setLocalError(null);
-      setRegTenantId(tenantId || 'TENANT_DEFAULT');
     }
-  }, [isOpen, authModalMode, tenantId]);
+  }, [isOpen, authModalMode]);
 
   const switchMode = (nextMode: AuthModalMode) => {
     clearError();
@@ -114,7 +111,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
     }
 
     setIsSubmitting(true);
-    const result = await signup(trimmedName, trimmedEmail, regPassword, confirmPassword, regTenantId);
+    const result = await signup(trimmedName, trimmedEmail, regPassword, confirmPassword, 'PRIVATE_WORKSPACE');
     setIsSubmitting(false);
 
     if (result.ok) {
@@ -126,7 +123,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
       setRegPassword('');
       setConfirmPassword('');
       setSuccessMsg(
-        `Account created under ${result.tenantId || regTenantId} (${result.role || 'ANALYST'} access). Please log in below to continue.`
+        `Private workspace ${result.tenantId || ''} created (${result.role || 'OPERATOR'} owner). Please log in below to upload your dataset.`
       );
       setAuthModalMode('login');
     }
@@ -222,12 +219,14 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
                       {isRegister ? 'Create Analytics Account' : 'Executive Authentication'}
                     </h2>
                     <p className="text-xs text-slate-500 mt-1">
-                      {isRegister
-                        ? 'Register a standard Analyst account scoped to '
-                        : 'Log in to access tenant-scoped Gold analytical views for '}
-                      <span className="font-mono font-semibold text-[#2855B8]">
-                        {isRegister ? regTenantId : tenantId}
-                      </span>
+                      {isRegister ? (
+                        'An isolated private workspace will be provisioned for your account'
+                      ) : (
+                        <>
+                          Log in to access tenant-scoped Gold analytical views for{' '}
+                          <span className="font-mono font-semibold text-[#2855B8]">{tenantId}</span>
+                        </>
+                      )}
                     </p>
                   </div>
 
@@ -318,25 +317,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
                     <>
                       {/* Create Account Form */}
                       <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
-                        <div>
-                          <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            Organization / Regional Tenant
-                          </label>
-                          <div className="relative">
-                            <Building className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                            <select
-                              aria-label="Select tenant division"
-                              value={regTenantId}
-                              onChange={(e) => setRegTenantId(e.target.value)}
-                              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-slate-900 text-xs focus:outline-none focus:border-[#2855B8] focus:bg-white transition-all font-medium cursor-pointer"
-                            >
-                              {availableTenants.map((t) => (
-                                <option key={t.tenant_id} value={t.tenant_id}>
-                                  {t.tenant_id} — {t.region || t.tenant_name}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
+                        <div className="p-2.5 rounded-xl bg-blue-50/70 border border-blue-200/80 flex items-start gap-2 text-[11px] text-slate-700">
+                          <Building className="w-4 h-4 text-[#2855B8] flex-shrink-0 mt-0.5" />
+                          <span>
+                            Every new customer receives a <strong className="text-slate-900">private isolated workspace</strong>. Region &amp; country only control currency &amp; localization.
+                          </span>
                         </div>
 
                         <div>

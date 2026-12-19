@@ -5,7 +5,11 @@ from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.api.deps import get_current_active_user, get_tenant_db_session, require_roles
+from backend.app.api.deps import (
+    get_current_active_user,
+    get_tenant_db_session,
+    require_workspace_owner_or_roles,
+)
 from backend.app.core.cache import invalidate_tenant_caches
 from backend.app.core.security import TokenPayload
 from backend.app.schemas.dataset import (
@@ -55,7 +59,7 @@ async def list_dataset_upload_history(
 
 @router.get(
     "/archive/{upload_id}/download",
-    dependencies=[Depends(require_roles(["ADMIN", "TENANT_ADMIN", "AUDITOR", "DATA_ENGINEER"]))],
+    dependencies=[Depends(require_workspace_owner_or_roles(["ADMIN", "TENANT_ADMIN", "AUDITOR", "DATA_ENGINEER"]))],
     summary="Download Archived Original Dataset File",
 )
 async def download_archived_dataset_file(
@@ -73,7 +77,7 @@ async def download_archived_dataset_file(
     response_model=DatasetUploadResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Upload and Register Raw Dataset File",
-    dependencies=[Depends(require_roles(["ADMIN", "TENANT_ADMIN", "DATA_ENGINEER", "OPERATOR"]))],
+    dependencies=[Depends(require_workspace_owner_or_roles(["ADMIN", "TENANT_ADMIN", "DATA_ENGINEER", "OPERATOR"]))],
 )
 async def upload_dataset_file(
     file: UploadFile = File(..., description="Multipart CSV or XLSX dataset file (<50MB)"),
@@ -100,7 +104,7 @@ async def upload_dataset_file(
     response_model=DatasetProcessResponse,
     status_code=status.HTTP_200_OK,
     summary="Process Raw Ingestion through Medallion Pipeline",
-    dependencies=[Depends(require_roles(["ADMIN", "TENANT_ADMIN", "DATA_ENGINEER", "OPERATOR"]))],
+    dependencies=[Depends(require_workspace_owner_or_roles(["ADMIN", "TENANT_ADMIN", "DATA_ENGINEER", "OPERATOR"]))],
 )
 async def process_dataset_pipeline(
     payload: DatasetProcessRequest,
@@ -124,7 +128,7 @@ async def process_dataset_pipeline(
     response_model=DatasetActivateResponse,
     status_code=status.HTTP_200_OK,
     summary="Commit to Silver and Atomically Swap Active Pointer",
-    dependencies=[Depends(require_roles(["ADMIN", "TENANT_ADMIN"]))],
+    dependencies=[Depends(require_workspace_owner_or_roles(["ADMIN", "TENANT_ADMIN"]))],
 )
 async def activate_dataset_version(
     payload: DatasetActivateRequest,

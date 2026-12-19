@@ -9,7 +9,12 @@ from pydantic import BaseModel, EmailStr
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.api.deps import get_current_active_user, get_tenant_db_session, require_roles
+from backend.app.api.deps import (
+    get_current_active_user,
+    get_tenant_db_session,
+    require_roles,
+    require_workspace_owner_or_roles,
+)
 from backend.app.core.config import settings
 from backend.app.core.database import get_db_session
 from backend.app.core.rate_limiter import SlidingWindowRateLimiter
@@ -55,6 +60,8 @@ signup_rate_limiter = SlidingWindowRateLimiter(
     window_seconds=settings.AUTH_RATE_LIMIT_WINDOW_SECONDS,
 )
 SELF_SIGNUP_DEFAULT_ROLE = "ANALYST"
+WORKSPACE_OWNER_ROLE = "OPERATOR"
+PRIVATE_WORKSPACE_PREFIX = "WS_"
 
 
 class TokenResponse(BaseModel):
@@ -106,6 +113,7 @@ async def list_active_tenants(
             FROM app_tenants t
             LEFT JOIN app_tenant_settings s ON s.tenant_id = t.tenant_id
             WHERE t.is_active = TRUE
+              AND t.tenant_id NOT LIKE 'WS\\_%'
             ORDER BY CASE WHEN t.tenant_id = 'TENANT_DEFAULT' THEN 0 ELSE 1 END, t.tenant_id ASC;
             """
         )
@@ -282,14 +290,14 @@ async def get_current_user_profile(
     "/signup",
     response_model=UserSummaryItem,
     status_code=status.HTTP_201_CREATED,
-    summary="Self-service Create Account (assigns non-privileged ANALYST role)",
+    summary="Self-service Create Account (provisions private isolated customer workspace)",
 )
 async def signup_new_account(
     request: Request,
     payload: PublicSignupRequest,
     db: AsyncSession = Depends(get_db_session),
 ):
-    """Creates a tenant-scoped account using Argon2id hashing with safe default ANALYST role."""
+    """Creates a private isolated workspace (WS_*) and non-ADMIN owner account with Argon2id hashing."""
     ip_addr = request.client.host if request and request.client else "unknown"
     rl_key = f"signup:{ip_addr}"
     allowed, retry_after = signup_rate_limiter.check_allowed(rl_key)
@@ -304,19 +312,6 @@ async def signup_new_account(
     if not is_valid_pw:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=pw_msg)
 
-    tenant_id = payload.tenant_id.strip()
-    tenant_res = await db.execute(
-        text("SELECT tenant_id, is_active FROM app_tenants WHERE tenant_id = :tenant_id LIMIT 1;"),
-        {"tenant_id": tenant_id},
-    )
-    tenant_row = tenant_res.mappings().first()
-    if not tenant_row or not tenant_row["is_active"]:
-        signup_rate_limiter.record_failure(rl_key)
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Selected tenant is invalid or inactive.",
-        )
-
     email = payload.email.strip().lower()
     dup = await db.execute(
         text("SELECT user_id FROM app_users WHERE LOWER(email) = :email LIMIT 1;"),
@@ -330,9 +325,59 @@ async def signup_new_account(
         )
 
     new_user_id = f"usr_{uuid.uuid4().hex[:12]}"
-    pw_hash = hash_password(payload.password)
     full_name = payload.full_name.strip()
-    safe_role = SELF_SIGNUP_DEFAULT_ROLE  # Strictly non-ADMIN default role
+    requested_tenant = (payload.tenant_id or "").strip()
+    provision_private_workspace = requested_tenant == "" or requested_tenant.upper() == "PRIVATE_WORKSPACE"
+
+    if provision_private_workspace:
+        tenant_id = f"{PRIVATE_WORKSPACE_PREFIX}{uuid.uuid4().hex[:12].upper()}"
+        safe_role = WORKSPACE_OWNER_ROLE  # Private workspace owner without global ADMIN privileges
+        await db.execute(
+            text(
+                """
+                INSERT INTO app_tenants (tenant_id, tenant_name, company_registration, is_active)
+                VALUES (:tenant_id, :tenant_name, :company_registration, TRUE);
+                """
+            ),
+            {
+                "tenant_id": tenant_id,
+                "tenant_name": f"{full_name}'s Workspace",
+                "company_registration": f"WS-{new_user_id.upper()}",
+            },
+        )
+        await db.execute(
+            text(
+                """
+                INSERT INTO app_tenant_settings (
+                    tenant_id, default_currency, timezone, retention_days, max_upload_mb, settings_json
+                ) VALUES (
+                    :tenant_id, 'GBP', 'UTC', 365, 50, :settings_json
+                );
+                """
+            ),
+            {
+                "tenant_id": tenant_id,
+                "settings_json": json.dumps(
+                    {"workspace_type": "PRIVATE_CUSTOMER", "owner_user_id": new_user_id}
+                ),
+            },
+        )
+    else:
+        tenant_id = requested_tenant
+        tenant_res = await db.execute(
+            text("SELECT tenant_id, is_active FROM app_tenants WHERE tenant_id = :tenant_id LIMIT 1;"),
+            {"tenant_id": tenant_id},
+        )
+        tenant_row = tenant_res.mappings().first()
+        if not tenant_row or not tenant_row["is_active"]:
+            signup_rate_limiter.record_failure(rl_key)
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Selected tenant is invalid or inactive.",
+            )
+        safe_role = SELF_SIGNUP_DEFAULT_ROLE  # Strictly non-ADMIN default role
+
+    pw_hash = hash_password(payload.password)
 
     await db.execute(
         text(
@@ -360,9 +405,13 @@ async def signup_new_account(
             new_user_id,
             safe_role,
             action_type="USER_SELF_REGISTER",
-            resource_type="USER",
-            resource_id=new_user_id,
-            details={"email": email, "assigned_role": safe_role},
+            resource_type="WORKSPACE" if provision_private_workspace else "USER",
+            resource_id=tenant_id if provision_private_workspace else new_user_id,
+            details={
+                "email": email,
+                "assigned_role": safe_role,
+                "workspace_mode": "PRIVATE_WORKSPACE" if provision_private_workspace else "TENANT_SCOPED",
+            },
             ip_address=ip_addr if ip_addr != "unknown" else None,
         )
     except Exception:
@@ -776,8 +825,8 @@ async def get_tenant_settings(
 @router.put(
     "/tenant-settings",
     response_model=TenantSettingsResponse,
-    dependencies=[Depends(require_roles(["ADMIN", "TENANT_ADMIN"]))],
-    summary="Update Tenant Settings (Admin only)",
+    dependencies=[Depends(require_workspace_owner_or_roles(["ADMIN", "TENANT_ADMIN"]))],
+    summary="Update Tenant Settings (Admin or Private Workspace Owner)",
 )
 async def update_tenant_settings(
     payload: TenantSettingsRequest,

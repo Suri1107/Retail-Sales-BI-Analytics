@@ -202,7 +202,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     selectedTenantId?: string
   ): Promise<{ ok: boolean; email?: string; role?: string; tenantId?: string }> => {
     setError(null);
-    const targetTenant = (selectedTenantId || tenantId || 'TENANT_DEFAULT').trim();
+    const targetTenant = (selectedTenantId || 'PRIVATE_WORKSPACE').trim();
     try {
       const created = await apiService.signup({
         full_name: fullName.trim(),

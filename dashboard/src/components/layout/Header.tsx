@@ -78,23 +78,33 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
         )}
 
-        {/* Tenant Context Selector Pill */}
-        <div className="relative flex items-center gap-1.5 bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E2E8F0] px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 shadow-sm transition-colors max-w-[160px] sm:max-w-[190px]">
-          <Layers className="w-3.5 h-3.5 text-[#2855B8] flex-shrink-0" />
-          <select
-            aria-label="Select tenant context"
-            value={tenantId}
-            onChange={(e) => setTenantId(e.target.value)}
-            className="bg-transparent text-slate-800 font-semibold focus:outline-none cursor-pointer pr-1 truncate"
+        {/* Tenant Context / Private Workspace Pill */}
+        {isAuthenticated && user?.tenant_id?.startsWith('WS_') ? (
+          <div
+            className="flex items-center gap-1.5 bg-emerald-50/70 border border-emerald-200 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-emerald-900 shadow-sm max-w-[190px]"
+            title={`Isolated Private Customer Workspace (${user.tenant_id})`}
           >
-            {availableTenants.map((t) => (
-              <option key={t.tenant_id} value={t.tenant_id}>
-                {t.tenant_id}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none flex-shrink-0" />
-        </div>
+            <Layers className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+            <span className="truncate font-mono">{user.tenant_id}</span>
+          </div>
+        ) : (
+          <div className="relative flex items-center gap-1.5 bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E2E8F0] px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 shadow-sm transition-colors max-w-[160px] sm:max-w-[190px]">
+            <Layers className="w-3.5 h-3.5 text-[#2855B8] flex-shrink-0" />
+            <select
+              aria-label="Select tenant context"
+              value={tenantId}
+              onChange={(e) => setTenantId(e.target.value)}
+              className="bg-transparent text-slate-800 font-semibold focus:outline-none cursor-pointer pr-1 truncate"
+            >
+              {availableTenants.map((t) => (
+                <option key={t.tenant_id} value={t.tenant_id}>
+                  {t.tenant_id}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none flex-shrink-0" />
+          </div>
+        )}
 
         {/* Global Region Selector */}
         <div className="relative flex items-center gap-1.5 bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E2E8F0] px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 shadow-sm transition-colors">

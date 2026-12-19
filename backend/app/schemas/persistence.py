@@ -22,7 +22,7 @@ class PublicSignupRequest(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=12, max_length=128)
     confirm_password: str = Field(..., min_length=12, max_length=128)
-    tenant_id: str = Field(default="TENANT_DEFAULT", min_length=1, max_length=64)
+    tenant_id: Optional[str] = Field(default=None, max_length=64)
 
     @model_validator(mode="after")
     def verify_passwords_match(self) -> "PublicSignupRequest":

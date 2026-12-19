@@ -2,6 +2,13 @@
 
 All notable milestones and verified changes for the **Retail Sales BI Analytics Platform** are documented below.
 
+## [Milestone 16] — Private Customer Workspaces
+- Upgraded `POST /api/v1/auth/signup` (`backend/app/api/v1/endpoints/auth.py`, `backend/app/schemas/persistence.py`) so every newly registered customer automatically receives a private, isolated `WS_*` workspace (`app_tenants` + `app_tenant_settings`) and `OPERATOR` workspace-owner role (never global `ADMIN`), while filtering `WS_*` workspaces out of `GET /api/v1/auth/tenants` and keeping `TENANT_DEFAULT` intact for development.
+- Added `require_workspace_owner_or_roles` (`backend/app/api/deps.py`) and applied it to dataset management (`/datasets/upload`, `/process`, `/activate`, `/archive/{upload_id}/download`), ML training/activation (`/ml/models/train`, `/ml/models/{id}/activate`), and `/auth/tenant-settings` so private workspace owners can manage, activate, and model their own datasets without global `ADMIN` privileges while shared-tenant `OPERATOR`s remain blocked (`403`).
+- Fixed `DatasetService.process_dataset` (`backend/app/services/dataset_service.py`) to pass the required 5th argument (`FALSE` for `p_force_revalidate`) to `sp_validate_and_prepare_manifest`.
+- Updated `AuthContext.tsx`, `LoginModal.tsx`, `Header.tsx`, `OverviewTab.tsx`, `DataManagementViews.tsx`, and `MachineLearningViews.tsx` so new customers see an empty workspace with an `"Upload & Activate Dataset"` onboarding action, region/country controls only currency & localization, and uploaded/activated datasets automatically populate analytics, charts, and ML features.
+- Added `backend/tests/test_private_workspaces.py` and verified live two-customer same-region E2E isolation (`scratch/verify_milestone16_workspaces.py`), full `pytest` (`150` passed), `tsc --noEmit`, and `vite build`.
+
 ## [Fix] — Provisioned Regional Tenants & Auth Registration Alignment
 - Added idempotent SQL migration `sql/migrations/009_seed_regional_tenants.sql` and runner `scripts/provision_regional_tenants.py` provisioning and activating all 5 regional tenants (`TENANT_APAC`, `TENANT_EUR`, `TENANT_US`, `TENANT_SA`, `TENANT_MEA`) and matching `app_tenant_settings` rows in `retail_sales_db` while preserving `TENANT_DEFAULT`, existing `app_users`, Bronze/Silver data, and Gold RLS boundaries.
 - Added active tenant directory endpoint `GET /api/v1/auth/tenants` (`backend/app/api/v1/endpoints/auth.py`, `backend/app/schemas/persistence.py` `TenantDirectoryResponse`) backed live by `app_tenants WHERE is_active = TRUE`.
