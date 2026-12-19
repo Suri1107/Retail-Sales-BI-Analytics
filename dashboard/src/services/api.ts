@@ -289,11 +289,15 @@ export const apiService = {
     fencingToken: number,
     datasetId: string = 'ONLINE_RETAIL'
   ): Promise<DatasetProcessResponse> {
-    const response = await apiClient.post<DatasetProcessResponse>('/datasets/process', {
-      upload_id: uploadId,
-      fencing_token: fencingToken,
-      dataset_id: datasetId,
-    });
+    const response = await apiClient.post<DatasetProcessResponse>(
+      '/datasets/process',
+      {
+        upload_id: uploadId,
+        fencing_token: fencingToken,
+        dataset_id: datasetId,
+      },
+      { timeout: 600000 }
+    );
     return response.data;
   },
 
@@ -302,20 +306,24 @@ export const apiService = {
     fencingToken: number,
     datasetId: string = 'ONLINE_RETAIL'
   ): Promise<DatasetActivateResponse> {
-    const response = await apiClient.post<DatasetActivateResponse>('/datasets/activate', {
-      upload_id: uploadId,
-      fencing_token: fencingToken,
-      dataset_id: datasetId,
-    });
+    const response = await apiClient.post<DatasetActivateResponse>(
+      '/datasets/activate',
+      {
+        upload_id: uploadId,
+        fencing_token: fencingToken,
+        dataset_id: datasetId,
+      },
+      { timeout: 600000 } // Allow large dataset Gold summary rebuilds without HTTP timeout
+    );
     clearClientAnalyticsCache();
     return response.data;
   },
 
   // Analytics Endpoints: Affinity & Quarantined Exceptions (Phase 3)
-  async getAffinity(limit: number = 20): Promise<ProductAffinityResponse> {
+  async getAffinity(limit: number = 20, offset: number = 0): Promise<ProductAffinityResponse> {
     const response = await apiClient.get<ProductAffinityResponse>('/analytics/affinity', {
-      params: { limit },
-      timeout: 90000, // baseline unoptimized view may require longer evaluation
+      params: { limit, offset },
+      timeout: 30000,
     });
     return response.data;
   },

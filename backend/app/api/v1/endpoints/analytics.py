@@ -438,21 +438,40 @@ async def get_data_quality_metrics(
 @router.get("/affinity", response_model=ProductAffinityResponse, summary="Get Product Affinity Pairs")
 async def get_product_affinity_pairs(
     limit: int = Query(default=20, ge=1, le=100, description="Max affinity pairs to return"),
+    offset: int = Query(default=0, ge=0, description="Pagination offset"),
     current_user: TokenPayload = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
-    """Returns top market basket co-purchase affinity pairs."""
+    """Returns paginated top market basket co-purchase affinity pairs."""
+    # Fast-path guard: never scan or serve partial affinity rows while background job is not COMPLETED
+    try:
+        status_res = await db.execute(
+            text(
+                "SELECT js.status FROM tenant_dataset_active_version av "
+                "LEFT JOIN gold_agg_affinity_job_status js "
+                "  ON js.tenant_id = av.tenant_id AND js.dataset_id = av.dataset_id "
+                " AND js.upload_id = av.active_upload_id AND js.fencing_token = av.active_fencing_token "
+                "WHERE av.tenant_id = :tenant_id LIMIT 1;"
+            ),
+            {"tenant_id": current_user.tenant_id},
+        )
+        job_row = status_res.first()
+        if job_row is not None and job_row[0] is not None and job_row[0] != "COMPLETED":
+            return ProductAffinityResponse(items=[], total_count=0)
+    except Exception:
+        pass
+
     stmt = text(
         """
         SELECT /*+ MAX_EXECUTION_TIME(15000) */
             tenant_id, item_a, item_b, co_purchase_count
         FROM v_gold_product_affinity
         ORDER BY co_purchase_count DESC
-        LIMIT :limit;
+        LIMIT :limit OFFSET :offset;
         """
     )
     try:
-        result = await db.execute(stmt, {"limit": limit})
+        result = await db.execute(stmt, {"limit": limit, "offset": offset})
         rows = result.mappings().all()
     except Exception as exc:
         # Roll back aborted query and restore tenant session context for safe pool hygiene

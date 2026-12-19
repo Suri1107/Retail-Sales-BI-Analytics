@@ -12,6 +12,8 @@ from fastapi import HTTPException, UploadFile, status
 import openpyxl
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+import asyncio
+import logging
 
 from backend.app.core.config import settings
 from backend.app.schemas.dataset import (
@@ -507,6 +509,30 @@ class DatasetService:
                     "fencing_token": fencing_token,
                 },
             )
+            # Precompute versioned Gold summaries before atomic pointer swap (if Migration 010 is deployed)
+            try:
+                await db.execute(text("SET SESSION max_execution_time = 600000;"))
+                await db.execute(
+                    text("CALL sp_refresh_tenant_gold_summaries(:tenant_id, :dataset_id, :upload_id, :fencing_token);"),
+                    {
+                        "tenant_id": tenant_id,
+                        "dataset_id": dataset_id,
+                        "upload_id": upload_id,
+                        "fencing_token": fencing_token,
+                    },
+                )
+            except Exception as refresh_err:
+                if "1305" not in str(refresh_err) and "does not exist" not in str(refresh_err).lower():
+                    raise
+                # If gold_agg_sales_overview already exists, Migration 010 is active and refresh failure MUST block activation.
+                chk = await db.execute(
+                    text(
+                        "SELECT 1 FROM information_schema.TABLES "
+                        "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'gold_agg_sales_overview' LIMIT 1"
+                    )
+                )
+                if chk.scalar_one_or_none() is not None:
+                    raise
             await db.execute(
                 text("CALL sp_set_active_dataset_version(:tenant_id, :dataset_id, :upload_id, :fencing_token, :user_id);"),
                 {
@@ -531,6 +557,12 @@ class DatasetService:
             )
 
         active_version = await DatasetService.get_active_version(db, tenant_id, dataset_id)
+        try:
+            asyncio.create_task(
+                DatasetService._run_background_affinity_job(tenant_id, dataset_id, upload_id, fencing_token)
+            )
+        except Exception:
+            pass
         return DatasetActivateResponse(
             tenant_id=active_version.tenant_id,
             dataset_id=active_version.dataset_id,
@@ -539,3 +571,47 @@ class DatasetService:
             activated_by_user=active_version.activated_by_user,
             activated_at=active_version.activated_at,
         )
+
+    @staticmethod
+    async def _run_background_affinity_job(
+        tenant_id: str,
+        dataset_id: str,
+        upload_id: str,
+        fencing_token: int,
+        batch_size: int = 500,
+    ) -> None:
+        """Resumable background affinity chunk worker executed post-activation."""
+        from app.core.database import AsyncSessionLocal
+
+        logger = logging.getLogger(__name__)
+        try:
+            async with AsyncSessionLocal() as bg_db:
+                await bg_db.execute(text("SET SESSION max_execution_time = 120000;"))
+                await bg_db.execute(text("CALL sp_set_app_tenant_context(:tenant_id);"), {"tenant_id": tenant_id})
+                try:
+                    done = 0
+                    while not done:
+                        await bg_db.execute(text("SET @m17d_bg_done = 0;"))
+                        await bg_db.execute(
+                            text(
+                                "CALL sp_refresh_tenant_affinity_chunk("
+                                ":tenant_id, :dataset_id, :upload_id, :fencing_token, :batch_size, @m17d_bg_done);"
+                            ),
+                            {
+                                "tenant_id": tenant_id,
+                                "dataset_id": dataset_id,
+                                "upload_id": upload_id,
+                                "fencing_token": fencing_token,
+                                "batch_size": batch_size,
+                            },
+                        )
+                        res = await bg_db.execute(text("SELECT @m17d_bg_done;"))
+                        done = int(res.scalar_one_or_none() or 0)
+                        await bg_db.commit()
+                finally:
+                    try:
+                        await bg_db.execute(text("CALL sp_clear_app_tenant_context();"))
+                    except Exception:
+                        pass
+        except Exception as exc:
+            logger.warning("Background affinity job stopped for %s/%s: %s", tenant_id, upload_id, exc)

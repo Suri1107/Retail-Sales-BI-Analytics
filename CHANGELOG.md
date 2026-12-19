@@ -2,6 +2,13 @@
 
 All notable milestones and verified changes for the **Retail Sales BI Analytics Platform** are documented below.
 
+## [Milestone 17D] — Permanent Gold Summary Optimization & Resumable Affinity
+- Implemented version-scoped pre-aggregated Gold summary tables (`sql/migrations/010_permanent_gold_optimization.sql`, `gold_agg_*` keyed by `(tenant_id, dataset_id, upload_id, fencing_token)` with `utf8mb4_bin` collation) and switched the 7 `v_gold_*` views via `sql/migrations/010b_switch_gold_views.sql` (`SQL SECURITY DEFINER`, joining `tenant_dataset_active_version`).
+- Decoupled full SKU co-purchase affinity into a separate resumable chunked background procedure (`sp_refresh_tenant_affinity_chunk` + `gold_agg_affinity_job_status` + `scripts/run_m17d_affinity_job.py` + non-blocking post-activation task in `DatasetService._run_background_affinity_job`) while keeping the 6 core summaries synchronous during `activate_dataset` and blocking partial/incomplete affinity results (`js.status = 'COMPLETED'`).
+- Added paginated affinity (`LIMIT`/`OFFSET` on `GET /api/v1/analytics/affinity` + fast-path status guard) and `600s` activation/process HTTP timeouts (`dashboard/src/services/api.ts`, `dataset_service.py`).
+- Added automated backfill-before-switch deployment (`scripts/deploy_milestone17d_optimization.py`) with `mysqldump` backup, advisory lock, `utf8mb4_bin` & grant preflight checks, active-tenant context prevalidation, and automatic rollback (`sql/migrations/010_rollback_permanent_gold_optimization.sql`).
+- Verified live `retail_sales_db` cold API latencies down from `66–70s` to `11.8–638.7 ms` (`overview` `39.69 ms` cold / `13.43 ms` warm, exact `19,865` orders / `9,679,867.53` net sales), `158` backend tests passed, `tsc --noEmit`, and `vite build`.
+
 ## [Milestone 17C] — Login Simplification & Dashboard Performance Optimization
 - Simplified unified access UI (`LoginModal.tsx`, `AuthRequiredState.tsx`): renamed modal & button heading to `"Sign In"`, removed `"Create New Account"` from the unified modal while preserving the homepage `"Create Account"` button, and retained `"Sign in as User"` and `"Sign in as Admin"` with animated transitions and `"Back"` navigation.
 - Upgraded `backend/app/core/cache.py` (`TenantTTLCache`) with dataset-version-aware keys (`upload_id#fencing_token`), singleflight request coalescing (`get_or_compute`), `900s` default TTL (`ANALYTICS_CACHE_TTL_SECONDS`), customer RFM caching (`GET /api/v1/analytics/customers`), bounded `asyncio.Semaphore(2)` parallelization in `AppsmithAdminService.get_analytics_snapshot`, and background startup prewarming in `backend/app/main.py`.
