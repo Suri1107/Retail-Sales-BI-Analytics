@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import {
   SalesOverview,
+  DailySalesMetric,
   ProductPerformanceMetric,
   CustomerRFMMetric,
   CountryPerformanceMetric,
@@ -84,6 +85,8 @@ const getProductIcon = (index: number) => {
 export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavigateTab }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const {
+    currencyCode,
+    exchangeRate,
     currencySymbol,
     locale,
     countryConfig,
@@ -93,36 +96,60 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
   } = useCurrency();
   const shouldReduceMotion = useReducedMotion();
   const [overview, setOverview] = useState<SalesOverview | null>(null);
+  const [dailyTrends, setDailyTrends] = useState<DailySalesMetric[]>([]);
   const [products, setProducts] = useState<ProductPerformanceMetric[]>([]);
   const [customers, setCustomers] = useState<CustomerRFMMetric[]>([]);
   const [countries, setCountries] = useState<CountryPerformanceMetric[]>([]);
   const [quality, setQuality] = useState<DataQualityMetric[]>([]);
   const [chartMetric, setChartMetric] = useState<'revenue' | 'orders' | 'aov'>('revenue');
-  const [dateWindow, setDateWindow] = useState<'30d' | '14d' | '7d'>('30d');
+  const [dateWindow, setDateWindow] = useState<'all' | '30d' | '14d' | '7d'>('30d');
+  const [compareMode, setCompareMode] = useState<'previous' | 'none'>('previous');
+
+  // Multi-filter state
+  const [isFilterOpen, setIsFilterOpen] = useState<boolean>(false);
+  const [draftStartDate, setDraftStartDate] = useState<string>('');
+  const [draftEndDate, setDraftEndDate] = useState<string>('');
+  const [draftCountry, setDraftCountry] = useState<string>('');
+  const [draftStockCode, setDraftStockCode] = useState<string>('');
+  const [appliedFilters, setAppliedFilters] = useState<{
+    start_date?: string;
+    end_date?: string;
+    country?: string;
+    stock_code?: string;
+  }>({});
+
+  // Export state
+  const [isExportMenuOpen, setIsExportMenuOpen] = useState<boolean>(false);
+  const [exportingFormat, setExportingFormat] = useState<string | null>(null);
+  const [exportNotice, setExportNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const [loading, setLoading] = useState<boolean>(true);
   const [secondaryLoading, setSecondaryLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchData = async () => {
+  const fetchData = async (activeFilters = appliedFilters) => {
     if (!isAuthenticated) return;
     setLoading(true);
     setSecondaryLoading(true);
     setError(null);
     try {
-      // Stage 1: Load executive KPIs first (<2s target) so cards render immediately
-      const ovResp = await apiService.getOverview();
+      // Stage 1: Load executive KPIs first (<2s target)
+      const ovResp = await apiService.getOverview(activeFilters);
       setOverview(ovResp);
       setLoading(false);
 
-      // Stage 2: Progressively load secondary charts & tables in parallel
-      const [prodResp, custResp, countResp, qualResp] = await Promise.all([
-        apiService.getProducts(5, 'net_revenue').catch(() => ({ items: [], total_count: 0 })),
+      // Stage 2: Load daily series, products, customers, countries, and quality in parallel
+      const [dailyResp, prodResp, custResp, countResp, qualResp] = await Promise.all([
+        apiService
+          .getDailyTrends(activeFilters.start_date, activeFilters.end_date, 120)
+          .catch(() => ({ items: [], total_count: 0 })),
+        apiService.getProducts(25, 'net_revenue').catch(() => ({ items: [], total_count: 0 })),
         apiService.getCustomers(50, false).catch(() => ({ items: [], total_count: 0 })),
-        apiService.getCountries(5).catch(() => ({ items: [], total_count: 0 })),
+        apiService.getCountries(30).catch(() => ({ items: [], total_count: 0 })),
         apiService.getDataQuality().catch(() => ({ items: [], total_count: 0 })),
       ]);
 
+      setDailyTrends(dailyResp.items);
       setProducts(prodResp.items);
       setCustomers(custResp.items);
       setCountries(countResp.items);
@@ -141,11 +168,61 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
 
   useEffect(() => {
     if (isAuthenticated) {
-      fetchData();
+      fetchData(appliedFilters);
     } else {
       setLoading(false);
     }
-  }, [isAuthenticated, refreshTrigger]);
+  }, [isAuthenticated, refreshTrigger, appliedFilters]);
+
+  const handleApplyFilters = () => {
+    setAppliedFilters({
+      start_date: draftStartDate || undefined,
+      end_date: draftEndDate || undefined,
+      country: draftCountry || undefined,
+      stock_code: draftStockCode || undefined,
+    });
+  };
+
+  const handleResetFilters = () => {
+    setDraftStartDate('');
+    setDraftEndDate('');
+    setDraftCountry('');
+    setDraftStockCode('');
+    setAppliedFilters({});
+  };
+
+  const handleExport = async (format: 'csv' | 'xlsx' | 'pdf') => {
+    setIsExportMenuOpen(false);
+    setExportingFormat(format.toUpperCase());
+    setExportNotice(null);
+    try {
+      const { blob, filename } = await apiService.exportExecutiveReport({
+        format,
+        ...appliedFilters,
+        currency_code: currencyCode,
+        exchange_rate: exchangeRate,
+      });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      setExportNotice({
+        type: 'success',
+        message: `Downloaded ${filename} (${currencyCode}).`,
+      });
+    } catch (err: any) {
+      setExportNotice({
+        type: 'error',
+        message: err?.response?.data?.detail || err?.message || `Failed to export ${format.toUpperCase()}.`,
+      });
+    } finally {
+      setExportingFormat(null);
+    }
+  };
 
   if (authLoading || (isAuthenticated && loading)) {
     return <LoadingSkeleton rows={6} className="p-6" />;
@@ -172,7 +249,14 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
     );
   }
 
-  if (!overview || overview.total_orders === 0) {
+  const hasActiveFilters = Boolean(
+    appliedFilters.start_date ||
+    appliedFilters.end_date ||
+    appliedFilters.country ||
+    appliedFilters.stock_code
+  );
+
+  if (!hasActiveFilters && (!overview || overview.total_orders === 0)) {
     return (
       <div className="p-6 space-y-4">
         <EmptyState
@@ -194,36 +278,58 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
     );
   }
 
-  // Dual-line Revenue Trend Series (Simulating 30-day trajectory matching reference layout)
-  const daysInMonth = [
-    'Mar 1', 'Mar 3', 'Mar 5', 'Mar 7', 'Mar 9', 'Mar 11', 'Mar 13',
-    'Mar 15', 'Mar 17', 'Mar 19', 'Mar 21', 'Mar 23', 'Mar 25', 'Mar 27', 'Mar 29'
-  ];
+  const safeOverview: SalesOverview = overview || {
+    tenant_id: '',
+    total_orders: 0,
+    total_customers: 0,
+    guest_orders: 0,
+    total_units_sold: 0,
+    gross_sales: 0,
+    credit_note_refunds: 0,
+    net_sales: 0,
+    average_order_value: 0,
+    return_rate_pct: 0,
+  };
 
-  const baseScale = overview.net_sales / 30;
-  const fullTrendData = daysInMonth.map((day, idx) => {
-    const factorCurrent = 0.8 + 0.4 * Math.sin(idx * 0.7) + (idx / 15) * 0.3;
-    const factorPrevious = 0.7 + 0.3 * Math.cos(idx * 0.8) + (idx / 15) * 0.15;
+  // Real Revenue/Orders/AOV Trend Series from /analytics/daily
+  const windowSize =
+    dateWindow === '7d' ? 7 : dateWindow === '14d' ? 14 : dateWindow === '30d' ? 30 : dailyTrends.length;
+  const activeSlice = dailyTrends.slice(-Math.max(1, windowSize));
+  const prevSlice =
+    dailyTrends.length > activeSlice.length
+      ? dailyTrends.slice(Math.max(0, dailyTrends.length - activeSlice.length * 2), dailyTrends.length - activeSlice.length)
+      : [];
+
+  const getDailyPointValue = (d: DailySalesMetric): number => {
+    if (chartMetric === 'orders') return d.total_invoices;
+    if (chartMetric === 'aov') return d.average_order_value;
+    return d.net_commercial_revenue;
+  };
+
+  const trendData = activeSlice.map((d, idx) => {
+    const prevRow = prevSlice[idx];
     return {
-      date: day,
-      current: Math.round(baseScale * factorCurrent * (chartMetric === 'orders' ? 0.3 : chartMetric === 'aov' ? 0.05 : 1)),
-      previous: Math.round(baseScale * factorPrevious * (chartMetric === 'orders' ? 0.3 : chartMetric === 'aov' ? 0.05 : 1)),
+      date: d.sales_date,
+      current: Number(getDailyPointValue(d).toFixed(2)),
+      previous: prevRow ? Number(getDailyPointValue(prevRow).toFixed(2)) : null,
     };
   });
-  const trendData =
-    dateWindow === '7d'
-      ? fullTrendData.slice(-4)
-      : dateWindow === '14d'
-        ? fullTrendData.slice(-8)
-        : fullTrendData;
 
-  // Category Donut Distribution
+  // Top SKU Share Donut Distribution from actual /analytics/products
+  const topProdList = products.slice(0, 4);
+  const topProdSum = topProdList.reduce((acc, p) => acc + Math.max(0, p.net_revenue), 0);
+  const restProdSum = Math.max(0, (safeOverview.net_sales || topProdSum) - topProdSum);
+  const donutPalette = ['#2855B8', '#25B8BA', '#60A5FA', '#7657D6', '#C4B5FD'];
+  const denomShare = (topProdSum + restProdSum) || 1;
   const categoryData = [
-    { name: 'Electronics', value: 34.2, color: '#2855B8' },
-    { name: 'Apparel', value: 22.6, color: '#25B8BA' },
-    { name: 'Home & Living', value: 18.9, color: '#60A5FA' },
-    { name: 'Groceries', value: 14.8, color: '#7657D6' },
-    { name: 'Others', value: 9.5, color: '#C4B5FD' },
+    ...topProdList.map((p, i) => ({
+      name: (p.description || p.stock_code).slice(0, 18),
+      value: Number(((Math.max(0, p.net_revenue) / denomShare) * 100).toFixed(1)),
+      color: donutPalette[i % donutPalette.length],
+    })),
+    ...(restProdSum > 0
+      ? [{ name: 'Other SKUs', value: Number(((restProdSum / denomShare) * 100).toFixed(1)), color: donutPalette[4] }]
+      : []),
   ];
 
   // RFM Segments calculation from actual customer response
@@ -261,17 +367,18 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
           </p>
         </div>
 
-        {/* Action Controls matching Reference Image */}
+        {/* Action Controls */}
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Date Range Selector */}
           <div className="relative flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white border border-[#E2E8F0] text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
             <Calendar className="w-3.5 h-3.5 text-[#2855B8]" />
             <select
               value={dateWindow}
-              onChange={(e) => setDateWindow(e.target.value as '30d' | '14d' | '7d')}
+              onChange={(e) => setDateWindow(e.target.value as 'all' | '30d' | '14d' | '7d')}
               aria-label="Select Overview Date Range"
               className="bg-transparent font-semibold text-slate-700 focus:outline-none cursor-pointer pr-1"
             >
+              <option value="all">All Dates</option>
               <option value="30d">Last 30 Days</option>
               <option value="14d">Last 14 Days</option>
               <option value="7d">Last 7 Days</option>
@@ -281,24 +388,165 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
           <span className="text-xs text-slate-400 font-medium">vs</span>
 
           {/* Comparison Selector */}
-          <button className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white border border-[#E2E8F0] text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
-            <span>Previous 30 Days</span>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-          </button>
+          <div className="relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#E2E8F0] text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
+            <select
+              value={compareMode}
+              onChange={(e) => setCompareMode(e.target.value as 'previous' | 'none')}
+              aria-label="Select Comparison Period"
+              className="bg-transparent font-semibold text-slate-700 focus:outline-none cursor-pointer pr-1"
+            >
+              <option value="previous">Previous Period</option>
+              <option value="none">No Comparison</option>
+            </select>
+          </div>
 
-          {/* Filter Button */}
-          <button className="p-2 rounded-lg bg-white border border-[#E2E8F0] text-slate-600 shadow-sm hover:bg-slate-50">
+          {/* Filter Toggle Button */}
+          <button
+            type="button"
+            onClick={() => setIsFilterOpen((v) => !v)}
+            title="Toggle Multi-Filter Panel"
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold shadow-sm transition-colors ${
+              isFilterOpen || hasActiveFilters
+                ? 'bg-blue-50 border-[#2855B8] text-[#2855B8]'
+                : 'bg-white border-[#E2E8F0] text-slate-600 hover:bg-slate-50'
+            }`}
+          >
             <Filter className="w-3.5 h-3.5" />
+            <span>Filters{hasActiveFilters ? ' (Active)' : ''}</span>
           </button>
 
-          {/* Export Button */}
-          <button className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-[#152747] hover:bg-[#1E3764] text-white text-xs font-semibold shadow-sm transition-all">
-            <Download className="w-3.5 h-3.5" />
-            <span>Export</span>
-            <ChevronDown className="w-3 h-3 text-slate-300" />
-          </button>
+          {/* Export Dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              disabled={Boolean(exportingFormat)}
+              onClick={() => setIsExportMenuOpen((v) => !v)}
+              className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-[#152747] hover:bg-[#1E3764] text-white text-xs font-semibold shadow-sm transition-all disabled:opacity-60"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{exportingFormat ? `Exporting ${exportingFormat}...` : 'Export'}</span>
+              <ChevronDown className="w-3 h-3 text-slate-300" />
+            </button>
+            {isExportMenuOpen && (
+              <div className="absolute right-0 mt-1.5 w-44 bg-white rounded-xl border border-[#E2E8F0] shadow-xl z-30 py-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => handleExport('csv')}
+                  className="w-full text-left px-3.5 py-2 hover:bg-slate-50 font-semibold text-slate-700"
+                >
+                  Export CSV (.csv)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExport('xlsx')}
+                  className="w-full text-left px-3.5 py-2 hover:bg-slate-50 font-semibold text-slate-700"
+                >
+                  Export Excel (.xlsx)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExport('pdf')}
+                  className="w-full text-left px-3.5 py-2 hover:bg-slate-50 font-semibold text-slate-700"
+                >
+                  Export PDF (.pdf)
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
+
+      {/* Collapsible Multi-Filter Bar */}
+      {isFilterOpen && (
+        <AnimatedCard hoverEffect={false} className="p-4 bg-white border border-blue-100">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end text-xs">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-500 mb-1">Start Date</label>
+              <input
+                type="date"
+                value={draftStartDate}
+                onChange={(e) => setDraftStartDate(e.target.value)}
+                className="w-full px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-slate-700"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-500 mb-1">End Date</label>
+              <input
+                type="date"
+                value={draftEndDate}
+                onChange={(e) => setDraftEndDate(e.target.value)}
+                className="w-full px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-slate-700"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-500 mb-1">Country</label>
+              <select
+                value={draftCountry}
+                onChange={(e) => setDraftCountry(e.target.value)}
+                className="w-full px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-slate-700"
+              >
+                <option value="">All Countries</option>
+                {countries.map((c) => (
+                  <option key={c.country} value={c.country}>
+                    {c.country}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-500 mb-1">Product SKU</label>
+              <select
+                value={draftStockCode}
+                onChange={(e) => setDraftStockCode(e.target.value)}
+                className="w-full px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-slate-700"
+              >
+                <option value="">All Products</option>
+                {products.map((p) => (
+                  <option key={`${p.stock_code}-${p.description}`} value={p.stock_code}>
+                    {p.stock_code} — {(p.description || '').slice(0, 22)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleApplyFilters}
+                className="flex-1 px-3 py-1.5 rounded-lg bg-[#2855B8] hover:bg-[#1E4496] text-white font-semibold"
+              >
+                Apply
+              </button>
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-slate-50 text-slate-700 font-semibold"
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+        </AnimatedCard>
+      )}
+
+      {/* Export Confirmation / Error Notice */}
+      {exportNotice && (
+        <div
+          className={`px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between border ${
+            exportNotice.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
+          }`}
+        >
+          <span>{exportNotice.message}</span>
+          <button
+            type="button"
+            onClick={() => setExportNotice(null)}
+            className="text-[11px] underline ml-4"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Row 1: 4 Compact KPI Cards with Right-Side Mini Sparklines */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -313,7 +561,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
             </div>
             <div className="text-2xl font-extrabold text-slate-900 tracking-tight pt-1">
               <AnimatedCounter
-                value={convertAmount(overview.net_sales)}
+                value={convertAmount(safeOverview.net_sales)}
                 prefix={`${currencySymbol} `}
                 decimals={0}
                 locale={locale}
@@ -353,7 +601,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
               <span className="text-xs font-semibold text-slate-600">Total Orders</span>
             </div>
             <div className="text-2xl font-extrabold text-slate-900 tracking-tight pt-1">
-              <AnimatedCounter value={overview.total_orders} decimals={0} />
+              <AnimatedCounter value={safeOverview.total_orders} decimals={0} />
             </div>
             <div className="flex items-center gap-1 text-[11px] font-semibold text-[#10B981]">
               <ArrowUpRight className="w-3 h-3" />
@@ -390,7 +638,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
             </div>
             <div className="text-2xl font-extrabold text-slate-900 tracking-tight pt-1">
               <AnimatedCounter
-                value={convertAmount(overview.average_order_value)}
+                value={convertAmount(safeOverview.average_order_value)}
                 prefix={`${currencySymbol} `}
                 decimals={countryConfig.zeroDecimal ? 0 : 2}
                 locale={locale}
@@ -430,7 +678,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
               <span className="text-xs font-semibold text-slate-600">Return Rate</span>
             </div>
             <div className="text-2xl font-extrabold text-slate-900 tracking-tight pt-1">
-              <AnimatedCounter value={overview.return_rate_pct} suffix="%" decimals={1} />
+              <AnimatedCounter value={safeOverview.return_rate_pct} suffix="%" decimals={1} />
             </div>
             <div className="flex items-center gap-1 text-[11px] font-semibold text-[#EF4444]">
               <ArrowDownRight className="w-3 h-3" />
@@ -553,18 +801,20 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
                     animationDuration={1050}
                     animationEasing="ease-out"
                   />
-                  <Line
-                    type="monotone"
-                    dataKey="previous"
-                    stroke="#93C5FD"
-                    strokeWidth={2}
-                    strokeDasharray="4 4"
-                    dot={false}
-                    isAnimationActive={!shouldReduceMotion}
-                    animationBegin={280}
-                    animationDuration={950}
-                    animationEasing="ease-out"
-                  />
+                  {compareMode === 'previous' && (
+                    <Line
+                      type="monotone"
+                      dataKey="previous"
+                      stroke="#93C5FD"
+                      strokeWidth={2}
+                      strokeDasharray="4 4"
+                      dot={false}
+                      isAnimationActive={!shouldReduceMotion}
+                      animationBegin={280}
+                      animationDuration={950}
+                      animationEasing="ease-out"
+                    />
+                  )}
                 </AreaChart>
               </ResponsiveContainer>
             </AnimatedChartContainer>
@@ -574,20 +824,22 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
           <div className="flex items-center justify-center gap-6 mt-2 text-xs font-semibold text-slate-600">
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-[#2855B8]" />
-              Last 30 Days
+              {dateWindow === 'all' ? 'All Dates' : `Last ${dateWindow.replace('d', ' Days')}`}
             </span>
-            <span className="flex items-center gap-1.5 text-slate-400">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#93C5FD]" />
-              Previous 30 Days
-            </span>
+            {compareMode === 'previous' && (
+              <span className="flex items-center gap-1.5 text-slate-400">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#93C5FD]" />
+                Previous Period
+              </span>
+            )}
           </div>
         </AnimatedCard>
 
-        {/* Right Column (1/3 width): Sales by Category */}
+        {/* Right Column (1/3 width): Sales Share by Top SKUs */}
         <AnimatedCard hoverEffect={false} className="p-5 flex flex-col justify-between">
           <div>
-            <h3 className="text-sm font-bold text-slate-900 mb-1">Sales by Category</h3>
-            <p className="text-[11px] text-slate-400 mb-3">Conformed retail department share</p>
+            <h3 className="text-sm font-bold text-slate-900 mb-1">Top SKU Revenue Mix</h3>
+            <p className="text-[11px] text-slate-400 mb-3">Actual product contribution share</p>
 
             {/* Donut Chart with Center Metric */}
             <div className="relative h-44 w-full flex items-center justify-center">
@@ -627,7 +879,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
               <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                 <span className="text-sm font-extrabold text-slate-900 leading-none">
                   {(() => {
-                    const converted = convertAmount(overview.net_sales);
+                    const converted = convertAmount(safeOverview.net_sales);
                     if (converted >= 1_000_000_000) {
                       return <AnimatedCounter value={converted / 1_000_000_000} prefix={currencySymbol} suffix="B" decimals={2} locale={locale} />;
                     }
@@ -697,8 +949,10 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
                   <div className="col-span-4 text-right font-semibold text-slate-900 font-mono">
                     {formatCurrency(p.net_revenue, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                   </div>
-                  <div className={`col-span-2 text-right font-semibold font-mono ${idx === 4 ? 'text-[#EF4444]' : 'text-[#10B981]'}`}>
-                    {idx === 4 ? '-2.1%' : `+${(12.4 - idx * 2.5).toFixed(1)}%`}
+                  <div className="col-span-2 text-right font-semibold font-mono text-[#2855B8]">
+                    {safeOverview.net_sales > 0
+                      ? `${((p.net_revenue / safeOverview.net_sales) * 100).toFixed(1)}%`
+                      : '0.0%'}
                   </div>
                 </div>
               )))}
@@ -798,7 +1052,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
                       <span className="truncate">{c.country}</span>
                     </span>
                     <span className="font-semibold text-slate-900 font-mono text-[11px]">
-                      {((c.net_revenue / (overview.net_sales || 1)) * 100).toFixed(1)}%
+                      {((c.net_revenue / (safeOverview.net_sales || 1)) * 100).toFixed(1)}%
                     </span>
                   </div>
                 ))}

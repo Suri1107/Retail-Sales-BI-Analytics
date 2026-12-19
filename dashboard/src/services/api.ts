@@ -170,11 +170,42 @@ export const apiService = {
   },
 
   // Analytics Endpoints (deduplicated + client-cached per tenant)
-  async getOverview(): Promise<SalesOverview> {
-    return cachedGet('analytics/overview', async () => {
-      const response = await apiClient.get<SalesOverview>('/analytics/overview');
+  async getOverview(filters?: {
+    start_date?: string;
+    end_date?: string;
+    country?: string;
+    stock_code?: string;
+  }): Promise<SalesOverview> {
+    const key = `analytics/overview:${filters?.start_date || ''}:${filters?.end_date || ''}:${filters?.country || ''}:${filters?.stock_code || ''}`;
+    return cachedGet(key, async () => {
+      const params: Record<string, string> = {};
+      if (filters?.start_date) params.start_date = filters.start_date;
+      if (filters?.end_date) params.end_date = filters.end_date;
+      if (filters?.country) params.country = filters.country;
+      if (filters?.stock_code) params.stock_code = filters.stock_code;
+      const response = await apiClient.get<SalesOverview>('/analytics/overview', { params });
       return response.data;
     });
+  },
+
+  async exportExecutiveReport(params: {
+    format: 'csv' | 'xlsx' | 'pdf';
+    start_date?: string;
+    end_date?: string;
+    country?: string;
+    stock_code?: string;
+    currency_code: string;
+    exchange_rate: number;
+  }): Promise<{ blob: Blob; filename: string }> {
+    const response = await apiClient.get('/analytics/export', {
+      params,
+      responseType: 'blob',
+      timeout: 60000,
+    });
+    const cd = response.headers['content-disposition'] || '';
+    const match = /filename="?([^"]+)"?/i.exec(cd);
+    const filename = match?.[1] || `retail_bi_executive.${params.format}`;
+    return { blob: response.data as Blob, filename };
   },
 
   async getDailyTrends(startDate?: string, endDate?: string, limit: number = 60): Promise<DailySalesResponse> {

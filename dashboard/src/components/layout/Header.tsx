@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
   Layers,
@@ -63,6 +63,8 @@ export const Header: React.FC<HeaderProps> = ({
   } = useCurrency();
   const { soundEnabled, toggleSound, playSound } = useSound();
   const shouldReduceMotion = useReducedMotion();
+
+  const [openMenu, setOpenMenu] = useState<'notifications' | 'help' | null>(null);
 
   return (
     <header className="min-h-16 py-2 px-3 sm:px-5 bg-white border-b border-[#E5E9F2] flex flex-wrap items-center justify-between gap-2 sticky top-0 z-20 shadow-sm">
@@ -211,21 +213,58 @@ export const Header: React.FC<HeaderProps> = ({
         </button>
 
         {/* Notification Bell */}
-        <button
-          className="relative p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-          title="Notifications"
-        >
-          <Bell className="w-4 h-4" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#EF4444]" />
-        </button>
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setOpenMenu((m) => (m === 'notifications' ? null : 'notifications'))}
+            className="relative p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+            title="Notifications"
+          >
+            <Bell className="w-4 h-4" />
+            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#EF4444]" />
+          </button>
+          {openMenu === 'notifications' && (
+            <div className="absolute right-0 mt-2 w-72 bg-white rounded-xl border border-[#E2E8F0] shadow-xl z-40 p-3 text-xs space-y-2">
+              <div className="font-bold text-slate-900 flex items-center justify-between">
+                <span>Platform Notifications</span>
+                <button type="button" onClick={() => setOpenMenu(null)} className="text-slate-400 hover:text-slate-600">
+                  Close
+                </button>
+              </div>
+              <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800">
+                Gold summary tables active (`010b` deployed) with tenant-isolated RLS.
+              </div>
+              <div className="p-2 rounded-lg bg-blue-50 border border-blue-200 text-blue-800">
+                Active Workspace: <span className="font-mono font-semibold">{user?.tenant_id || tenantId}</span>
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* Help Circle */}
-        <button
-          className="p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-          title="Platform Help & Documentation"
-        >
-          <HelpCircle className="w-4 h-4" />
-        </button>
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setOpenMenu((m) => (m === 'help' ? null : 'help'))}
+            className="p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+            title="Platform Help & Documentation"
+          >
+            <HelpCircle className="w-4 h-4" />
+          </button>
+          {openMenu === 'help' && (
+            <div className="absolute right-0 mt-2 w-72 bg-white rounded-xl border border-[#E2E8F0] shadow-xl z-40 p-3 text-xs space-y-1.5 text-slate-600">
+              <div className="font-bold text-slate-900 flex items-center justify-between">
+                <span>BI Platform Quick Guide</span>
+                <button type="button" onClick={() => setOpenMenu(null)} className="text-slate-400 hover:text-slate-600">
+                  Close
+                </button>
+              </div>
+              <p>• Use <strong>Region &amp; Country</strong> to convert monetary views dynamically.</p>
+              <p>• Use <strong>Executive Overview → Filters &amp; Export</strong> for CSV, XLSX, and PDF downloads.</p>
+              <p>• Upload custom CSV/XLSX datasets under <strong>Data Management</strong>.</p>
+            </div>
+          )}
+        </div>
 
         {/* Sync Data Button */}
         <button

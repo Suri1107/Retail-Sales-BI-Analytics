@@ -2,6 +2,11 @@
 
 All notable milestones and verified changes for the **Retail Sales BI Analytics Platform** are documented below.
 
+## [Milestone 18C] — Dashboard Functionality, Multi-Filter & Export Audit
+- Added backend filtered overview support (`start_date`, `end_date`, `country`, `stock_code`) on `GET /api/v1/analytics/overview` and a tenant-isolated `GET /api/v1/analytics/export` endpoint (`backend/app/services/export_service.py`) generating real CSV, multi-sheet Excel (`.xlsx` via `openpyxl`), and standards-compliant PDF (`.pdf`) downloads respecting active filters and currency conversion.
+- Audited all dashboard buttons and controls (`scratch/audit_buttons.py`), replacing simulated trend/category data and non-functional buttons in `OverviewTab.tsx` with live `/analytics/daily` and `/analytics/products` series, period comparison toggle, collapsible multi-filter bar (`Apply`/`Reset`), and CSV/XLSX/PDF export dropdown with download confirmation and error handling.
+- Wired `Header.tsx` Notification Bell and Help popovers so zero dead buttons remain across the dashboard.
+
 ## [Milestone 18B] — Distinct Analytical Sub-Views (Zero Duplicate Tables)
 - Replaced duplicate `SalesViews.tsx` rendering with two distinct analytical views backed by live `/analytics/daily`, `/analytics/monthly`, and `/analytics/overview` APIs:
   - **Commercial Orders (`sales-orders`):** Order KPIs (`Total Commercial Orders`, `Total Units Fulfilled`, `AOV`, `Guest Checkout Orders`), animated daily order volume `AreaChart`, and searchable order/fulfillment ledger with `Units / Order`.
