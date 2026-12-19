@@ -45,7 +45,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenLoginModal,
   onOpenMobileMenu,
 }) => {
-  const { isAuthenticated, user, tenantId, logout, setTenantId } = useAuth();
+  const { isAuthenticated, user, tenantId, availableTenants, logout, setTenantId } = useAuth();
   const {
     regions,
     region,
@@ -87,9 +87,11 @@ export const Header: React.FC<HeaderProps> = ({
             onChange={(e) => setTenantId(e.target.value)}
             className="bg-transparent text-slate-800 font-semibold focus:outline-none cursor-pointer pr-1 truncate"
           >
-            <option value="TENANT_DEFAULT">TENANT_DEFAULT</option>
-            <option value="TENANT_EUR">TENANT_EUR</option>
-            <option value="TENANT_US">TENANT_US</option>
+            {availableTenants.map((t) => (
+              <option key={t.tenant_id} value={t.tenant_id}>
+                {t.tenant_id}
+              </option>
+            ))}
           </select>
           <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none flex-shrink-0" />
         </div>

@@ -23,6 +23,18 @@ export interface PublicSignupRequest {
   tenant_id: string;
 }
 
+export interface TenantDirectoryItem {
+  tenant_id: string;
+  tenant_name: string;
+  region?: string | null;
+  is_active: boolean;
+}
+
+export interface TenantDirectoryResponse {
+  items: TenantDirectoryItem[];
+  total_count: number;
+}
+
 export interface SalesOverview {
   tenant_id: string;
   total_orders: number;

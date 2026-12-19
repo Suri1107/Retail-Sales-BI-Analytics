@@ -2,6 +2,12 @@
 
 All notable milestones and verified changes for the **Retail Sales BI Analytics Platform** are documented below.
 
+## [Fix] — Provisioned Regional Tenants & Auth Registration Alignment
+- Added idempotent SQL migration `sql/migrations/009_seed_regional_tenants.sql` and runner `scripts/provision_regional_tenants.py` provisioning and activating all 5 regional tenants (`TENANT_APAC`, `TENANT_EUR`, `TENANT_US`, `TENANT_SA`, `TENANT_MEA`) and matching `app_tenant_settings` rows in `retail_sales_db` while preserving `TENANT_DEFAULT`, existing `app_users`, Bronze/Silver data, and Gold RLS boundaries.
+- Added active tenant directory endpoint `GET /api/v1/auth/tenants` (`backend/app/api/v1/endpoints/auth.py`, `backend/app/schemas/persistence.py` `TenantDirectoryResponse`) backed live by `app_tenants WHERE is_active = TRUE`.
+- Connected `AuthContext.tsx`, `Header.tsx`, `LoginModal.tsx`, `AdminViews.tsx`, `api.ts`, and `types/index.ts` to the live `GET /api/v1/auth/tenants` directory and added explicit Organization/Regional Tenant selection inside the Create Account modal so client tenant IDs always match active MySQL records.
+- Added `test_active_tenants_directory_and_regional_signup_login_flow` in `backend/tests/test_auth_signup.py` and verified live signup, Argon2id login, `/auth/me`, and strict Gold view Row-Level Security isolation across all 5 regional tenants (`TENANT_APAC`, `TENANT_EUR`, `TENANT_US`, `TENANT_SA`, `TENANT_MEA`) alongside preserved `TENANT_DEFAULT` metrics.
+
 ## [Global Currency & Region Upgrade] — Region → Country Selection & Live FX Conversion
 - Added backend `FXRateService` (`backend/app/services/fx_service.py`) and `GET /api/v1/analytics/fx-rates` (`backend/app/api/v1/endpoints/analytics.py`, `backend/app/schemas/analytics.py`) fetching live `GBP`-anchored rates (`open_er_api` primary + `frankfurter` secondary) with `15`-minute TTL caching, stale-live fallback, offline reference fallback, ISO `fetched_at` timestamps, and single-hop `convert_from_gbp` math.
 - Created `dashboard/src/utils/geographyCurrency.ts` and `dashboard/src/context/CurrencyContext.tsx` (`CurrencyProvider`, `useCurrency`) supporting 5 global regions (`Asia-Pacific`, `Europe`, `North America`, `South America`, `Middle East & Africa`), dynamically filtered official countries defaulting to `Asia-Pacific -> India (INR, ₹)`, shared-currency parity across Eurozone markets (`EUR`), zero double-conversion guarantee, and session persistence across `localStorage` and MySQL user preferences (`/api/v1/auth/preferences` `ui_settings_json`).

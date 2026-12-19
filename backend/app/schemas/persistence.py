@@ -49,6 +49,18 @@ class UserListResponse(BaseModel):
     total_count: int
 
 
+class TenantDirectoryItem(BaseModel):
+    tenant_id: str
+    tenant_name: str
+    region: Optional[str] = None
+    is_active: bool = True
+
+
+class TenantDirectoryResponse(BaseModel):
+    items: List[TenantDirectoryItem]
+    total_count: int
+
+
 class UserRoleUpdateRequest(BaseModel):
     role: Optional[Literal["ADMIN", "ANALYST", "AUDITOR", "OPERATOR"]] = None
     is_active: Optional[bool] = None

@@ -3,6 +3,7 @@ import {
   TokenResponse,
   User,
   PublicSignupRequest,
+  TenantDirectoryResponse,
   SalesOverview,
   DailySalesResponse,
   MonthlySalesResponse,
@@ -116,6 +117,11 @@ export const apiService = {
 
   async signup(payload: PublicSignupRequest): Promise<UserSummaryItem> {
     const response = await apiClient.post<UserSummaryItem>('/auth/signup', payload);
+    return response.data;
+  },
+
+  async getActiveTenants(): Promise<TenantDirectoryResponse> {
+    const response = await apiClient.get<TenantDirectoryResponse>('/auth/tenants');
     return response.data;
   },
 

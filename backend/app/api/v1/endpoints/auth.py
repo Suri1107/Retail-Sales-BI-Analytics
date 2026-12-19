@@ -26,6 +26,8 @@ from backend.app.schemas.persistence import (
     LoginHistoryItem,
     LoginHistoryResponse,
     PublicSignupRequest,
+    TenantDirectoryItem,
+    TenantDirectoryResponse,
     TenantSettingsRequest,
     TenantSettingsResponse,
     UserListResponse,
@@ -76,6 +78,54 @@ class DirectLoginRequest(BaseModel):
     email: EmailStr
     password: str
     tenant_id: Optional[str] = None
+
+
+TENANT_REGION_LABELS = {
+    "TENANT_DEFAULT": "Global",
+    "TENANT_APAC": "Asia-Pacific",
+    "TENANT_EUR": "Europe",
+    "TENANT_US": "North America",
+    "TENANT_SA": "South America",
+    "TENANT_MEA": "Middle East & Africa",
+}
+
+
+@router.get(
+    "/tenants",
+    response_model=TenantDirectoryResponse,
+    summary="List Active Registered Tenants",
+)
+async def list_active_tenants(
+    db: AsyncSession = Depends(get_db_session),
+):
+    """Returns active tenants directly from app_tenants so client selectors match DB records."""
+    res = await db.execute(
+        text(
+            """
+            SELECT t.tenant_id, t.tenant_name, t.is_active, s.settings_json
+            FROM app_tenants t
+            LEFT JOIN app_tenant_settings s ON s.tenant_id = t.tenant_id
+            WHERE t.is_active = TRUE
+            ORDER BY CASE WHEN t.tenant_id = 'TENANT_DEFAULT' THEN 0 ELSE 1 END, t.tenant_id ASC;
+            """
+        )
+    )
+    rows = res.mappings().all()
+    items = []
+    for r in rows:
+        meta = parse_json_field(r.get("settings_json"), {})
+        region = meta.get("region") if isinstance(meta, dict) else None
+        if not region:
+            region = TENANT_REGION_LABELS.get(r["tenant_id"], "Regional")
+        items.append(
+            TenantDirectoryItem(
+                tenant_id=r["tenant_id"],
+                tenant_name=r["tenant_name"],
+                region=region,
+                is_active=bool(r["is_active"]),
+            )
+        )
+    return TenantDirectoryResponse(items=items, total_count=len(items))
 
 
 @router.post("/login", response_model=TokenResponse)

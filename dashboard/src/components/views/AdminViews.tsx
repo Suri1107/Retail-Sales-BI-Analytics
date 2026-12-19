@@ -28,7 +28,7 @@ interface AdminViewsProps {
 }
 
 export const AdminViews: React.FC<AdminViewsProps> = ({ viewType, refreshTrigger = 0 }) => {
-  const { isAuthenticated, tenantId, user } = useAuth();
+  const { isAuthenticated, tenantId, user, availableTenants } = useAuth();
   const isAdmin = user?.role === 'ADMIN' || user?.role === 'TENANT_ADMIN';
 
   const [loginHistory, setLoginHistory] = useState<LoginHistoryItem[]>([]);
@@ -139,11 +139,13 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ viewType, refreshTrigger
     }
   };
 
-  const tenants = [
-    { id: 'TENANT_DEFAULT', name: 'Default Enterprise Tenant', region: 'Global', active: true, rls: 'Enforced' },
-    { id: 'TENANT_EUR', name: 'European Retail Division', region: 'Europe (EUR)', active: true, rls: 'Enforced' },
-    { id: 'TENANT_US', name: 'North American Operations', region: 'North America (USD)', active: true, rls: 'Enforced' },
-  ];
+  const tenants = availableTenants.map((t) => ({
+    id: t.tenant_id,
+    name: t.tenant_name,
+    region: t.region || 'Regional',
+    active: t.is_active,
+    rls: 'Enforced',
+  }));
 
   const roles = [
     { role: 'ADMIN', permissions: 'Full administration, user registration, dataset activation, ML model training, tenant settings' },

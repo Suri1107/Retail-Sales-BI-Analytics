@@ -1,13 +1,23 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { User } from '../types';
+import { TenantDirectoryItem, User } from '../types';
 import { apiService } from '../services/api';
 
 export type AuthModalMode = 'login' | 'register';
+
+const DEFAULT_TENANTS: TenantDirectoryItem[] = [
+  { tenant_id: 'TENANT_DEFAULT', tenant_name: 'Primary Commercial Retail Tenant', region: 'Global', is_active: true },
+  { tenant_id: 'TENANT_APAC', tenant_name: 'Asia-Pacific Retail Division', region: 'Asia-Pacific', is_active: true },
+  { tenant_id: 'TENANT_EUR', tenant_name: 'European Retail Division', region: 'Europe', is_active: true },
+  { tenant_id: 'TENANT_US', tenant_name: 'North American Operations', region: 'North America', is_active: true },
+  { tenant_id: 'TENANT_SA', tenant_name: 'South American Operations', region: 'South America', is_active: true },
+  { tenant_id: 'TENANT_MEA', tenant_name: 'Middle East & Africa Division', region: 'Middle East & Africa', is_active: true },
+];
 
 interface AuthContextType {
   token: string | null;
   user: User | null;
   tenantId: string;
+  availableTenants: TenantDirectoryItem[];
   isAuthenticated: boolean;
   isLoading: boolean;
   error: string | null;
@@ -21,8 +31,9 @@ interface AuthContextType {
     fullName: string,
     email: string,
     password: string,
-    confirmPassword: string
-  ) => Promise<{ ok: boolean; email?: string; role?: string }>;
+    confirmPassword: string,
+    selectedTenantId?: string
+  ) => Promise<{ ok: boolean; email?: string; role?: string; tenantId?: string }>;
   logout: () => void;
   setTenantId: (tenant: string) => void;
   clearError: () => void;
@@ -51,6 +62,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [tenantId, setTenantIdState] = useState<string>(() => {
     return localStorage.getItem('retail_bi_tenant') || 'TENANT_DEFAULT';
   });
+  const [availableTenants, setAvailableTenants] = useState<TenantDirectoryItem[]>(DEFAULT_TENANTS);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
@@ -87,6 +99,30 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     };
     window.addEventListener('auth:unauthorized', handleUnauthorized);
     return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
+  }, []);
+
+  // Load authoritative active tenants from MySQL app_tenants
+  useEffect(() => {
+    let mounted = true;
+    apiService
+      .getActiveTenants()
+      .then((resp) => {
+        if (!mounted || !resp?.items?.length) return;
+        setAvailableTenants(resp.items);
+        setTenantIdState((current) => {
+          const valid = resp.items.some((t) => t.tenant_id === current);
+          if (!valid) {
+            const fallback = resp.items[0].tenant_id;
+            localStorage.setItem('retail_bi_tenant', fallback);
+            return fallback;
+          }
+          return current;
+        });
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   // Restore authenticated session from localStorage
@@ -162,18 +198,21 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     fullName: string,
     email: string,
     password: string,
-    confirmPassword: string
-  ): Promise<{ ok: boolean; email?: string; role?: string }> => {
+    confirmPassword: string,
+    selectedTenantId?: string
+  ): Promise<{ ok: boolean; email?: string; role?: string; tenantId?: string }> => {
     setError(null);
+    const targetTenant = (selectedTenantId || tenantId || 'TENANT_DEFAULT').trim();
     try {
       const created = await apiService.signup({
         full_name: fullName.trim(),
         email: email.trim().toLowerCase(),
         password,
         confirm_password: confirmPassword,
-        tenant_id: tenantId || 'TENANT_DEFAULT',
+        tenant_id: targetTenant,
       });
-      return { ok: true, email: created.email, role: created.role };
+      setTenantId(created.tenant_id);
+      return { ok: true, email: created.email, role: created.role, tenantId: created.tenant_id };
     } catch (err: any) {
       setError(extractApiError(err, 'Account registration failed. Please review your details.'));
       return { ok: false };
@@ -188,6 +227,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         token,
         user,
         tenantId,
+        availableTenants,
         isAuthenticated: !!token && !!user,
         isLoading,
         error,
