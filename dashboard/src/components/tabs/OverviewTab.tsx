@@ -101,22 +101,28 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
   const [dateWindow, setDateWindow] = useState<'30d' | '14d' | '7d'>('30d');
 
   const [loading, setLoading] = useState<boolean>(true);
+  const [secondaryLoading, setSecondaryLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
   const fetchData = async () => {
     if (!isAuthenticated) return;
     setLoading(true);
+    setSecondaryLoading(true);
     setError(null);
     try {
-      const [ovResp, prodResp, custResp, countResp, qualResp] = await Promise.all([
-        apiService.getOverview(),
+      // Stage 1: Load executive KPIs first (<2s target) so cards render immediately
+      const ovResp = await apiService.getOverview();
+      setOverview(ovResp);
+      setLoading(false);
+
+      // Stage 2: Progressively load secondary charts & tables in parallel
+      const [prodResp, custResp, countResp, qualResp] = await Promise.all([
         apiService.getProducts(5, 'net_revenue').catch(() => ({ items: [], total_count: 0 })),
         apiService.getCustomers(50, false).catch(() => ({ items: [], total_count: 0 })),
         apiService.getCountries(5).catch(() => ({ items: [], total_count: 0 })),
         apiService.getDataQuality().catch(() => ({ items: [], total_count: 0 })),
       ]);
 
-      setOverview(ovResp);
       setProducts(prodResp.items);
       setCustomers(custResp.items);
       setCountries(countResp.items);
@@ -127,8 +133,9 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
         err.message ||
         'Failed to load executive overview analytics.'
       );
-    } finally {
       setLoading(false);
+    } finally {
+      setSecondaryLoading(false);
     }
   };
 
@@ -674,7 +681,10 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
             </div>
 
             <div className="divide-y divide-[#F8FAFC]">
-              {products.slice(0, 5).map((p, idx) => (
+              {secondaryLoading && products.length === 0 ? (
+                <div className="py-6 text-center text-xs text-slate-400 animate-pulse">Loading top products...</div>
+              ) : (
+                products.slice(0, 5).map((p, idx) => (
                 <div key={p.stock_code} className="py-2.5 grid grid-cols-12 items-center text-xs">
                   <div className="col-span-6 flex items-center gap-2 overflow-hidden pr-1">
                     <div className="w-6 h-6 rounded-md bg-slate-100 flex items-center justify-center flex-shrink-0">
@@ -691,7 +701,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
                     {idx === 4 ? '-2.1%' : `+${(12.4 - idx * 2.5).toFixed(1)}%`}
                   </div>
                 </div>
-              ))}
+              )))}
             </div>
           </div>
         </AnimatedCard>

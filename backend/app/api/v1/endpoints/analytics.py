@@ -272,6 +272,13 @@ async def get_customer_rfm(
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
     """Returns customer RFM metrics, monetary spend, and return percentages."""
+    cache_enabled = is_cacheable_db_session(db)
+    cache_key = f"{repeat_only}:{limit}:{offset}"
+    if cache_enabled:
+        cached = analytics_cache.get(current_user.tenant_id, "customers", cache_key)
+        if cached is not None:
+            return cached
+
     query = "SELECT * FROM v_gold_customer_rfm_segmentation WHERE 1=1"
     params = {"limit": limit, "offset": offset}
 
@@ -299,7 +306,10 @@ async def get_customer_rfm(
         )
         for r in rows
     ]
-    return CustomerRFMResponse(items=items, total_count=len(items))
+    resp = CustomerRFMResponse(items=items, total_count=len(items))
+    if cache_enabled:
+        analytics_cache.set(current_user.tenant_id, "customers", cache_key, resp)
+    return resp
 
 
 @router.get("/countries", response_model=CountryPerformanceResponse, summary="Get Geographical Performance")

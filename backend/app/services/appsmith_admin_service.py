@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import asyncio
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -13,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core.cache import analytics_cache
 from backend.app.core.config import settings
-from backend.app.core.database import engine
+from backend.app.core.database import async_session_factory, engine
 from backend.app.core.metrics import runtime_metrics
 from backend.app.schemas.appsmith_admin import (
     AdminActivityPageResponse,
@@ -654,68 +655,74 @@ class AppsmithAdminService:
             )
         ).mappings().first()
 
+        if lineage_row:
+            analytics_cache.set_dataset_version(
+                safe_tenant,
+                f"{lineage_row['active_upload_id']}#{int(lineage_row['active_fencing_token'])}",
+            )
+
         cached = analytics_cache.get(safe_tenant, "appsmith_analytics", "default")
         if cached is not None:
             return cached
 
         now_iso = datetime.now(timezone.utc).isoformat()
-        try:
-            await db.execute(text("CALL sp_set_app_tenant_context(:tenant_id);"), {"tenant_id": safe_tenant})
-            ov_row = (
-                await db.execute(
-                    text(
-                        """
-                        SELECT tenant_id, total_orders, total_customers, guest_orders,
-                               total_units_sold, gross_sales, credit_note_refunds,
-                               net_sales, average_order_value, return_rate_pct
-                        FROM v_gold_sales_overview
-                        LIMIT 1;
-                        """
-                    )
-                )
-            ).mappings().first()
-            monthly_rows = (
-                await db.execute(
-                    text(
-                        """
-                        SELECT year_month_label, total_invoices, total_units_sold,
-                               gross_commercial_revenue, net_commercial_revenue
-                        FROM v_gold_monthly_sales_trends
-                        ORDER BY sales_year ASC, sales_month ASC
-                        LIMIT 24;
-                        """
-                    )
-                )
-            ).mappings().all()
-            country_rows = (
-                await db.execute(
-                    text(
-                        """
-                        SELECT country, total_orders, total_customers, net_revenue
-                        FROM v_gold_country_performance
-                        ORDER BY net_revenue DESC
-                        LIMIT 10;
-                        """
-                    )
-                )
-            ).mappings().all()
-            product_rows = (
-                await db.execute(
-                    text(
-                        """
-                        SELECT stock_code, description, total_quantity_sold, net_revenue, orders_count
-                        FROM v_gold_product_performance
-                        ORDER BY net_revenue DESC
-                        LIMIT 10;
-                        """
-                    )
-                )
-            ).mappings().all()
-        finally:
-            try:
-                await db.execute(text("CALL sp_clear_app_tenant_context();"))
-            except Exception:
-                pass
+
+        sem = asyncio.Semaphore(2)
+
+        async def _run_tenant_query(sql_str: str, fetch_one: bool = False):
+            async with sem:
+                async with async_session_factory() as scoped_sess:
+                    try:
+                        await scoped_sess.execute(
+                            text("CALL sp_set_app_tenant_context(:tenant_id);"),
+                            {"tenant_id": safe_tenant},
+                        )
+                        res = await scoped_sess.execute(text(sql_str))
+                        return res.mappings().first() if fetch_one else res.mappings().all()
+                    finally:
+                        try:
+                            await scoped_sess.execute(text("CALL sp_clear_app_tenant_context();"))
+                            await scoped_sess.commit()
+                        except Exception:
+                            await scoped_sess.rollback()
+
+        ov_row, monthly_rows, country_rows, product_rows = await asyncio.gather(
+            _run_tenant_query(
+                """
+                SELECT tenant_id, total_orders, total_customers, guest_orders,
+                       total_units_sold, gross_sales, credit_note_refunds,
+                       net_sales, average_order_value, return_rate_pct
+                FROM v_gold_sales_overview
+                LIMIT 1;
+                """,
+                fetch_one=True,
+            ),
+            _run_tenant_query(
+                """
+                SELECT year_month_label, total_invoices, total_units_sold,
+                       gross_commercial_revenue, net_commercial_revenue
+                FROM v_gold_monthly_sales_trends
+                ORDER BY sales_year ASC, sales_month ASC
+                LIMIT 24;
+                """
+            ),
+            _run_tenant_query(
+                """
+                SELECT country, total_orders, total_customers, net_revenue
+                FROM v_gold_country_performance
+                ORDER BY net_revenue DESC
+                LIMIT 10;
+                """
+            ),
+            _run_tenant_query(
+                """
+                SELECT stock_code, description, total_quantity_sold, net_revenue, orders_count
+                FROM v_gold_product_performance
+                ORDER BY net_revenue DESC
+                LIMIT 10;
+                """
+            ),
+        )
 
         snapshot = AdminAnalyticsSnapshotResponse(
             refreshed_at=now_iso,

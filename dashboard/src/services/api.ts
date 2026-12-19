@@ -54,6 +54,39 @@ import {
 
 const API_BASE_URL = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL || '/api/v1';
 
+// Client-side tenant-scoped TTL cache + in-flight request deduplication (<50ms tab switches)
+const CLIENT_CACHE_TTL_MS = 120_000;
+const clientResponseCache = new Map<string, { expiresAt: number; data: any }>();
+const clientInflight = new Map<string, Promise<any>>();
+
+export function clearClientAnalyticsCache(): void {
+  clientResponseCache.clear();
+  clientInflight.clear();
+}
+
+async function cachedGet<T>(cacheKey: string, fetcher: () => Promise<T>): Promise<T> {
+  const tenant = localStorage.getItem('retail_bi_tenant') || 'TENANT_DEFAULT';
+  const scopedKey = `${tenant}::${cacheKey}`;
+  const hit = clientResponseCache.get(scopedKey);
+  if (hit && Date.now() < hit.expiresAt) {
+    return hit.data as T;
+  }
+  const existing = clientInflight.get(scopedKey);
+  if (existing) {
+    return existing as Promise<T>;
+  }
+  const req = fetcher()
+    .then((data) => {
+      clientResponseCache.set(scopedKey, { expiresAt: Date.now() + CLIENT_CACHE_TTL_MS, data });
+      return data;
+    })
+    .finally(() => {
+      clientInflight.delete(scopedKey);
+    });
+  clientInflight.set(scopedKey, req);
+  return req;
+}
+
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 120000, // 120 seconds default to allow unoptimized baseline Gold views
@@ -136,65 +169,81 @@ export const apiService = {
     return response.data;
   },
 
-  // Analytics Endpoints
+  // Analytics Endpoints (deduplicated + client-cached per tenant)
   async getOverview(): Promise<SalesOverview> {
-    const response = await apiClient.get<SalesOverview>('/analytics/overview');
-    return response.data;
+    return cachedGet('analytics/overview', async () => {
+      const response = await apiClient.get<SalesOverview>('/analytics/overview');
+      return response.data;
+    });
   },
 
   async getDailyTrends(startDate?: string, endDate?: string, limit: number = 60): Promise<DailySalesResponse> {
-    const params: Record<string, any> = { limit };
-    if (startDate) params.start_date = startDate;
-    if (endDate) params.end_date = endDate;
-    const response = await apiClient.get<DailySalesResponse>('/analytics/daily', { params });
-    return response.data;
+    return cachedGet(`analytics/daily:${startDate || ''}:${endDate || ''}:${limit}`, async () => {
+      const params: Record<string, any> = { limit };
+      if (startDate) params.start_date = startDate;
+      if (endDate) params.end_date = endDate;
+      const response = await apiClient.get<DailySalesResponse>('/analytics/daily', { params });
+      return response.data;
+    });
   },
 
   async getMonthlyTrends(limit: number = 36): Promise<MonthlySalesResponse> {
-    const response = await apiClient.get<MonthlySalesResponse>('/analytics/monthly', {
-      params: { limit },
+    return cachedGet(`analytics/monthly:${limit}`, async () => {
+      const response = await apiClient.get<MonthlySalesResponse>('/analytics/monthly', {
+        params: { limit },
+      });
+      return response.data;
     });
-    return response.data;
   },
 
   async getProducts(
     limit: number = 50,
     sortBy: 'net_revenue' | 'total_quantity_sold' | 'average_selling_price' = 'net_revenue'
   ): Promise<ProductPerformanceResponse> {
-    const response = await apiClient.get<ProductPerformanceResponse>('/analytics/products', {
-      params: { limit, sort_by: sortBy },
+    return cachedGet(`analytics/products:${limit}:${sortBy}`, async () => {
+      const response = await apiClient.get<ProductPerformanceResponse>('/analytics/products', {
+        params: { limit, sort_by: sortBy },
+      });
+      return response.data;
     });
-    return response.data;
   },
 
   async getCustomers(limit: number = 100, repeatOnly: boolean = false): Promise<CustomerRFMResponse> {
-    const response = await apiClient.get<CustomerRFMResponse>('/analytics/customers', {
-      params: { limit, repeat_only: repeatOnly },
+    return cachedGet(`analytics/customers:${limit}:${repeatOnly}`, async () => {
+      const response = await apiClient.get<CustomerRFMResponse>('/analytics/customers', {
+        params: { limit, repeat_only: repeatOnly },
+      });
+      return response.data;
     });
-    return response.data;
   },
 
   async getCountries(limit: number = 50): Promise<CountryPerformanceResponse> {
-    const response = await apiClient.get<CountryPerformanceResponse>('/analytics/countries', {
-      params: { limit },
+    return cachedGet(`analytics/countries:${limit}`, async () => {
+      const response = await apiClient.get<CountryPerformanceResponse>('/analytics/countries', {
+        params: { limit },
+      });
+      return response.data;
     });
-    return response.data;
   },
 
   async getCancellations(limit: number = 50): Promise<CancellationChurnResponse> {
-    const response = await apiClient.get<CancellationChurnResponse>('/analytics/cancellations', {
-      params: { limit },
+    return cachedGet(`analytics/cancellations:${limit}`, async () => {
+      const response = await apiClient.get<CancellationChurnResponse>('/analytics/cancellations', {
+        params: { limit },
+      });
+      return response.data;
     });
-    return response.data;
   },
 
   async getDataQuality(datasetId?: string): Promise<DataQualityResponse> {
-    const params: Record<string, any> = {};
-    if (datasetId) params.dataset_id = datasetId;
-    const response = await apiClient.get<DataQualityResponse>('/analytics/data-quality', {
-      params,
+    return cachedGet(`analytics/data-quality:${datasetId || ''}`, async () => {
+      const params: Record<string, any> = {};
+      if (datasetId) params.dataset_id = datasetId;
+      const response = await apiClient.get<DataQualityResponse>('/analytics/data-quality', {
+        params,
+      });
+      return response.data;
     });
-    return response.data;
   },
 
   // Dataset Lifecycle Endpoints (Phase 1)
@@ -258,6 +307,7 @@ export const apiService = {
       fencing_token: fencingToken,
       dataset_id: datasetId,
     });
+    clearClientAnalyticsCache();
     return response.data;
   },
 
@@ -552,15 +602,19 @@ export const apiService = {
     return response.data;
   },
 
-  // Milestone 17: Private Platform Owner Admin Dashboard APIs (Read-Only)
+  // Milestone 17: Private Platform Owner Admin Dashboard APIs (Read-Only, deduplicated + cached)
   async getPlatformAdminOverview(): Promise<any> {
-    const response = await apiClient.get('/admin/appsmith/overview');
-    return response.data;
+    return cachedGet('admin/overview', async () => {
+      const response = await apiClient.get('/admin/appsmith/overview');
+      return response.data;
+    });
   },
 
   async getPlatformAdminHealth(): Promise<any> {
-    const response = await apiClient.get('/admin/appsmith/health');
-    return response.data;
+    return cachedGet('admin/health', async () => {
+      const response = await apiClient.get('/admin/appsmith/health');
+      return response.data;
+    });
   },
 
   async getPlatformAdminUsers(params: Record<string, any>): Promise<any> {
@@ -584,17 +638,21 @@ export const apiService = {
   },
 
   async getPlatformAdminUploadPreview(uploadId: string, limit: number = 25): Promise<any> {
-    const response = await apiClient.get(`/admin/appsmith/uploads/${encodeURIComponent(uploadId)}/preview`, {
-      params: { limit },
+    return cachedGet(`admin/preview:${uploadId}:${limit}`, async () => {
+      const response = await apiClient.get(`/admin/appsmith/uploads/${encodeURIComponent(uploadId)}/preview`, {
+        params: { limit },
+      });
+      return response.data;
     });
-    return response.data;
   },
 
   async getPlatformAdminAnalytics(tenantId: string = 'TENANT_DEFAULT'): Promise<any> {
-    const response = await apiClient.get('/admin/appsmith/analytics', {
-      params: { tenant_id: tenantId },
+    return cachedGet(`admin/analytics:${tenantId}`, async () => {
+      const response = await apiClient.get('/admin/appsmith/analytics', {
+        params: { tenant_id: tenantId },
+      });
+      return response.data;
     });
-    return response.data;
   },
 
   async getPlatformAdminReports(params: Record<string, any>): Promise<any> {

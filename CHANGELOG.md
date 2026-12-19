@@ -2,6 +2,12 @@
 
 All notable milestones and verified changes for the **Retail Sales BI Analytics Platform** are documented below.
 
+## [Milestone 17C] — Login Simplification & Dashboard Performance Optimization
+- Simplified unified access UI (`LoginModal.tsx`, `AuthRequiredState.tsx`): renamed modal & button heading to `"Sign In"`, removed `"Create New Account"` from the unified modal while preserving the homepage `"Create Account"` button, and retained `"Sign in as User"` and `"Sign in as Admin"` with animated transitions and `"Back"` navigation.
+- Upgraded `backend/app/core/cache.py` (`TenantTTLCache`) with dataset-version-aware keys (`upload_id#fencing_token`), singleflight request coalescing (`get_or_compute`), `900s` default TTL (`ANALYTICS_CACHE_TTL_SECONDS`), customer RFM caching (`GET /api/v1/analytics/customers`), bounded `asyncio.Semaphore(2)` parallelization in `AppsmithAdminService.get_analytics_snapshot`, and background startup prewarming in `backend/app/main.py`.
+- Added client-side tenant-scoped TTL caching + in-flight request deduplication (`cachedGet`, `clearClientAnalyticsCache` in `dashboard/src/services/api.ts`, cleared on `logout` and `/datasets/activate`), React `lazy()` + `Suspense` splitting for inactive tabs and `PlatformAdminDashboard` in `dashboard/src/App.tsx`, and two-stage progressive loading (KPIs first, secondary panels in parallel) in `OverviewTab.tsx`.
+- Added `backend/tests/test_milestone17c_cache_and_auth.py` and verified warm API latency, TypeScript, Vite split bundles, and full pytest suite.
+
 ## [Milestone 17] — Unified Authentication & Private Administrative Dashboard
 - Upgraded unified authentication (`LoginModal.tsx`, `AuthContext.tsx`, `Header.tsx`, `AuthRequiredState.tsx`) on a single URL with three animated entry options (`Sign in as User`, `Create New Account`, `Sign in as Admin`), form reveal only after selection, smooth transitions, and `Back` navigation.
 - Added dedicated Platform Owner login (`POST /api/v1/auth/admin/login`, `GET /api/v1/auth/admin/mfa-status` in `backend/app/api/v1/endpoints/auth.py`), RFC 6238 TOTP MFA (`verify_totp_code` in `backend/app/core/security.py`, `ADMIN_MFA_SECRET`/`ADMIN_MFA_REQUIRED`), and `is_platform_owner`/`mfa_verified` claims enforced server-side in `require_platform_owner`.

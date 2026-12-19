@@ -1,30 +1,33 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { SubTabType } from './types';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CurrencyProvider } from './context/CurrencyContext';
 import { SoundProvider, useSound } from './context/SoundContext';
-import { apiService } from './services/api';
+import { apiService, clearClientAnalyticsCache } from './services/api';
 import { AuroraBackground } from './components/common/AuroraBackground';
+import { LoadingSkeleton } from './components/common/LoadingSkeleton';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { LoginModal } from './components/auth/LoginModal';
 import { OverviewTab } from './components/tabs/OverviewTab';
-import { TrendsTab } from './components/tabs/TrendsTab';
-import { ProductsTab } from './components/tabs/ProductsTab';
-import { CustomersTab } from './components/tabs/CustomersTab';
-import { GeographyTab } from './components/tabs/GeographyTab';
-import { CancellationsTab } from './components/tabs/CancellationsTab';
-import { DataQualityTab } from './components/tabs/DataQualityTab';
-import { SalesViews } from './components/views/SalesViews';
-import { ProductViews } from './components/views/ProductViews';
-import { CustomerViews } from './components/views/CustomerViews';
-import { DataManagementViews } from './components/views/DataManagementViews';
-import { ReportsViews } from './components/views/ReportsViews';
-import { AdminViews } from './components/views/AdminViews';
-import { MachineLearningViews } from './components/views/MachineLearningViews';
-import { AgenticAIViews } from './components/views/AgenticAIViews';
-import { PlatformAdminDashboard } from './components/views/PlatformAdminDashboard';
+
+// Lazy-loaded inactive tabs & admin console so initial shell loads under 1 second
+const TrendsTab = lazy(() => import('./components/tabs/TrendsTab').then((m) => ({ default: m.TrendsTab })));
+const ProductsTab = lazy(() => import('./components/tabs/ProductsTab').then((m) => ({ default: m.ProductsTab })));
+const CustomersTab = lazy(() => import('./components/tabs/CustomersTab').then((m) => ({ default: m.CustomersTab })));
+const GeographyTab = lazy(() => import('./components/tabs/GeographyTab').then((m) => ({ default: m.GeographyTab })));
+const CancellationsTab = lazy(() => import('./components/tabs/CancellationsTab').then((m) => ({ default: m.CancellationsTab })));
+const DataQualityTab = lazy(() => import('./components/tabs/DataQualityTab').then((m) => ({ default: m.DataQualityTab })));
+const SalesViews = lazy(() => import('./components/views/SalesViews').then((m) => ({ default: m.SalesViews })));
+const ProductViews = lazy(() => import('./components/views/ProductViews').then((m) => ({ default: m.ProductViews })));
+const CustomerViews = lazy(() => import('./components/views/CustomerViews').then((m) => ({ default: m.CustomerViews })));
+const DataManagementViews = lazy(() => import('./components/views/DataManagementViews').then((m) => ({ default: m.DataManagementViews })));
+const ReportsViews = lazy(() => import('./components/views/ReportsViews').then((m) => ({ default: m.ReportsViews })));
+const AdminViews = lazy(() => import('./components/views/AdminViews').then((m) => ({ default: m.AdminViews })));
+const MachineLearningViews = lazy(() => import('./components/views/MachineLearningViews').then((m) => ({ default: m.MachineLearningViews })));
+const AgenticAIViews = lazy(() => import('./components/views/AgenticAIViews').then((m) => ({ default: m.AgenticAIViews })));
+const PlatformAdminDashboard = lazy(() => import('./components/views/PlatformAdminDashboard').then((m) => ({ default: m.PlatformAdminDashboard })));
 
 const DashboardContent: React.FC = () => {
   const { isAuthenticated, user, isLoginModalOpen, openLoginModal, closeLoginModal } = useAuth();
@@ -68,6 +71,7 @@ const DashboardContent: React.FC = () => {
   }, [isAuthenticated]);
 
   const handleRefresh = () => {
+    clearClientAnalyticsCache();
     setIsRefreshing(true);
     setRefreshTrigger((prev) => prev + 1);
     setTimeout(() => {
@@ -172,31 +176,33 @@ const DashboardContent: React.FC = () => {
           />
 
           <main className="flex-1 overflow-y-auto">
-            {isPlatformOwner && showAdminConsole ? (
-              <PlatformAdminDashboard onExitAdmin={() => setShowAdminConsole(false)} />
-            ) : (
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={`${activeTab}-${isAuthenticated ? 'auth' : 'guest'}`}
-                  initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={shouldReduceMotion ? undefined : { opacity: 0, y: -8 }}
-                  transition={{ type: 'spring', stiffness: 320, damping: 28, mass: 0.75 }}
-                >
-                  {isPlatformOwner && (
-                    <div className="px-6 pt-4">
-                      <button
-                        onClick={() => setShowAdminConsole(true)}
-                        className="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-sm cursor-pointer"
-                      >
-                        Open Private Admin Dashboard
-                      </button>
-                    </div>
-                  )}
-                  {renderActiveTab()}
-                </motion.div>
-              </AnimatePresence>
-            )}
+            <Suspense fallback={<LoadingSkeleton rows={6} className="p-6" />}>
+              {isPlatformOwner && showAdminConsole ? (
+                <PlatformAdminDashboard onExitAdmin={() => setShowAdminConsole(false)} />
+              ) : (
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={`${activeTab}-${isAuthenticated ? 'auth' : 'guest'}`}
+                    initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={shouldReduceMotion ? undefined : { opacity: 0, y: -8 }}
+                    transition={{ type: 'spring', stiffness: 320, damping: 28, mass: 0.75 }}
+                  >
+                    {isPlatformOwner && (
+                      <div className="px-6 pt-4">
+                        <button
+                          onClick={() => setShowAdminConsole(true)}
+                          className="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-sm cursor-pointer"
+                        >
+                          Open Private Admin Dashboard
+                        </button>
+                      </div>
+                    )}
+                    {renderActiveTab()}
+                  </motion.div>
+                </AnimatePresence>
+              )}
+            </Suspense>
           </main>
         </div>
       </div>

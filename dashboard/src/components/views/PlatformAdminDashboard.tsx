@@ -37,7 +37,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { apiService } from '../../services/api';
+import { apiService, clearClientAnalyticsCache } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useSound } from '../../context/SoundContext';
 import { AnimatedCounter } from '../common/AnimatedCounter';
@@ -327,6 +327,7 @@ export const PlatformAdminDashboard: React.FC<{ onExitAdmin?: () => void }> = ({
             <button
               onClick={() => {
                 playSound('click');
+                clearClientAnalyticsCache();
                 setAutoRefreshSec(30);
                 fetchActiveModuleData(true);
               }}

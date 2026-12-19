@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { TenantDirectoryItem, User } from '../types';
-import { apiService } from '../services/api';
+import { apiService, clearClientAnalyticsCache } from '../services/api';
 
 export type AuthModalMode = 'menu' | 'login' | 'register' | 'admin';
 
@@ -86,6 +86,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const logout = () => {
+    clearClientAnalyticsCache();
     setToken(null);
     setUser(null);
     localStorage.removeItem('retail_bi_token');

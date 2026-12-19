@@ -2,7 +2,7 @@
 
 **Last Verified Date:** 2026-12-19  
 **Active Branch:** `main` (`https://github.com/Suri1107/Retail-Sales-BI-Analytics.git`)  
-**Current Milestone:** Milestone 17 Complete — Unified Auth & 8-Module Private Admin Dashboard Verified (`154` backend tests, MFA + server RBAC, `tsc --noEmit` exit `0`, `vite build`)
+**Current Milestone:** Milestone 17C Complete — Login Simplification & Dashboard Performance Optimization Verified (`155` backend tests, lazy-split Vite build, sub-10ms warm APIs)
 
 ---
 
@@ -31,9 +31,10 @@
 | **Tenant+** | 5-Region Tenant Provisioning & Signup Fix | Complete | Migration `009` + `GET /api/v1/auth/tenants` synced all 6 active DB tenants (`TENANT_DEFAULT`, `TENANT_APAC`, `TENANT_EUR`, `TENANT_US`, `TENANT_SA`, `TENANT_MEA`) with `Header`, `LoginModal` & `AdminViews`; live signup, login & strict Gold RLS verified across all 5 regions |
 | **M16** | Private Customer Workspaces | Complete | Auto-provisioned private `WS_*` workspaces on signup (`OPERATOR` owner without global `ADMIN`), workspace-scoped `require_workspace_owner_or_roles`, empty workspace onboarding, fixed `sp_validate_and_prepare_manifest` 5-arg call, live 2-customer same-region E2E isolation verified (`150` tests) |
 | **M17** | Unified Auth & Private Admin Dashboard | Complete | 3-option animated `LoginModal` (`User` / `Create Account` / `Admin` + `Back`), `POST /auth/admin/login` with TOTP MFA & `require_platform_owner`, full 8-module `PlatformAdminDashboard` (30s auto-refresh, dark/light theme, CSV export, schema preview, `runtime_metrics`) + Appsmith artifacts (`154` tests) |
+| **M17C** | Login Simplification & Performance | Complete | Simplified `Sign In` modal (`Sign in as User` / `Sign in as Admin`), dataset-version-aware `TenantTTLCache` + singleflight + `900s` TTL + startup prewarm, React `lazy()` tab splitting, progressive KPI-first `OverviewTab`, client TTL deduplication (`155` tests) |
 
 ## 2. Verified Integrity & Test Snapshot
-- **Backend Test Suite (`pytest backend/tests/`):** `154 passed` (`4` tests in `test_appsmith_admin.py` including MFA & `runtime_metrics`)
+- **Backend Test Suite (`pytest backend/tests/`):** `155 passed` (`1` new cache/singleflight test in `test_milestone17c_cache_and_auth.py`)
 - **Frontend TypeScript (`tsc --noEmit`):** Exit code `0` (zero errors)
 - **Frontend Production Build (`vite build`):** `2,437` modules transformed cleanly
 - **Live E2E Readiness Check (`scratch/verify_milestone15_live.py`):** Verified `/health/live`, `/health/ready`, `HTTP 403` blocked-tenant enforcement, `/analytics/overview` cache (`27,068ms` cold -> `3.7ms` warm), Gold baseline (`541,909` staged, `32` quarantined), and unchanged inactive pending ML models (`MDL_PURC_066F4C22AE`, `MDL_PROD_289B3943D6`)

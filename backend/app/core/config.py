@@ -112,7 +112,7 @@ class Settings(BaseSettings):
     # Production Readiness, Logging, Rate Limiting & Caching (Milestone 15)
     LOG_LEVEL: str = "INFO"
     ENABLE_DOCS: bool = True
-    ANALYTICS_CACHE_TTL_SECONDS: int = 60
+    ANALYTICS_CACHE_TTL_SECONDS: int = 900
     AUTH_RATE_LIMIT_MAX_ATTEMPTS: int = 10
     AUTH_RATE_LIMIT_WINDOW_SECONDS: int = 300
 

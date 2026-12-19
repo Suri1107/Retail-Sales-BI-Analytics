@@ -234,10 +234,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
                         <ShieldCheck className="w-6 h-6" />
                       </div>
                       <h2 className="text-lg font-bold text-slate-900 tracking-tight">
-                        Retail BI Unified Access
+                        Sign In
                       </h2>
                       <p className="text-xs text-slate-500 mt-1">
-                        Choose an access mode below to reveal the authentication form
+                        Select your access portal below
                       </p>
                     </div>
 
@@ -261,27 +261,6 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
                           </div>
                         </div>
                         <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#2855B8] group-hover:translate-x-0.5 transition-all" />
-                      </motion.button>
-
-                      <motion.button
-                        type="button"
-                        whileHover={shouldReduceMotion ? undefined : { y: -2 }}
-                        whileTap={shouldReduceMotion ? undefined : { scale: 0.99 }}
-                        onClick={() => switchMode('register')}
-                        className="w-full p-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-emerald-50/60 hover:border-emerald-300 text-left transition-all flex items-center justify-between group cursor-pointer"
-                      >
-                        <div className="flex items-center gap-3.5">
-                          <div className="w-10 h-10 rounded-xl bg-[#2855B8] text-white flex items-center justify-center shadow-sm">
-                            <UserPlus className="w-4 h-4" />
-                          </div>
-                          <div>
-                            <div className="text-sm font-bold text-slate-900">Create New Account</div>
-                            <div className="text-[11px] text-slate-500">
-                              Provision a new isolated workspace for your retail data
-                            </div>
-                          </div>
-                        </div>
-                        <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-600 group-hover:translate-x-0.5 transition-all" />
                       </motion.button>
 
                       <motion.button
