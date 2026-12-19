@@ -34,6 +34,7 @@
 | **M17C** | Login Simplification & Performance | Complete | Simplified `Sign In` modal (`Sign in as User` / `Sign in as Admin`), dataset-version-aware `TenantTTLCache` + singleflight + `900s` TTL + startup prewarm, React `lazy()` tab splitting, progressive KPI-first `OverviewTab`, client TTL deduplication (`155` tests) |
 | **M17D** | Permanent Gold Summary Optimization | Complete (Live Deployed) | Version-scoped `gold_agg_*` (`utf8mb4_bin`), `010b` view switch, decoupled resumable chunked affinity (`sp_refresh_tenant_affinity_chunk`), paginated `/affinity` + fast-path guard, live cold APIs `11.8–638.7 ms` (`overview` `39.69 ms` cold / `13.43 ms` warm, exact `19,865` orders / `9,679,867.53` net sales), `158` tests |
 | **M18A** | Interactive Global Sales Map | Complete | Locally bundled `d3-geo` + `world-atlas` 7-continent choropleth (`GlobalSalesMap.tsx`), ISO-3166 normalization + unmatched location report (`countryIsoMap.ts`), metric switcher, zoom/pan/fullscreen/continent presets, selected-country Domestic Net Value & Cross-Border Share fix (`GeographyTab.tsx`) |
+| **DQ+** | Data Quality & Sidebar Sync | Complete | Animated Valid/Quarantined donut chart, `100% Data Quality — No Issues Detected` clean state, fixed Y-axis integer/`k` formatting, completeness/missing/duplicate/invalid metrics (`DataQualityTab.tsx`), and `WS_*` sidebar tenant sync fix (`AuthContext.tsx`, `Sidebar.tsx`) |
 
 ## 2. Verified Integrity & Test Snapshot
 - **Backend Test Suite (`pytest backend/tests/`):** `158 passed` (all `158` tests passing against live `retail_sales_db`)

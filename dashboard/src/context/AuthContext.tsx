@@ -112,6 +112,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         if (!mounted || !resp?.items?.length) return;
         setAvailableTenants(resp.items);
         setTenantIdState((current) => {
+          // Never overwrite private customer workspace (WS_*) with public directory fallback
+          if (current && current.startsWith('WS_')) {
+            return current;
+          }
           const valid = resp.items.some((t) => t.tenant_id === current);
           if (!valid) {
             const fallback = resp.items[0].tenant_id;

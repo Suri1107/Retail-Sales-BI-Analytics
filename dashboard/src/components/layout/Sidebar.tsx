@@ -142,7 +142,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   mobileOpen = false,
   onMobileClose,
 }) => {
-  const { tenantId } = useAuth();
+  const { tenantId, user } = useAuth();
+  const displayTenantId = user?.tenant_id?.startsWith('WS_') ? user.tenant_id : (tenantId || 'TENANT_DEFAULT');
   const shouldReduceMotion = useReducedMotion();
   const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
   
@@ -315,7 +316,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
               <div className="text-xs font-semibold text-white truncate flex items-center gap-1.5 font-mono mt-0.5">
                 <span className="w-2 h-2 rounded-full bg-[#10B981]" />
-                {tenantId || 'TENANT_DEFAULT'}
+                {displayTenantId}
               </div>
             </div>
           </div>

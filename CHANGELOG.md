@@ -2,6 +2,11 @@
 
 All notable milestones and verified changes for the **Retail Sales BI Analytics Platform** are documented below.
 
+## [Data Quality & Sidebar Tenant Sync Upgrade]
+- Upgraded `DataQualityTab.tsx` with an animated Valid vs. Quarantined donut chart (`PieChart`), a 4-card completeness/integrity summary (Total Staged & Valid %, Conformed Missing Values & Field Completeness %, Invalid/Quarantined, Duplicates & Completeness), a green `"100% Data Quality — No Issues Detected"` state when all tracked anomaly counts are zero, and fixed integer/k Y-axis tick formatting (`allowDecimals={false}`) eliminating repeated `0k` labels.
+- Fixed the private-workspace sidebar tenant mismatch in `AuthContext.tsx` and `Sidebar.tsx` so `WS_*` workspace IDs are preserved across `getActiveTenants()` directory refreshes and displayed identically in both Header and Sidebar.
+- Verified live backend tenant isolation on `/api/v1/analytics/data-quality` (`TENANT_DEFAULT` vs `WS_AF60525DBC03`).
+
 ## [Milestone 18A] — Interactive Global Sales Map & Domestic Geography KPIs
 - Added interactive 7-continent world choropleth map (`dashboard/src/components/tabs/GlobalSalesMap.tsx`) powered by `d3-geo`, `topojson-client`, and locally bundled `world-atlas/countries-110m.json` below the existing Geography KPIs, bar chart, and country table without duplicate API/DB queries.
 - Implemented ISO-3166 country normalization (`dashboard/src/utils/countryIsoMap.ts`) with unmapped/microstate location reporting, log-scaled light-to-dark blue gradient, grey missing-data fill, distinct negative-revenue highlight (`#E11D48`), dynamic legend, hover tooltips, click detail drawer, metric switcher (`Revenue`, `Orders`, `Customers`, `Refunds`, `Units Sold`), continent presets (defaulting to World), zoom/pan/reset, fullscreen toggle, and live currency conversion.

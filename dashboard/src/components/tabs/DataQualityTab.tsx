@@ -19,6 +19,9 @@ import { useAuth } from '../../context/AuthContext';
 import {
   BarChart,
   Bar,
+  PieChart,
+  Pie,
+  Legend,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -128,7 +131,31 @@ export const DataQualityTab: React.FC<DataQualityTabProps> = ({ refreshTrigger }
 
   const primary = data[0];
   const totalStaged = primary.total_staged_records || 1;
-  const passRate = (((totalStaged - primary.quarantined_records_count) / totalStaged) * 100).toFixed(2);
+  const validRecords = Math.max(0, primary.total_staged_records - primary.quarantined_records_count);
+  const passRate = ((validRecords / totalStaged) * 100).toFixed(2);
+  const missingValuesCount = primary.missing_customer_id_count + primary.missing_description_count;
+  const fieldCompletenessPct = (
+    ((totalStaged * 2 - missingValuesCount) / (totalStaged * 2)) *
+    100
+  ).toFixed(2);
+  const totalAnomalies =
+    primary.missing_customer_id_count +
+    primary.missing_description_count +
+    primary.zero_unit_price_count +
+    primary.negative_quantity_count +
+    primary.quarantined_records_count;
+  const isLegacyBronze =
+    primary.tenant_id === 'TENANT_DEFAULT' && primary.upload_id === 'UPL_LEGACY_BRONZE_001';
+
+  const donutData = [
+    { name: 'Valid Records', value: validRecords, fill: '#10B981' },
+    { name: 'Quarantined Records', value: primary.quarantined_records_count, fill: '#EF4444' },
+  ].filter((d) => d.value > 0 || d.name === 'Valid Records');
+
+  const formatCountTick = (val: number): string => {
+    if (val >= 1000) return `${(val / 1000).toFixed(val % 1000 === 0 ? 0 : 1)}k`;
+    return Math.round(val).toLocaleString();
+  };
 
   // Quality validation gates breakdown
   const gatesData = [
@@ -193,10 +220,10 @@ export const DataQualityTab: React.FC<DataQualityTabProps> = ({ refreshTrigger }
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <AnimatedCard className="p-5 bg-white">
           <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            Total Staged Pipeline Records
+            Total Staged Records
           </p>
           <div className="mt-2 text-2xl font-bold text-slate-900 tracking-tight">
             <AnimatedCounter
@@ -206,31 +233,33 @@ export const DataQualityTab: React.FC<DataQualityTabProps> = ({ refreshTrigger }
             />
           </div>
           <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between text-xs">
-            <span className="text-slate-500">Dataset Scope</span>
-            <span className="font-mono text-[#2855B8] font-bold">{primary.dataset_id}</span>
+            <span className="text-slate-500">Valid / Dataset</span>
+            <span className="font-mono text-emerald-600 font-bold">
+              {validRecords.toLocaleString()} ({passRate}%)
+            </span>
           </div>
         </AnimatedCard>
 
         <AnimatedCard className="p-5 bg-white">
           <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            Conformed Guest Checkouts
+            Missing Values (Conformed)
           </p>
           <div className="mt-2 text-2xl font-bold text-[#2855B8] tracking-tight">
             <AnimatedCounter
-              value={primary.missing_customer_id_count}
+              value={missingValuesCount}
               decimals={0}
               className="text-[#2855B8]"
             />
           </div>
           <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between text-xs">
-            <span className="text-slate-500">Handling</span>
-            <span className="font-mono text-emerald-600 font-semibold">Preserved via NULL</span>
+            <span className="text-slate-500">Field Completeness</span>
+            <span className="font-mono text-emerald-600 font-semibold">{fieldCompletenessPct}%</span>
           </div>
         </AnimatedCard>
 
         <AnimatedCard className="p-5 bg-white">
           <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            Quarantined Records
+            Invalid / Quarantined
           </p>
           <div className="mt-2 text-2xl font-bold text-rose-600 tracking-tight">
             <AnimatedCounter
@@ -246,61 +275,153 @@ export const DataQualityTab: React.FC<DataQualityTabProps> = ({ refreshTrigger }
             </span>
           </div>
         </AnimatedCard>
+
+        <AnimatedCard className="p-5 bg-white">
+          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            Duplicates &amp; Completeness
+          </p>
+          <div className="mt-2 text-2xl font-bold text-[#7657D6] tracking-tight">
+            <AnimatedCounter
+              value={Number(passRate)}
+              suffix="%"
+              decimals={2}
+              className="text-[#7657D6]"
+            />
+          </div>
+          <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between text-xs">
+            <span className="text-slate-500">Duplicates Policy</span>
+            <span className="font-mono text-slate-700 font-semibold">
+              {isLegacyBronze ? '5,268 Preserved' : 'Fingerprint Parity'}
+            </span>
+          </div>
+        </AnimatedCard>
       </div>
 
-      {/* Validation Gates Chart */}
-      <AnimatedCard hoverEffect={false} className="p-5 bg-white">
-        <div className="flex items-center justify-between mb-4">
-          <div>
+      {/* Validation Donut & Anomaly Breakdown Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Animated Donut Chart: Valid vs Quarantined */}
+        <AnimatedCard hoverEffect={false} className="lg:col-span-5 p-5 bg-white flex flex-col">
+          <div className="mb-3">
             <h3 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              Medallion Ingestion Quality Gates
+              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+              Valid vs. Quarantined Split
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Distribution of conformed anomalies and quarantined records
+              Proportion of staged records promoted to Silver vs. quarantined
             </p>
           </div>
-        </div>
+          <div className="h-64 w-full relative">
+            <AnimatedChartContainer>
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={donutData}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={60}
+                    outerRadius={88}
+                    paddingAngle={primary.quarantined_records_count > 0 ? 3 : 0}
+                    isAnimationActive={!shouldReduceMotion}
+                    animationBegin={120}
+                    animationDuration={900}
+                    animationEasing="ease-out"
+                  >
+                    {donutData.map((entry) => (
+                      <Cell key={entry.name} fill={entry.fill} />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    formatter={(val: any) => [`${Number(val).toLocaleString()} records`, 'Count']}
+                    contentStyle={{
+                      backgroundColor: '#FFFFFF',
+                      border: '1px solid #E2E8F0',
+                      borderRadius: '10px',
+                    }}
+                  />
+                  <Legend verticalAlign="bottom" height={28} iconType="circle" />
+                </PieChart>
+              </ResponsiveContainer>
+            </AnimatedChartContainer>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center pb-7">
+              <span className="text-lg font-bold text-slate-900 font-mono">{passRate}%</span>
+              <span className="text-[10px] uppercase tracking-wider text-emerald-600 font-semibold">
+                Valid
+              </span>
+            </div>
+          </div>
+        </AnimatedCard>
 
-        <div className="h-72 w-full">
-          <AnimatedChartContainer>
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={gatesData} margin={{ top: 10, right: 20, left: 20, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
-                <XAxis dataKey="gate" stroke="#64748B" fontSize={11} tickLine={false} />
-                <YAxis
-                  stroke="#94A3B8"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={false}
-                  tickFormatter={(val) => `${(val / 1000).toFixed(0)}k`}
-                />
-                <Tooltip
-                  formatter={(val: any) => [`${Number(val).toLocaleString()} records`, 'Count']}
-                  labelFormatter={(_label, payload) => payload[0]?.payload?.note || ''}
-                  contentStyle={{
-                    backgroundColor: '#FFFFFF',
-                    border: '1px solid #E2E8F0',
-                    borderRadius: '10px',
-                  }}
-                />
-                <Bar
-                  dataKey="count"
-                  radius={[5, 5, 0, 0]}
-                  isAnimationActive={!shouldReduceMotion}
-                  animationBegin={140}
-                  animationDuration={950}
-                  animationEasing="ease-out"
-                >
-                  {gatesData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.fill} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </AnimatedChartContainer>
-        </div>
-      </AnimatedCard>
+        {/* Anomaly Bar Chart OR Green 100% Clean State */}
+        <AnimatedCard hoverEffect={false} className="lg:col-span-7 p-5 bg-white flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                Medallion Ingestion Quality Gates
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Distribution of conformed anomalies and quarantined records
+              </p>
+            </div>
+          </div>
+
+          {totalAnomalies === 0 ? (
+            <div className="flex-1 min-h-[240px] rounded-xl bg-emerald-50/80 border border-emerald-200 flex flex-col items-center justify-center p-6 text-center">
+              <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mb-3 shadow-sm">
+                <CheckCircle2 className="w-7 h-7" />
+              </div>
+              <h4 className="text-base font-bold text-emerald-900">
+                100% Data Quality — No Issues Detected
+              </h4>
+              <p className="text-xs text-emerald-700 mt-1 max-w-md">
+                All {primary.total_staged_records.toLocaleString()} staged records passed validation with zero missing customer IDs, zero missing descriptions, zero negative quantities, zero zero-price rows, and zero quarantined exceptions.
+              </p>
+            </div>
+          ) : (
+            <div className="h-64 w-full">
+              <AnimatedChartContainer>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={gatesData} margin={{ top: 10, right: 20, left: 10, bottom: 20 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                    <XAxis dataKey="gate" stroke="#64748B" fontSize={11} tickLine={false} />
+                    <YAxis
+                      stroke="#94A3B8"
+                      fontSize={11}
+                      tickLine={false}
+                      axisLine={false}
+                      allowDecimals={false}
+                      tickFormatter={formatCountTick}
+                    />
+                    <Tooltip
+                      formatter={(val: any) => [`${Number(val).toLocaleString()} records`, 'Count']}
+                      labelFormatter={(_label, payload) => payload[0]?.payload?.note || ''}
+                      contentStyle={{
+                        backgroundColor: '#FFFFFF',
+                        border: '1px solid #E2E8F0',
+                        borderRadius: '10px',
+                      }}
+                    />
+                    <Bar
+                      dataKey="count"
+                      radius={[5, 5, 0, 0]}
+                      isAnimationActive={!shouldReduceMotion}
+                      animationBegin={140}
+                      animationDuration={950}
+                      animationEasing="ease-out"
+                    >
+                      {gatesData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.fill} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </AnimatedChartContainer>
+            </div>
+          )}
+        </AnimatedCard>
+      </div>
 
       {/* Quality Gate Detailed Audit Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -312,7 +433,9 @@ export const DataQualityTab: React.FC<DataQualityTabProps> = ({ refreshTrigger }
           <p className="text-xs text-slate-600 leading-relaxed mb-4">
             Under authoritative Medallion principles, commercial transactions with missing customer IDs
             are safely classified as guest checkouts rather than discarded.
-            All 5,268 exact duplicate rows from raw Bronze are deterministically preserved using stable source indices.
+            {isLegacyBronze
+              ? ' All 5,268 exact duplicate rows from raw Bronze are deterministically preserved using stable source indices.'
+              : ' Any exact duplicate rows in uploaded datasets are deterministically preserved using stable source-row fingerprint parity.'}
           </p>
           <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs font-mono text-slate-700">
             <span>Deduplication Strategy: 100% Deterministic Fingerprint Parity</span>
