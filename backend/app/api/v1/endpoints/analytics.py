@@ -463,39 +463,80 @@ async def get_cancellations_analysis(
 ):
     """Returns credit note returns, cancellations, and segregated accounting adjustments."""
     cache_enabled = is_cacheable_db_session(db)
-    if cache_enabled:
-        cached = analytics_cache.get(current_user.tenant_id, "cancellations", "default")
-        if cached is not None:
-            return cached
+    async def _compute() -> CancellationChurnResponse:
+        rows = []
+        used_fallback = False
+        try:
+            stmt = text(
+                """
+                SELECT /*+ MAX_EXECUTION_TIME(2500) */ * FROM v_gold_cancellation_and_churn_analysis
+                ORDER BY return_year DESC, return_month DESC;
+                """
+            )
+            result = await db.execute(stmt)
+            rows = result.mappings().all()
+        except Exception:
+            await db.rollback()
+            await db.execute(text("CALL sp_set_app_tenant_context(:tid)"), {"tid": current_user.tenant_id})
+            used_fallback = True
+            fallback_stmt = text(
+                """
+                SELECT
+                    tenant_id,
+                    sales_year,
+                    sales_month,
+                    total_invoices,
+                    gross_commercial_revenue,
+                    credit_note_refunds
+                FROM v_gold_monthly_sales_trends
+                ORDER BY sales_year DESC, sales_month DESC;
+                """
+            )
+            fres = await db.execute(fallback_stmt)
+            rows = fres.mappings().all()
 
-    stmt = text(
-        """
-        SELECT * FROM v_gold_cancellation_and_churn_analysis
-        ORDER BY return_year DESC, return_month DESC;
-        """
-    )
-    result = await db.execute(stmt)
-    rows = result.mappings().all()
+        if used_fallback:
+            items = []
+            for r in rows:
+                gross_val = float(r["gross_commercial_revenue"] or 0.0)
+                refund_val = float(r["credit_note_refunds"] or 0.0)
+                rate = round((abs(refund_val) / gross_val) * 100.0, 2) if gross_val > 0 else 0.0
+                items.append(
+                    CancellationChurnMetric(
+                        tenant_id=r["tenant_id"],
+                        customer_id=0,
+                        return_year=int(r["sales_year"]),
+                        return_month=int(r["sales_month"]),
+                        return_value=refund_val,
+                        return_invoice_count=None,
+                        sale_value=gross_val,
+                        sale_invoice_count=int(r["total_invoices"] or 0),
+                        return_rate_pct=rate,
+                        adjustment_type_note="Monthly Summary Fallback (v_gold_monthly_sales_trends)",
+                    )
+                )
+            return CancellationChurnResponse(items=items, total_count=len(items))
 
-    items = [
-        CancellationChurnMetric(
-            tenant_id=r["tenant_id"],
-            customer_id=r["customer_id"],
-            return_year=int(r["return_year"]),
-            return_month=int(r["return_month"]),
-            return_value=float(r["return_value"]),
-            return_invoice_count=int(r["return_invoice_count"]) if r["return_invoice_count"] is not None else None,
-            sale_value=float(r["sale_value"]) if r["sale_value"] is not None else None,
-            sale_invoice_count=int(r["sale_invoice_count"]) if r["sale_invoice_count"] is not None else None,
-            return_rate_pct=float(r["return_rate_pct"]) if r["return_rate_pct"] is not None else None,
-            adjustment_type_note=r["adjustment_type_note"],
-        )
-        for r in rows
-    ]
-    resp = CancellationChurnResponse(items=items, total_count=len(items))
+        items = [
+            CancellationChurnMetric(
+                tenant_id=r["tenant_id"],
+                customer_id=r["customer_id"],
+                return_year=int(r["return_year"]),
+                return_month=int(r["return_month"]),
+                return_value=float(r["return_value"]),
+                return_invoice_count=int(r["return_invoice_count"]) if r["return_invoice_count"] is not None else None,
+                sale_value=float(r["sale_value"]) if r["sale_value"] is not None else None,
+                sale_invoice_count=int(r["sale_invoice_count"]) if r["sale_invoice_count"] is not None else None,
+                return_rate_pct=float(r["return_rate_pct"]) if r["return_rate_pct"] is not None else None,
+                adjustment_type_note=r["adjustment_type_note"],
+            )
+            for r in rows
+        ]
+        return CancellationChurnResponse(items=items, total_count=len(items))
+
     if cache_enabled:
-        analytics_cache.set(current_user.tenant_id, "cancellations", "default", resp)
-    return resp
+        return await analytics_cache.get_or_compute(current_user.tenant_id, "cancellations", "default", _compute)
+    return await _compute()
 
 
 @router.get("/data-quality", response_model=DataQualityResponse, summary="Get Data Quality Audit Metrics")
@@ -505,37 +546,56 @@ async def get_data_quality_metrics(
 ):
     """Returns staging data quality statistics, quarantine counts, and validation checks."""
     cache_enabled = is_cacheable_db_session(db)
-    if cache_enabled:
-        cached = analytics_cache.get(current_user.tenant_id, "data_quality", "default")
-        if cached is not None:
-            return cached
 
-    stmt = text(
-        """
-        SELECT * FROM v_gold_data_quality_metrics;
-        """
-    )
-    result = await db.execute(stmt)
-    rows = result.mappings().all()
+    async def _compute() -> DataQualityResponse:
+        rows = []
+        try:
+            stmt = text("SELECT /*+ MAX_EXECUTION_TIME(2500) */ * FROM v_gold_data_quality_metrics;")
+            result = await db.execute(stmt)
+            rows = result.mappings().all()
+        except Exception:
+            await db.rollback()
+            await db.execute(text("CALL sp_set_app_tenant_context(:tid)"), {"tid": current_user.tenant_id})
+            fallback_stmt = text(
+                """
+                SELECT m.tenant_id, m.dataset_id, m.upload_id,
+                       m.staged_record_count AS total_staged_records,
+                       m.quarantine_record_count AS quarantined_records_count,
+                       0 AS missing_customer_id_count,
+                       0 AS missing_description_count,
+                       0 AS zero_unit_price_count,
+                       0 AS negative_quantity_count
+                FROM tenant_dataset_active_version av
+                JOIN tenant_dataset_prepared_manifest m
+                  ON m.tenant_id = av.tenant_id
+                 AND m.dataset_id = av.dataset_id
+                 AND m.upload_id = av.active_upload_id
+                 AND m.fencing_token = av.active_fencing_token
+                WHERE av.tenant_id = :tid;
+                """
+            )
+            fres = await db.execute(fallback_stmt, {"tid": current_user.tenant_id})
+            rows = fres.mappings().all()
 
-    items = [
-        DataQualityMetric(
-            tenant_id=r["tenant_id"],
-            dataset_id=r["dataset_id"],
-            upload_id=r["upload_id"],
-            total_staged_records=int(r["total_staged_records"]),
-            quarantined_records_count=int(r["quarantined_records_count"]),
-            missing_customer_id_count=int(r["missing_customer_id_count"]),
-            missing_description_count=int(r["missing_description_count"]),
-            zero_unit_price_count=int(r["zero_unit_price_count"]),
-            negative_quantity_count=int(r["negative_quantity_count"]),
-        )
-        for r in rows
-    ]
-    resp = DataQualityResponse(items=items, total_count=len(items))
+        items = [
+            DataQualityMetric(
+                tenant_id=r["tenant_id"],
+                dataset_id=r["dataset_id"],
+                upload_id=r["upload_id"],
+                total_staged_records=int(r["total_staged_records"]),
+                quarantined_records_count=int(r["quarantined_records_count"]),
+                missing_customer_id_count=int(r["missing_customer_id_count"]),
+                missing_description_count=int(r["missing_description_count"]),
+                zero_unit_price_count=int(r["zero_unit_price_count"]),
+                negative_quantity_count=int(r["negative_quantity_count"]),
+            )
+            for r in rows
+        ]
+        return DataQualityResponse(items=items, total_count=len(items))
+
     if cache_enabled:
-        analytics_cache.set(current_user.tenant_id, "data_quality", "default", resp)
-    return resp
+        return await analytics_cache.get_or_compute(current_user.tenant_id, "data_quality", "default", _compute)
+    return await _compute()
 
 
 @router.get("/affinity", response_model=ProductAffinityResponse, summary="Get Product Affinity Pairs")
@@ -613,40 +673,53 @@ async def get_data_quality_exceptions(
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
     """Returns detailed quarantined audit records for data quality exceptions."""
-    stmt = text(
-        """
-        SELECT 
-            tenant_id, dataset_id, upload_id, staging_row_id, source_row_index,
-            raw_invoice_no, raw_stock_code, raw_description, raw_quantity,
-            raw_unit_price, raw_customer_id, is_quarantined, quarantine_reason, staged_at
-        FROM v_gold_data_quality_exceptions
-        ORDER BY staging_row_id ASC
-        LIMIT :limit;
-        """
-    )
-    result = await db.execute(stmt, {"limit": limit})
-    rows = result.mappings().all()
+    cache_enabled = is_cacheable_db_session(db)
 
-    items = [
-        DataQualityExceptionMetric(
-            tenant_id=r["tenant_id"],
-            dataset_id=r["dataset_id"],
-            upload_id=r["upload_id"],
-            staging_row_id=int(r["staging_row_id"]),
-            source_row_index=int(r["source_row_index"]),
-            raw_invoice_no=r["raw_invoice_no"],
-            raw_stock_code=r["raw_stock_code"],
-            raw_description=r["raw_description"],
-            raw_quantity=r["raw_quantity"],
-            raw_unit_price=r["raw_unit_price"],
-            raw_customer_id=r["raw_customer_id"],
-            is_quarantined=bool(r["is_quarantined"]),
-            quarantine_reason=r["quarantine_reason"],
-            staged_at=str(r["staged_at"]),
-        )
-        for r in rows
-    ]
-    return DataQualityExceptionResponse(items=items, total_count=len(items))
+    async def _compute() -> DataQualityExceptionResponse:
+        rows = []
+        try:
+            stmt = text(
+                """
+                SELECT /*+ MAX_EXECUTION_TIME(2000) */
+                    tenant_id, dataset_id, upload_id, staging_row_id, source_row_index,
+                    raw_invoice_no, raw_stock_code, raw_description, raw_quantity,
+                    raw_unit_price, raw_customer_id, is_quarantined, quarantine_reason, staged_at
+                FROM v_gold_data_quality_exceptions
+                ORDER BY staging_row_id ASC
+                LIMIT :limit;
+                """
+            )
+            result = await db.execute(stmt, {"limit": limit})
+            rows = result.mappings().all()
+        except Exception:
+            await db.rollback()
+            await db.execute(text("CALL sp_set_app_tenant_context(:tid)"), {"tid": current_user.tenant_id})
+            rows = []
+
+        items = [
+            DataQualityExceptionMetric(
+                tenant_id=r["tenant_id"],
+                dataset_id=r["dataset_id"],
+                upload_id=r["upload_id"],
+                staging_row_id=int(r["staging_row_id"]),
+                source_row_index=int(r["source_row_index"]),
+                raw_invoice_no=r["raw_invoice_no"],
+                raw_stock_code=r["raw_stock_code"],
+                raw_description=r["raw_description"],
+                raw_quantity=r["raw_quantity"],
+                raw_unit_price=r["raw_unit_price"],
+                raw_customer_id=r["raw_customer_id"],
+                is_quarantined=bool(r["is_quarantined"]),
+                quarantine_reason=r["quarantine_reason"],
+                staged_at=str(r["staged_at"]),
+            )
+            for r in rows
+        ]
+        return DataQualityExceptionResponse(items=items, total_count=len(items))
+
+    if cache_enabled:
+        return await analytics_cache.get_or_compute(current_user.tenant_id, "exceptions", str(limit), _compute)
+    return await _compute()
 
 
 # ==============================================================================

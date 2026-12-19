@@ -23,13 +23,17 @@ async def _prewarm_default_tenant_caches() -> None:
         from backend.app.core.database import async_session_factory
         from backend.app.core.security import TokenPayload
         from backend.app.api.v1.endpoints.analytics import (
+            get_cancellations_analysis,
             get_country_performance,
             get_customer_rfm,
+            get_data_quality_exceptions,
             get_data_quality_metrics,
             get_product_performance,
             get_sales_overview,
         )
+        from backend.app.services.agent_service import AgentService
         from backend.app.services.appsmith_admin_service import AppsmithAdminService
+        from backend.app.services.ml_service import MLService
 
         warm_user = TokenPayload(
             sub="system_prewarm",
@@ -44,23 +48,36 @@ async def _prewarm_default_tenant_caches() -> None:
 
         async def _warm_call(coro_fn):
             async with sem:
-                async with async_session_factory() as s:
-                    await s.execute(text("CALL sp_set_app_tenant_context('TENANT_DEFAULT');"))
-                    try:
-                        return await coro_fn(s)
-                    finally:
+                try:
+                    async with async_session_factory() as s:
+                        await s.execute(text("CALL sp_set_app_tenant_context('TENANT_DEFAULT');"))
                         try:
-                            await s.execute(text("CALL sp_clear_app_tenant_context();"))
-                            await s.commit()
-                        except Exception:
-                            await s.rollback()
+                            return await coro_fn(s)
+                        finally:
+                            try:
+                                await s.execute(text("CALL sp_clear_app_tenant_context();"))
+                                await s.commit()
+                            except Exception:
+                                await s.rollback()
+                except Exception as exc:
+                    app_logger.warning("Startup cache prewarm step failed: %s: %s", type(exc).__name__, exc)
+                    return None
 
         await _warm_call(lambda s: get_sales_overview(current_user=warm_user, db=s))
         await asyncio.gather(
             _warm_call(lambda s: get_product_performance(limit=5, offset=0, sort_by="net_revenue", current_user=warm_user, db=s)),
             _warm_call(lambda s: get_customer_rfm(limit=50, offset=0, repeat_only=False, current_user=warm_user, db=s)),
             _warm_call(lambda s: get_country_performance(current_user=warm_user, db=s)),
+            _warm_call(lambda s: get_cancellations_analysis(current_user=warm_user, db=s)),
             _warm_call(lambda s: get_data_quality_metrics(current_user=warm_user, db=s)),
+            _warm_call(lambda s: get_data_quality_exceptions(limit=50, current_user=warm_user, db=s)),
+        )
+        await asyncio.gather(
+            _warm_call(lambda s: MLService.get_sales_forecast(s, "TENANT_DEFAULT", horizon_days=30)),
+            _warm_call(lambda s: MLService.get_customer_segmentation(s, "TENANT_DEFAULT", limit=50)),
+            _warm_call(lambda s: MLService.get_product_recommendations(s, "TENANT_DEFAULT", stock_code="22423", top_n=6)),
+            _warm_call(lambda s: AgentService.detect_anomalies(s, "TENANT_DEFAULT", log_audit=False)),
+            _warm_call(lambda s: AgentService.generate_recommendations(s, "TENANT_DEFAULT", log_audit=False)),
         )
         await _warm_call(lambda s: AppsmithAdminService.get_analytics_snapshot(s, "TENANT_DEFAULT"))
         app_logger.info("Background Gold cache prewarm completed for TENANT_DEFAULT.")

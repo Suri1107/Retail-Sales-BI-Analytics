@@ -185,10 +185,15 @@ async def _persist_prediction(
             details={"model_version_id": model_version_id, **output_summary},
         )
         await db.commit()
+        try:
+            await db.execute(text("CALL sp_set_app_tenant_context(:tid)"), {"tid": tenant_id})
+        except Exception:
+            pass
         return prediction_id, upload_id, fencing_token
     except Exception:
         try:
             await db.rollback()
+            await db.execute(text("CALL sp_set_app_tenant_context(:tid)"), {"tid": tenant_id})
         except Exception:
             pass
         return None, upload_id, fencing_token

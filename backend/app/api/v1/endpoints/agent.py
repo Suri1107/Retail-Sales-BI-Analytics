@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.api.deps import get_current_active_user, get_tenant_db_session, require_roles
+from backend.app.core.cache import analytics_cache, is_cacheable_db_session
 from backend.app.core.security import TokenPayload
 from backend.app.schemas.agent import (
     AgentAskRequest,
@@ -54,6 +55,19 @@ async def get_business_anomalies(
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
     """Detects sales spikes/drops, abnormal SKU refunds, and customer behavior shifts with duplicate suppression."""
+    if is_cacheable_db_session(db):
+        return await analytics_cache.get_or_compute(
+            current_user.tenant_id,
+            "ai_anomalies",
+            str(include_acknowledged),
+            lambda: AgentService.detect_anomalies(
+                db=db,
+                tenant_id=current_user.tenant_id,
+                user_id=current_user.sub,
+                user_role=current_user.role,
+                include_acknowledged=include_acknowledged,
+            ),
+        )
     return await AgentService.detect_anomalies(
         db=db,
         tenant_id=current_user.tenant_id,
@@ -70,13 +84,15 @@ async def acknowledge_anomaly(
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
     """Marks an anomaly fingerprint as acknowledged so repeated scans avoid duplicate alerts."""
-    return await AgentService.acknowledge_anomaly(
+    res = await AgentService.acknowledge_anomaly(
         db=db,
         tenant_id=current_user.tenant_id,
         user_id=current_user.sub,
         user_role=current_user.role,
         fingerprint=fingerprint,
     )
+    analytics_cache.invalidate_tenant(current_user.tenant_id)
+    return res
 
 
 @router.post(
@@ -105,6 +121,18 @@ async def get_ai_recommendations(
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
     """Synthesizes advisory recommendations from active ML models, Gold views, and anomaly detections."""
+    if is_cacheable_db_session(db):
+        return await analytics_cache.get_or_compute(
+            current_user.tenant_id,
+            "ai_recommendations",
+            "default",
+            lambda: AgentService.generate_recommendations(
+                db=db,
+                tenant_id=current_user.tenant_id,
+                user_id=current_user.sub,
+                user_role=current_user.role,
+            ),
+        )
     return await AgentService.generate_recommendations(
         db=db,
         tenant_id=current_user.tenant_id,

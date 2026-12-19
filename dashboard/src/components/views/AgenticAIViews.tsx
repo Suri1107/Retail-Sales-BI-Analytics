@@ -123,29 +123,32 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
   const [agentHistory, setAgentHistory] = useState<AgentHistoryItem[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
 
-  const loadTabData = async () => {
+  const loadTabData = async (subTab = activeSubTab) => {
     if (!isAuthenticated) return;
     setLoading(true);
     try {
-      const [anomRes, recRes, histRes, provRes] = await Promise.all([
-        apiService.getBusinessAnomalies(showAcknowledged).catch(() => null),
-        apiService.getAIRecommendations().catch(() => null),
-        apiService.getAgentHistory(40).catch(() => null),
-        apiService.getAIProviderStatus().catch(() => null),
-      ]);
-      if (anomRes) {
-        setAnomalies(anomRes.anomalies);
-        setSuppressedCount(anomRes.suppressed_duplicates_count);
-        setAnalysisPeriod(anomRes.analysis_period);
-      }
-      if (recRes) {
-        setRecommendations(recRes.recommendations);
-        setProviderMode(recRes.provider_mode);
-      }
-      if (histRes) setAgentHistory(histRes.items);
-      if (provRes) {
-        setProviderStatus(provRes);
-        setProviderMode(provRes.active_provider_mode);
+      if (subTab === 'assistant') {
+        const provRes = await apiService.getAIProviderStatus().catch(() => null);
+        if (provRes) {
+          setProviderStatus(provRes);
+          setProviderMode(provRes.active_provider_mode);
+        }
+      } else if (subTab === 'anomalies') {
+        const anomRes = await apiService.getBusinessAnomalies(showAcknowledged).catch(() => null);
+        if (anomRes) {
+          setAnomalies(anomRes.anomalies);
+          setSuppressedCount(anomRes.suppressed_duplicates_count);
+          setAnalysisPeriod(anomRes.analysis_period);
+        }
+      } else if (subTab === 'recommendations') {
+        const recRes = await apiService.getAIRecommendations().catch(() => null);
+        if (recRes) {
+          setRecommendations(recRes.recommendations);
+          setProviderMode(recRes.provider_mode);
+        }
+      } else if (subTab === 'workflows' || subTab === 'history') {
+        const histRes = await apiService.getAgentHistory(40).catch(() => null);
+        if (histRes) setAgentHistory(histRes.items);
       }
     } finally {
       setLoading(false);
@@ -153,8 +156,8 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
   };
 
   useEffect(() => {
-    if (isAuthenticated) loadTabData();
-  }, [isAuthenticated, refreshTrigger, showAcknowledged]);
+    if (isAuthenticated) loadTabData(activeSubTab);
+  }, [isAuthenticated, refreshTrigger, showAcknowledged, activeSubTab]);
 
   const handleAsk = async (qOverride?: string) => {
     const q = (qOverride ?? question).trim();
@@ -248,7 +251,7 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
     }
   };
 
-  if (authLoading || (isAuthenticated && loading && anomalies.length === 0 && recommendations.length === 0)) {
+  if (authLoading) {
     return <LoadingSkeleton rows={5} className="p-6" />;
   }
 
@@ -525,10 +528,11 @@ export const AgenticAIViews: React.FC<AgenticAIViewsProps> = ({ viewType, refres
                 <span>Include acknowledged</span>
               </label>
               <button
-                onClick={loadTabData}
-                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold flex items-center gap-1"
+                onClick={() => void loadTabData()}
+                disabled={loading}
+                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold flex items-center gap-1 disabled:opacity-60"
               >
-                <RefreshCw className="w-3.5 h-3.5" /> Rescan
+                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Rescan
               </button>
             </div>
           </div>

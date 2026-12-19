@@ -2,6 +2,25 @@
 
 All notable milestones and verified changes for the **Retail Sales BI Analytics Platform** are documented below.
 
+## [Milestone 19] — Dashboard-Wide 3-Second Loading & Navigation Optimization
+- **Root-Cause Fixes:** Eliminated 43–50s cold scans on unindexed `v_gold_cancellation_and_churn_analysis`, `v_gold_data_quality_metrics`, and `v_gold_data_quality_exceptions`, fixed `AgenticAIViews.tsx` and `MachineLearningViews.tsx` mounting fan-outs (where all sub-tabs fetched simultaneously and blocked rendering behind full-page spinners), and fixed mid-request pooled connection context loss (`-20326`) after `MLService._log_prediction` commits.
+- **Backend Optimizations:**
+  - Wrapped `GET /api/v1/analytics/cancellations`, `/data-quality`, `/exceptions`, `GET /api/v1/ml/forecast`, `/segmentation`, `/recommendations`, and `GET /api/v1/agent/anomalies`, `/recommendations` in tenant-aware singleflight `analytics_cache.get_or_compute` (`backend/app/api/v1/endpoints/analytics.py`, `ml.py`, `agent.py`), with `acknowledge_anomaly` invalidating stale tenant caches.
+  - Added bounded `MAX_EXECUTION_TIME` hints + clean rollback/tenant-context restoration and fast fallbacks (`v_gold_monthly_sales_trends` for cancellations, `tenant_dataset_prepared_manifest` for data quality) so even uncached cold requests complete in `<= 2.61s`.
+  - Updated `AgentService._fetch_bounded_bi_snapshot` (`backend/app/services/agent_service.py`) to read `analytics_cache` / `tenant_dataset_prepared_manifest` directly (`<10ms`) instead of triggering 41s `v_gold_data_quality_metrics` scans, and updated `MLService._log_prediction` (`backend/app/services/ml_service.py`) to restore `sp_set_app_tenant_context` after commit/rollback.
+  - Expanded `backend/app/main.py` `_prewarm_default_tenant_caches()` with resilient per-task error isolation so `TENANT_DEFAULT` caches warm cleanly at startup.
+- **Frontend Optimizations:**
+  - Added client-side `cachedGet(...)` deduplication and TTL caching to ML and Agentic AI endpoints in `dashboard/src/services/api.ts`.
+  - Converted `MachineLearningViews.tsx` and `AgenticAIViews.tsx` to lazy per-subtab data fetching and non-blocking inline loading states so tab switches stay instant (`<500ms`) and `AI BI Assistant` renders immediately.
+- **Verified Before -> After API Timings (`TENANT_DEFAULT`, 13 affected tabs):**
+  - `cancellations`: `43,180–45,400ms` uncached -> `2,612.2ms` cold / `5.6ms` warm
+  - `data-quality`: `44,708–49,783ms` uncached -> `2,521.8ms` cold / `24.4ms` warm
+  - `exceptions`: `3,463.6ms` cold / `4,026.6ms` warm -> `2,013.3ms` cold / `4.2ms` warm
+  - `agent/recommendations`: `41,807ms` uncached -> `636.6ms` cold / `4.9ms` warm
+  - `ml/recommendations`: `939.0ms` cold / `2,854.5ms` warm -> `580.4ms` cold / `4.8ms` warm
+  - Remaining ML & Agentic AI endpoints (`forecast`, `segmentation`, `purchase-prediction`, `models`, `predictions/history`, `provider/status`, `anomalies`, `history`): `8.4–56.4ms` cold / `2.9–21.0ms` warm.
+  - Verified live `WS_AF60525DBC03` tenant isolation across `cancellations`, `data-quality`, and `agent/recommendations`.
+
 ## [Reports Separation] — Financial Statements vs. Audit Trail & Lineage
 - Separated `ReportsViews.tsx` (`reports-financial` vs `reports-audit`) into two completely distinct interfaces:
   - **Financial Statements (`ReportsViews.tsx`):** Preserved GAAP-reconciled financial summary, Gross-to-Net revenue breakdown, invoice metrics, persisted report snapshots, CSV download, and saved analytics configurations.

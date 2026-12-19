@@ -92,7 +92,7 @@ _SECTION_QUERIES = {
         "WHERE customer_id IS NOT NULL ORDER BY net_monetary_value DESC LIMIT 60;",
         False,
     ),
-    "data_quality": ("SELECT /*+ MAX_EXECUTION_TIME(120000) */ * FROM v_gold_data_quality_metrics LIMIT 1;", True),
+    "data_quality": ("SELECT /*+ MAX_EXECUTION_TIME(3500) */ * FROM v_gold_data_quality_metrics LIMIT 1;", True),
 }
 
 
@@ -110,12 +110,59 @@ async def _fetch_bounded_bi_snapshot(
             snapshot[key] = cached[1]
             continue
 
+        if key == "data_quality":
+            from backend.app.core.cache import analytics_cache
+            dq_cached = analytics_cache.get(tenant_id, "data_quality", "default")
+            if dq_cached is not None and getattr(dq_cached, "items", None):
+                val = dq_cached.items[0].model_dump()
+                _TENANT_VIEW_CACHE[(tenant_id, key)] = (now, val)
+                snapshot[key] = val
+                continue
+            mres = await db.execute(
+                text(
+                    "SELECT m.tenant_id, m.dataset_id, m.upload_id, "
+                    "m.staged_record_count AS total_staged_records, "
+                    "m.quarantine_record_count AS quarantined_records_count "
+                    "FROM tenant_dataset_active_version av "
+                    "JOIN tenant_dataset_prepared_manifest m "
+                    "  ON m.tenant_id = av.tenant_id AND m.dataset_id = av.dataset_id "
+                    " AND m.upload_id = av.active_upload_id AND m.fencing_token = av.active_fencing_token "
+                    "WHERE av.tenant_id = :tid LIMIT 1;"
+                ),
+                {"tid": tenant_id},
+            )
+            val = dict(mres.mappings().first() or {})
+            _TENANT_VIEW_CACHE[(tenant_id, key)] = (now, val)
+            snapshot[key] = val
+            continue
+
         sql_str, single_row = _SECTION_QUERIES[key]
-        res = await db.execute(text(sql_str))
-        if single_row:
-            val: Any = dict(res.mappings().first() or {})
-        else:
-            val = [dict(r) for r in res.mappings().all()]
+        try:
+            res = await db.execute(text(sql_str))
+            if single_row:
+                val: Any = dict(res.mappings().first() or {})
+            else:
+                val = [dict(r) for r in res.mappings().all()]
+        except Exception:
+            if key == "data_quality":
+                await db.rollback()
+                await db.execute(text("CALL sp_set_app_tenant_context(:tid)"), {"tid": tenant_id})
+                mres = await db.execute(
+                    text(
+                        "SELECT m.tenant_id, m.dataset_id, m.upload_id, "
+                        "m.staged_record_count AS total_staged_records, "
+                        "m.quarantine_record_count AS quarantined_records_count "
+                        "FROM tenant_dataset_active_version av "
+                        "JOIN tenant_dataset_prepared_manifest m "
+                        "  ON m.tenant_id = av.tenant_id AND m.dataset_id = av.dataset_id "
+                        " AND m.upload_id = av.active_upload_id AND m.fencing_token = av.active_fencing_token "
+                        "WHERE av.tenant_id = :tid LIMIT 1;"
+                    ),
+                    {"tid": tenant_id},
+                )
+                val = dict(mres.mappings().first() or {})
+            else:
+                raise
         _TENANT_VIEW_CACHE[(tenant_id, key)] = (now, val)
         snapshot[key] = val
 

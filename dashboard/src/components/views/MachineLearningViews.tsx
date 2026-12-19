@@ -134,34 +134,46 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
     else if (viewType === 'ml-propensity') setActiveSubTab('propensity');
     else if (viewType === 'ml-recommendations') setActiveSubTab('recommendations');
     else if (viewType === 'ml-registry') setActiveSubTab('registry');
+    else setActiveSubTab('overview');
   }, [viewType]);
 
-  // Fetch ML initial data
-  const fetchMLData = async () => {
+  // Fetch only the endpoints needed for the active ML sub-tab (avoid eager 6-API fan-out)
+  const fetchMLData = async (subTab = activeSubTab) => {
     if (!isAuthenticated) return;
     setLoading(true);
     setError(null);
 
     try {
-      const [segResp, fcResp, recResp, mdlResp, histResp] = await Promise.all([
-        apiService.getSegmentation(50).catch(() => null),
-        apiService.getForecast(forecastHorizon).catch(() => null),
-        apiService.getRecommendations(targetStockCode, undefined, 6).catch(() => null),
-        apiService.getMLModels().catch(() => ({ items: [], total_count: 0 })),
-        apiService.getMLPredictionHistory(50).catch(() => ({ items: [], total_count: 0 })),
-      ]);
-
-      if (segResp) setSegmentation(segResp);
-      if (fcResp) setForecast(fcResp);
-      if (recResp) setRecommendations(recResp);
-      if (mdlResp) setModelsList(mdlResp.items);
-      if (histResp) setPredHistory(histResp.items);
-
-      // Fetch initial prediction for target customer
-      if (targetCustomerId) {
-        apiService.getPurchasePrediction(targetCustomerId)
-          .then((p) => setPrediction(p))
-          .catch(() => {});
+      if (subTab === 'overview') {
+        const [segResp, fcResp, mdlResp] = await Promise.all([
+          apiService.getSegmentation(50).catch(() => null),
+          apiService.getForecast(forecastHorizon).catch(() => null),
+          apiService.getMLModels().catch(() => ({ items: [], total_count: 0 })),
+        ]);
+        if (segResp) setSegmentation(segResp);
+        if (fcResp) setForecast(fcResp);
+        if (mdlResp) setModelsList(mdlResp.items);
+      } else if (subTab === 'forecast') {
+        const fcResp = await apiService.getForecast(forecastHorizon);
+        setForecast(fcResp);
+      } else if (subTab === 'segmentation') {
+        const segResp = await apiService.getSegmentation(50);
+        setSegmentation(segResp);
+      } else if (subTab === 'propensity') {
+        if (targetCustomerId) {
+          const p = await apiService.getPurchasePrediction(targetCustomerId).catch(() => null);
+          if (p) setPrediction(p);
+        }
+      } else if (subTab === 'recommendations') {
+        const recResp = await apiService.getRecommendations(targetStockCode, undefined, 6);
+        setRecommendations(recResp);
+      } else if (subTab === 'registry') {
+        const [mdlResp, histResp] = await Promise.all([
+          apiService.getMLModels().catch(() => ({ items: [], total_count: 0 })),
+          apiService.getMLPredictionHistory(50).catch(() => ({ items: [], total_count: 0 })),
+        ]);
+        if (mdlResp) setModelsList(mdlResp.items);
+        if (histResp) setPredHistory(histResp.items);
       }
     } catch (err: any) {
       setError(err.response?.data?.detail || err.message || 'Failed to load machine learning analytics.');
@@ -202,11 +214,11 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
 
   useEffect(() => {
     if (isAuthenticated) {
-      fetchMLData();
+      fetchMLData(activeSubTab);
     } else {
       setLoading(false);
     }
-  }, [isAuthenticated, refreshTrigger, forecastHorizon]);
+  }, [isAuthenticated, refreshTrigger, forecastHorizon, activeSubTab]);
 
   // Handle customer prediction lookup
   const handlePredictCustomer = async (cid: number) => {
@@ -234,7 +246,10 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
     }
   };
 
-  if (authLoading || (isAuthenticated && loading)) return <LoadingSkeleton rows={6} className="p-6" />;
+  if (authLoading) return <LoadingSkeleton rows={6} className="p-6" />;
+  if (isAuthenticated && loading && !segmentation && !forecast && !recommendations && modelsList.length === 0 && !prediction) {
+    return <LoadingSkeleton rows={6} className="p-6" />;
+  }
 
   if (!isAuthenticated) {
     return (

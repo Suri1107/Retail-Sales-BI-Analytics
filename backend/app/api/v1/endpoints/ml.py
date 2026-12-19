@@ -9,6 +9,7 @@ from backend.app.api.deps import (
     get_tenant_db_session,
     require_workspace_owner_or_roles,
 )
+from backend.app.core.cache import analytics_cache, is_cacheable_db_session
 from backend.app.core.security import TokenPayload
 from backend.app.schemas.ml import (
     CustomerSegmentationResponse,
@@ -36,6 +37,15 @@ async def get_customer_segmentation(
     current_user: TokenPayload = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
+    if is_cacheable_db_session(db):
+        return await analytics_cache.get_or_compute(
+            current_user.tenant_id,
+            "ml_segmentation",
+            str(limit),
+            lambda: MLService.get_customer_segmentation(
+                db, current_user.tenant_id, limit=limit, user_id=current_user.sub, user_role=current_user.role
+            ),
+        )
     return await MLService.get_customer_segmentation(
         db, current_user.tenant_id, limit=limit, user_id=current_user.sub, user_role=current_user.role
     )
@@ -47,6 +57,15 @@ async def get_sales_forecast(
     current_user: TokenPayload = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
+    if is_cacheable_db_session(db):
+        return await analytics_cache.get_or_compute(
+            current_user.tenant_id,
+            "ml_forecast",
+            str(horizon_days),
+            lambda: MLService.get_sales_forecast(
+                db, current_user.tenant_id, horizon_days=horizon_days, user_id=current_user.sub, user_role=current_user.role
+            ),
+        )
     return await MLService.get_sales_forecast(
         db, current_user.tenant_id, horizon_days=horizon_days, user_id=current_user.sub, user_role=current_user.role
     )
@@ -71,6 +90,21 @@ async def get_product_recommendations(
     current_user: TokenPayload = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
+    if is_cacheable_db_session(db):
+        return await analytics_cache.get_or_compute(
+            current_user.tenant_id,
+            "ml_recommendations",
+            f"{stock_code or ''}:{customer_id or ''}:{top_n}",
+            lambda: MLService.get_product_recommendations(
+                db=db,
+                tenant_id=current_user.tenant_id,
+                stock_code=stock_code,
+                customer_id=customer_id,
+                top_n=top_n,
+                user_id=current_user.sub,
+                user_role=current_user.role,
+            ),
+        )
     return await MLService.get_product_recommendations(
         db=db,
         tenant_id=current_user.tenant_id,

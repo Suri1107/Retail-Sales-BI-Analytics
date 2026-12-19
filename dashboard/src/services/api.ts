@@ -366,19 +366,23 @@ export const apiService = {
     return response.data;
   },
 
-  // Machine Learning Readiness Endpoints (Phase 2)
+  // Machine Learning Readiness Endpoints (Phase 2, tenant-cached)
   async getSegmentation(limit: number = 50): Promise<CustomerSegmentationResponse> {
-    const response = await apiClient.get<CustomerSegmentationResponse>('/ml/segmentation', {
-      params: { limit },
+    return cachedGet(`ml/segmentation:${limit}`, async () => {
+      const response = await apiClient.get<CustomerSegmentationResponse>('/ml/segmentation', {
+        params: { limit },
+      });
+      return response.data;
     });
-    return response.data;
   },
 
   async getForecast(horizonDays: number = 30): Promise<SalesForecastResponse> {
-    const response = await apiClient.get<SalesForecastResponse>('/ml/forecast', {
-      params: { horizon_days: horizonDays },
+    return cachedGet(`ml/forecast:${horizonDays}`, async () => {
+      const response = await apiClient.get<SalesForecastResponse>('/ml/forecast', {
+        params: { horizon_days: horizonDays },
+      });
+      return response.data;
     });
-    return response.data;
   },
 
   async getPurchasePrediction(customerId: number): Promise<PurchasePredictionResponse> {
@@ -393,14 +397,16 @@ export const apiService = {
     customerId?: number,
     topN: number = 5
   ): Promise<ProductRecommendationResponse> {
-    const params: Record<string, any> = { top_n: topN };
-    if (stockCode) params.stock_code = stockCode;
-    if (customerId) params.customer_id = customerId;
+    return cachedGet(`ml/recommendations:${stockCode || ''}:${customerId || ''}:${topN}`, async () => {
+      const params: Record<string, any> = { top_n: topN };
+      if (stockCode) params.stock_code = stockCode;
+      if (customerId) params.customer_id = customerId;
 
-    const response = await apiClient.get<ProductRecommendationResponse>('/ml/recommendations', {
-      params,
+      const response = await apiClient.get<ProductRecommendationResponse>('/ml/recommendations', {
+        params,
+      });
+      return response.data;
     });
-    return response.data;
   },
 
   // Milestone 11 Persistence Endpoints: User, Activity, Preferences, Settings
@@ -543,16 +549,20 @@ export const apiService = {
   },
 
   async getMLPredictionHistory(limit: number = 50): Promise<MLPredictionHistoryResponse> {
-    const response = await apiClient.get<MLPredictionHistoryResponse>('/ml/predictions/history', {
-      params: { limit },
+    return cachedGet(`ml/predictions/history:${limit}`, async () => {
+      const response = await apiClient.get<MLPredictionHistoryResponse>('/ml/predictions/history', {
+        params: { limit },
+      });
+      return response.data;
     });
-    return response.data;
   },
 
   // Milestone 13–14 Agentic AI Intelligence Layer Endpoints
   async getAIProviderStatus(): Promise<AIProviderStatusResponse> {
-    const response = await apiClient.get<AIProviderStatusResponse>('/agent/provider/status');
-    return response.data;
+    return cachedGet('agent/provider/status', async () => {
+      const response = await apiClient.get<AIProviderStatusResponse>('/agent/provider/status');
+      return response.data;
+    });
   },
 
   async askBIAssistant(
@@ -571,32 +581,37 @@ export const apiService = {
   },
 
   async getBusinessAnomalies(includeAcknowledged: boolean = false): Promise<AnomalyDetectionResponse> {
-    const response = await apiClient.get<AnomalyDetectionResponse>('/agent/anomalies', {
-      params: { include_acknowledged: includeAcknowledged },
-      timeout: 90000,
+    return cachedGet(`agent/anomalies:${includeAcknowledged}`, async () => {
+      const response = await apiClient.get<AnomalyDetectionResponse>('/agent/anomalies', {
+        params: { include_acknowledged: includeAcknowledged },
+        timeout: 30000,
+      });
+      return response.data;
     });
-    return response.data;
   },
 
   async investigateAnomaly(fingerprint: string): Promise<AnomalyInvestigationResponse> {
     const response = await apiClient.post<AnomalyInvestigationResponse>(
       `/agent/anomalies/${encodeURIComponent(fingerprint)}/investigate`,
       {},
-      { timeout: 90000 }
+      { timeout: 30000 }
     );
     return response.data;
   },
 
   async acknowledgeAnomaly(fingerprint: string): Promise<{ fingerprint: string; acknowledged: boolean }> {
     const response = await apiClient.post(`/agent/anomalies/${encodeURIComponent(fingerprint)}/acknowledge`);
+    clearClientAnalyticsCache();
     return response.data;
   },
 
   async getAIRecommendations(): Promise<AIRecommendationsResponse> {
-    const response = await apiClient.get<AIRecommendationsResponse>('/agent/recommendations', {
-      timeout: 90000,
+    return cachedGet('agent/recommendations', async () => {
+      const response = await apiClient.get<AIRecommendationsResponse>('/agent/recommendations', {
+        timeout: 30000,
+      });
+      return response.data;
     });
-    return response.data;
   },
 
   async runAgenticWorkflow(
