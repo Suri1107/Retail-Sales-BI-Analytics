@@ -37,6 +37,7 @@
 | **DQ+** | Data Quality & Sidebar Sync | Complete | Animated Valid/Quarantined donut chart, `100% Data Quality — No Issues Detected` clean state, fixed Y-axis integer/`k` formatting, completeness/missing/duplicate/invalid metrics (`DataQualityTab.tsx`), and `WS_*` sidebar tenant sync fix (`AuthContext.tsx`, `Sidebar.tsx`) |
 | **M18B** | Distinct Analytical Sub-Views | Complete | Replaced duplicate tables in `SalesViews.tsx` (Orders vs Gross-to-Net Reconciliation Waterfall), `ProductViews.tsx` (Merchandising Catalog vs Velocity `Units/Day` & Fast/Slow Movers), and `CustomerViews.tsx` (Directory vs `first_purchase_date` Cohort Retention & LTV) |
 | **M18C** | Functionality & Export Audit | Complete | Zero dead buttons across all modules; real CSV, multi-sheet XLSX (`openpyxl`), and PDF exports (`GET /analytics/export`), multi-filter `/overview` (`start_date`, `end_date`, `country`, `stock_code`), live `/analytics/daily` & `/analytics/products` charts in `OverviewTab.tsx`, and `Header.tsx` notification/help popovers |
+| **RPT+** | Distinct Reports & Audit Lineage | Complete | Separated `ReportsViews.tsx` (`reports-financial`) from `AuditLineageView.tsx` (`reports-audit`) with live Bronze→Staging→Silver→Gold lineage, audit distribution chart, login security events, upload history, and searchable tenant activity log |
 
 ## 2. Verified Integrity & Test Snapshot
 - **Backend Test Suite (`pytest backend/tests/`):** `158 passed` (all `158` tests passing against live `retail_sales_db`)

@@ -2,6 +2,12 @@
 
 All notable milestones and verified changes for the **Retail Sales BI Analytics Platform** are documented below.
 
+## [Reports Separation] — Financial Statements vs. Audit Trail & Lineage
+- Separated `ReportsViews.tsx` (`reports-financial` vs `reports-audit`) into two completely distinct interfaces:
+  - **Financial Statements (`ReportsViews.tsx`):** Preserved GAAP-reconciled financial summary, Gross-to-Net revenue breakdown, invoice metrics, persisted report snapshots, CSV download, and saved analytics configurations.
+  - **Audit Trail & Lineage (`AuditLineageView.tsx`):** Built a dedicated compliance and provenance view backed live by `/auth/activity`, `/auth/login-history`, `/datasets/history`, `/datasets/manifests`, and `/datasets/active-version`, featuring Bronze → Staging → Silver → Gold lineage cards, audit event distribution `BarChart`, security login events table, dataset upload/transformation history, searchable/filterable activity audit log, and CSV export.
+- Verified live tenant isolation across `TENANT_DEFAULT` and `WS_AF60525DBC03`, `pytest`, `tsc --noEmit`, and `vite build`.
+
 ## [Milestone 18C] — Dashboard Functionality, Multi-Filter & Export Audit
 - Added backend filtered overview support (`start_date`, `end_date`, `country`, `stock_code`) on `GET /api/v1/analytics/overview` and a tenant-isolated `GET /api/v1/analytics/export` endpoint (`backend/app/services/export_service.py`) generating real CSV, multi-sheet Excel (`.xlsx` via `openpyxl`), and standards-compliant PDF (`.pdf`) downloads respecting active filters and currency conversion.
 - Audited all dashboard buttons and controls (`scratch/audit_buttons.py`), replacing simulated trend/category data and non-functional buttons in `OverviewTab.tsx` with live `/analytics/daily` and `/analytics/products` series, period comparison toggle, collapsible multi-filter bar (`Apply`/`Reset`), and CSV/XLSX/PDF export dropdown with download confirmation and error handling.

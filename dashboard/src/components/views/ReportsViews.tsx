@@ -23,6 +23,7 @@ import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { useAuth } from '../../context/AuthContext';
 import { useCurrency } from '../../context/CurrencyContext';
+import { AuditLineageView } from './AuditLineageView';
 
 interface ReportsViewsProps {
   viewType: 'reports-financial' | 'reports-audit';
@@ -30,6 +31,9 @@ interface ReportsViewsProps {
 }
 
 export const ReportsViews: React.FC<ReportsViewsProps> = ({ viewType, refreshTrigger }) => {
+  if (viewType === 'reports-audit') {
+    return <AuditLineageView refreshTrigger={refreshTrigger} />;
+  }
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const {
     country,
