@@ -173,3 +173,117 @@ def test_appsmith_export_json_is_valid_and_secret_free():
     assert "AdminAutoRefresh" in raw
     assert "password_hash" not in raw
     assert "surajdb" not in raw.lower()
+
+
+@pytest.mark.asyncio
+async def test_platform_owner_admin_login_mfa_and_health_telemetry():
+    import base64
+    import hashlib
+    import hmac
+    import struct
+    import time
+    from backend.app.api.v1.endpoints.auth import login_rate_limiter
+    from backend.app.core.security import hash_password
+
+    login_rate_limiter.clear_all()
+    totp_secret = "JBSWY3DPEHPK3PXP"
+    key = base64.b32decode(totp_secret)
+    step = int(time.time() // 30)
+    digest = hmac.new(key, struct.pack(">Q", step), hashlib.sha1).digest()
+    pos = digest[-1] & 0x0F
+    valid_code = f"{(struct.unpack('>I', digest[pos : pos + 4])[0] & 0x7FFFFFFF) % 1_000_000:06d}"
+
+    pw_hash = hash_password("OwnerStrongPass!2026")
+    users = {
+        "owner@retailbi.internal": {
+            "user_id": "usr_owner_1",
+            "tenant_id": "TENANT_DEFAULT",
+            "email": "owner@retailbi.internal",
+            "password_hash": pw_hash,
+            "user_role": "ADMIN",
+            "is_active": True,
+            "tenant_is_active": True,
+        },
+        "ws.user@example.com": {
+            "user_id": "usr_ws_1",
+            "tenant_id": "WS_1234567890AB",
+            "email": "ws.user@example.com",
+            "password_hash": pw_hash,
+            "user_role": "OPERATOR",
+            "is_active": True,
+            "tenant_is_active": True,
+        },
+    }
+
+    class MfaMockDB:
+        async def execute(self, stmt, params=None):
+            sql = str(stmt)
+            p = params or {}
+
+            class _Res:
+                def __init__(self, rows):
+                    self._rows = rows
+
+                def mappings(self):
+                    class _Map:
+                        def __init__(self, r):
+                            self._r = r
+
+                        def first(self):
+                            return self._r[0] if self._r else None
+
+                        def all(self):
+                            return self._r
+
+                    return _Map(self._rows)
+
+            if "FROM app_users u" in sql:
+                u = users.get(str(p.get("email", "")).lower())
+                return _Res([u] if u else [])
+            return _Res([])
+
+        async def commit(self):
+            return None
+
+        async def rollback(self):
+            return None
+
+    app.dependency_overrides[get_db_session] = lambda: MfaMockDB()
+    try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
+            with patch("backend.app.api.v1.endpoints.auth.settings.ADMIN_MFA_SECRET", totp_secret), \
+                 patch("backend.app.api.deps.settings.ADMIN_MFA_REQUIRED", True):
+                # 1. Customer workspace user blocked from Admin Portal -> 403
+                r_ws = await client.post(
+                    "/api/v1/auth/admin/login",
+                    json={"email": "ws.user@example.com", "password": "OwnerStrongPass!2026", "mfa_code": valid_code},
+                )
+                assert r_ws.status_code == 403
+
+                # 2. Owner with bad MFA code rejected -> 401
+                r_bad_mfa = await client.post(
+                    "/api/v1/auth/admin/login",
+                    json={"email": "owner@retailbi.internal", "password": "OwnerStrongPass!2026", "mfa_code": "000000"},
+                )
+                assert r_bad_mfa.status_code == 401
+
+                # 3. Owner with valid TOTP succeeds & accesses /health telemetry
+                r_ok = await client.post(
+                    "/api/v1/auth/admin/login",
+                    json={"email": "owner@retailbi.internal", "password": "OwnerStrongPass!2026", "mfa_code": valid_code},
+                )
+                assert r_ok.status_code == 200, r_ok.text
+                body = r_ok.json()
+                assert body["is_platform_owner"] is True
+                assert body["mfa_verified"] is True
+
+                hl = await client.get(
+                    "/api/v1/admin/appsmith/health",
+                    headers={"Authorization": f"Bearer {body['access_token']}"},
+                )
+                assert hl.status_code == 200
+                assert "avg_latency_ms" in hl.json()["api_metrics"]
+    finally:
+        app.dependency_overrides.clear()
+        login_rate_limiter.clear_all()
+

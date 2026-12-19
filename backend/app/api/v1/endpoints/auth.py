@@ -24,6 +24,7 @@ from backend.app.core.security import (
     hash_password,
     validate_password_strength,
     verify_password,
+    verify_totp_code,
 )
 from backend.app.schemas.persistence import (
     ActivityLogItem,
@@ -72,6 +73,8 @@ class TokenResponse(BaseModel):
     user_id: str
     email: str
     role: str
+    is_platform_owner: bool = False
+    mfa_verified: bool = False
 
 
 class UserProfileResponse(BaseModel):
@@ -79,6 +82,19 @@ class UserProfileResponse(BaseModel):
     email: str
     tenant_id: str
     role: str
+    is_platform_owner: bool = False
+    mfa_verified: bool = False
+
+
+class AdminLoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+    mfa_code: Optional[str] = None
+
+
+class AdminMFAStatusResponse(BaseModel):
+    mfa_required: bool
+    mfa_configured: bool
 
 
 class DirectLoginRequest(BaseModel):
@@ -273,6 +289,139 @@ async def login_for_access_token(
     )
 
 
+@router.get("/admin/mfa-status", response_model=AdminMFAStatusResponse, summary="Check whether Admin MFA is configured/required")
+async def get_admin_mfa_status():
+    return AdminMFAStatusResponse(
+        mfa_required=bool(settings.ADMIN_MFA_REQUIRED or settings.ADMIN_MFA_SECRET),
+        mfa_configured=bool(settings.ADMIN_MFA_SECRET),
+    )
+
+
+@router.post("/admin/login", response_model=TokenResponse, summary="Dedicated Platform Owner Admin Portal Log In with MFA")
+async def login_platform_admin(
+    request: Request,
+    payload: AdminLoginRequest,
+    db: AsyncSession = Depends(get_db_session),
+):
+    """Authenticates strictly PLATFORM_OWNER (TENANT_DEFAULT ADMIN) with optional/enforced TOTP MFA."""
+    email = payload.email.strip()
+    ip_addr = request.client.host if request and request.client else "unknown"
+    user_agent = request.headers.get("user-agent") if request else None
+    rl_key = f"admin:{ip_addr}:{email.lower()}"
+
+    allowed, retry_after = login_rate_limiter.check_allowed(rl_key)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed admin login attempts. Please retry later.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+    res = await db.execute(
+        text(
+            """
+            SELECT u.user_id, u.tenant_id, u.email, u.password_hash, u.user_role, u.is_active,
+                   t.is_active AS tenant_is_active
+            FROM app_users u
+            JOIN app_tenants t ON t.tenant_id = u.tenant_id
+            WHERE LOWER(u.email) = LOWER(:email)
+            LIMIT 1;
+            """
+        ),
+        {"email": email},
+    )
+    user = res.mappings().first()
+    if not user or not verify_password(payload.password, user["password_hash"]):
+        login_rate_limiter.record_failure(rl_key)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid administrator credentials.",
+        )
+
+    if not user["is_active"] or not user["tenant_is_active"]:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrator account or tenant is inactive.")
+
+    if user["user_role"] != "ADMIN" or user["tenant_id"] != "TENANT_DEFAULT":
+        login_rate_limiter.record_failure(rl_key)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: Only the Platform Owner may sign in to the Admin Portal.",
+        )
+
+    if settings.PLATFORM_OWNER_EMAILS:
+        allowed_emails = {e.lower() for e in settings.PLATFORM_OWNER_EMAILS}
+        if user["email"].lower() not in allowed_emails:
+            login_rate_limiter.record_failure(rl_key)
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Forbidden: Account is not listed as an authorized Platform Owner.",
+            )
+
+    mfa_verified = False
+    if settings.ADMIN_MFA_SECRET:
+        if not payload.mfa_code or not verify_totp_code(settings.ADMIN_MFA_SECRET, payload.mfa_code):
+            login_rate_limiter.record_failure(rl_key)
+            try:
+                await record_login_event(
+                    db, user["tenant_id"], user["email"], "MFA_FAILED",
+                    user_id=user["user_id"], failure_reason="Invalid or missing TOTP MFA code",
+                    ip_address=ip_addr, user_agent=user_agent,
+                )
+                await db.commit()
+            except Exception:
+                await db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Valid 6-digit MFA verification code is required.",
+            )
+        mfa_verified = True
+    elif settings.ADMIN_MFA_REQUIRED:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Admin MFA is required by policy but ADMIN_MFA_SECRET is not configured.",
+        )
+
+    login_rate_limiter.reset(rl_key)
+    access_token = create_access_token(
+        subject=user["user_id"],
+        tenant_id=user["tenant_id"],
+        role=user["user_role"],
+        email=user["email"],
+        is_platform_owner=True,
+        mfa_verified=mfa_verified,
+    )
+    try:
+        await db.execute(
+            text("UPDATE app_users SET last_login_at = CURRENT_TIMESTAMP(6) WHERE user_id = :user_id;"),
+            {"user_id": user["user_id"]},
+        )
+        await record_login_event(
+            db, user["tenant_id"], user["email"], "SUCCESS",
+            user_id=user["user_id"], ip_address=ip_addr, user_agent=user_agent,
+        )
+        await record_activity(
+            db, user["tenant_id"], user["user_id"], "PLATFORM_OWNER",
+            action_type="ADMIN_PORTAL_LOGIN", resource_type="ADMIN_SESSION", resource_id=user["user_id"],
+            details={"mfa_verified": mfa_verified},
+            ip_address=ip_addr if ip_addr != "unknown" else None,
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+
+    return TokenResponse(
+        access_token=access_token,
+        token_type="bearer",
+        expires_in_seconds=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        tenant_id=user["tenant_id"],
+        user_id=user["user_id"],
+        email=user["email"],
+        role=user["user_role"],
+        is_platform_owner=True,
+        mfa_verified=mfa_verified,
+    )
+
+
 @router.get("/me", response_model=UserProfileResponse)
 async def get_current_user_profile(
     current_user: TokenPayload = Depends(get_current_active_user),
@@ -283,6 +432,8 @@ async def get_current_user_profile(
         email=current_user.email,
         tenant_id=current_user.tenant_id,
         role=current_user.role,
+        is_platform_owner=bool(current_user.is_platform_owner),
+        mfa_verified=bool(current_user.mfa_verified),
     )
 
 

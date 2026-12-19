@@ -3,6 +3,8 @@ export interface User {
   email: string;
   tenant_id: string;
   role: string;
+  is_platform_owner?: boolean;
+  mfa_verified?: boolean;
 }
 
 export interface TokenResponse {
@@ -13,6 +15,8 @@ export interface TokenResponse {
   user_id: string;
   email: string;
   role: string;
+  is_platform_owner?: boolean;
+  mfa_verified?: boolean;
 }
 
 export interface PublicSignupRequest {
@@ -850,5 +854,10 @@ export interface FXRatesResponse {
   fetched_at: string;
   provider_updated_at: string;
   cache_ttl_seconds: number;
+}
+
+export interface AdminMFAStatusResponse {
+  mfa_required: boolean;
+  mfa_configured: boolean;
 }
 

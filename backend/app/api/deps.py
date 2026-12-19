@@ -87,7 +87,7 @@ def require_workspace_owner_or_roles(allowed_roles: List[str]) -> Callable[[Toke
 async def require_platform_owner(
     current_user: TokenPayload = Depends(get_current_active_user),
 ) -> TokenPayload:
-    """Restricts private Appsmith administration endpoints exclusively to the platform owner."""
+    """Restricts private administration endpoints exclusively to the platform owner."""
     if current_user.role != "ADMIN" or current_user.tenant_id != "TENANT_DEFAULT":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -100,6 +100,11 @@ async def require_platform_owner(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Forbidden: Account is not authorized as platform owner.",
             )
+    if settings.ADMIN_MFA_REQUIRED and not current_user.mfa_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: Multi-factor authentication (MFA) verification required for platform owner access.",
+        )
     return current_user
 
 

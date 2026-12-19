@@ -1,9 +1,13 @@
 """Security components: Argon2id password hashing, JWT operations, and fingerprint serialization."""
 
+import base64
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import hashlib
+import hmac
 import re
+import struct
+import time
 from typing import Any, Dict, Optional, Union
 import argon2
 from argon2.exceptions import VerifyMismatchError, VerificationError, InvalidHashError
@@ -69,8 +73,32 @@ class TokenPayload(BaseModel):
     email: str = Field(..., description="User email address")
     tenant_id: str = Field(..., description="Bound tenant identifier")
     role: str = Field(..., description="User role: ADMIN, ANALYST, AUDITOR, OPERATOR")
+    is_platform_owner: bool = Field(default=False, description="True only when authenticated via Admin Portal as PLATFORM_OWNER")
+    mfa_verified: bool = Field(default=False, description="True when MFA challenge succeeded")
     iat: int = Field(..., description="Issued at (Unix epoch)")
     exp: int = Field(..., description="Expiration time (Unix epoch)")
+
+
+def verify_totp_code(secret_b32: str, code: str, window: int = 1) -> bool:
+    """Verifies a 6-digit RFC 6238 TOTP code against a Base32 shared secret."""
+    clean_code = (code or "").strip().replace(" ", "")
+    if not clean_code.isdigit() or len(clean_code) != 6:
+        return False
+    normalized = secret_b32.strip().replace(" ", "").upper()
+    padding = "=" * ((8 - len(normalized) % 8) % 8)
+    try:
+        key = base64.b32decode(normalized + padding, casefold=True)
+    except Exception:
+        return False
+    current_step = int(time.time() // 30)
+    for offset in range(-window, window + 1):
+        msg = struct.pack(">Q", current_step + offset)
+        digest = hmac.new(key, msg, hashlib.sha1).digest()
+        pos = digest[-1] & 0x0F
+        otp_int = (struct.unpack(">I", digest[pos : pos + 4])[0] & 0x7FFFFFFF) % 1_000_000
+        if hmac.compare_digest(f"{otp_int:06d}", clean_code):
+            return True
+    return False
 
 
 def create_access_token(
@@ -79,6 +107,8 @@ def create_access_token(
     role: str,
     email: str,
     expires_delta: Optional[timedelta] = None,
+    is_platform_owner: bool = False,
+    mfa_verified: bool = False,
 ) -> str:
     """Creates a signed JWT access token containing tenant boundary claims."""
     now = datetime.now(timezone.utc)
@@ -92,6 +122,8 @@ def create_access_token(
         "email": email,
         "tenant_id": tenant_id,
         "role": role,
+        "is_platform_owner": is_platform_owner,
+        "mfa_verified": mfa_verified,
         "iat": int(now.timestamp()),
         "exp": int(expire.timestamp()),
     }

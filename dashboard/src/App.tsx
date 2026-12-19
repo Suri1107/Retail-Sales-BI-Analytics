@@ -24,15 +24,27 @@ import { ReportsViews } from './components/views/ReportsViews';
 import { AdminViews } from './components/views/AdminViews';
 import { MachineLearningViews } from './components/views/MachineLearningViews';
 import { AgenticAIViews } from './components/views/AgenticAIViews';
+import { PlatformAdminDashboard } from './components/views/PlatformAdminDashboard';
 
 const DashboardContent: React.FC = () => {
-  const { isAuthenticated, isLoginModalOpen, openLoginModal, closeLoginModal } = useAuth();
+  const { isAuthenticated, user, isLoginModalOpen, openLoginModal, closeLoginModal } = useAuth();
   const { playSound } = useSound();
   const shouldReduceMotion = useReducedMotion();
   const [activeTab, setActiveTab] = useState<SubTabType>('overview');
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+  const [showAdminConsole, setShowAdminConsole] = useState<boolean>(false);
+
+  const isPlatformOwner = Boolean(user?.is_platform_owner);
+
+  useEffect(() => {
+    if (isAuthenticated && user?.is_platform_owner) {
+      setShowAdminConsole(true);
+    } else if (!isAuthenticated) {
+      setShowAdminConsole(false);
+    }
+  }, [isAuthenticated, user?.is_platform_owner]);
 
   const handleTabChange = (tab: SubTabType) => {
     setMobileMenuOpen(false);
@@ -160,17 +172,31 @@ const DashboardContent: React.FC = () => {
           />
 
           <main className="flex-1 overflow-y-auto">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={`${activeTab}-${isAuthenticated ? 'auth' : 'guest'}`}
-                initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={shouldReduceMotion ? undefined : { opacity: 0, y: -8 }}
-                transition={{ type: 'spring', stiffness: 320, damping: 28, mass: 0.75 }}
-              >
-                {renderActiveTab()}
-              </motion.div>
-            </AnimatePresence>
+            {isPlatformOwner && showAdminConsole ? (
+              <PlatformAdminDashboard onExitAdmin={() => setShowAdminConsole(false)} />
+            ) : (
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={`${activeTab}-${isAuthenticated ? 'auth' : 'guest'}`}
+                  initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={shouldReduceMotion ? undefined : { opacity: 0, y: -8 }}
+                  transition={{ type: 'spring', stiffness: 320, damping: 28, mass: 0.75 }}
+                >
+                  {isPlatformOwner && (
+                    <div className="px-6 pt-4">
+                      <button
+                        onClick={() => setShowAdminConsole(true)}
+                        className="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-sm cursor-pointer"
+                      >
+                        Open Private Admin Dashboard
+                      </button>
+                    </div>
+                  )}
+                  {renderActiveTab()}
+                </motion.div>
+              </AnimatePresence>
+            )}
           </main>
         </div>
       </div>

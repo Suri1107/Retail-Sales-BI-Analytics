@@ -49,6 +49,7 @@ import {
   AgentHistoryResponse,
   ConversationTurn,
   FXRatesResponse,
+  AdminMFAStatusResponse,
 } from '../types';
 
 const API_BASE_URL = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL || '/api/v1';
@@ -117,6 +118,16 @@ export const apiService = {
 
   async signup(payload: PublicSignupRequest): Promise<UserSummaryItem> {
     const response = await apiClient.post<UserSummaryItem>('/auth/signup', payload);
+    return response.data;
+  },
+
+  async getAdminMfaStatus(): Promise<AdminMFAStatusResponse> {
+    const response = await apiClient.get<AdminMFAStatusResponse>('/auth/admin/mfa-status');
+    return response.data;
+  },
+
+  async adminLogin(payload: { email: string; password: string; mfa_code?: string }): Promise<TokenResponse> {
+    const response = await apiClient.post<TokenResponse>('/auth/admin/login', payload);
     return response.data;
   },
 
@@ -538,6 +549,61 @@ export const apiService = {
       params: forceRefresh ? { force_refresh: true } : undefined,
       timeout: 15000,
     });
+    return response.data;
+  },
+
+  // Milestone 17: Private Platform Owner Admin Dashboard APIs (Read-Only)
+  async getPlatformAdminOverview(): Promise<any> {
+    const response = await apiClient.get('/admin/appsmith/overview');
+    return response.data;
+  },
+
+  async getPlatformAdminHealth(): Promise<any> {
+    const response = await apiClient.get('/admin/appsmith/health');
+    return response.data;
+  },
+
+  async getPlatformAdminUsers(params: Record<string, any>): Promise<any> {
+    const response = await apiClient.get('/admin/appsmith/users', { params });
+    return response.data;
+  },
+
+  async getPlatformAdminLoginHistory(params: Record<string, any>): Promise<any> {
+    const response = await apiClient.get('/admin/appsmith/login-history', { params });
+    return response.data;
+  },
+
+  async getPlatformAdminActivity(params: Record<string, any>): Promise<any> {
+    const response = await apiClient.get('/admin/appsmith/activity', { params });
+    return response.data;
+  },
+
+  async getPlatformAdminUploads(params: Record<string, any>): Promise<any> {
+    const response = await apiClient.get('/admin/appsmith/uploads', { params });
+    return response.data;
+  },
+
+  async getPlatformAdminUploadPreview(uploadId: string, limit: number = 25): Promise<any> {
+    const response = await apiClient.get(`/admin/appsmith/uploads/${encodeURIComponent(uploadId)}/preview`, {
+      params: { limit },
+    });
+    return response.data;
+  },
+
+  async getPlatformAdminAnalytics(tenantId: string = 'TENANT_DEFAULT'): Promise<any> {
+    const response = await apiClient.get('/admin/appsmith/analytics', {
+      params: { tenant_id: tenantId },
+    });
+    return response.data;
+  },
+
+  async getPlatformAdminReports(params: Record<string, any>): Promise<any> {
+    const response = await apiClient.get('/admin/appsmith/reports', { params });
+    return response.data;
+  },
+
+  async getPlatformAdminMLAndAI(params: Record<string, any>): Promise<any> {
+    const response = await apiClient.get('/admin/appsmith/ml', { params });
     return response.data;
   },
 };

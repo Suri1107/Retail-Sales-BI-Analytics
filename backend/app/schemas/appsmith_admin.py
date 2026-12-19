@@ -46,6 +46,7 @@ class AdminOverviewResponse(BaseModel):
     storage: List[StorageAreaStats]
     role_breakdown: Dict[str, int]
     upload_status_breakdown: Dict[str, int]
+    growth_series: List[Dict[str, Any]] = []
 
 
 class AdminUserItem(BaseModel):
@@ -114,17 +115,28 @@ class AdminDatasetPreviewResponse(BaseModel):
     file_name: str
     column_count: int
     columns: List[str]
+    schema_fields: List[Dict[str, str]] = []
     preview_rows: List[Dict[str, Any]]
     sampled_row_count: int
 
 
 class AdminAnalyticsSnapshotResponse(BaseModel):
     refreshed_at: str
+    tenant_id: str = "TENANT_DEFAULT"
     base_currency: str = "GBP"
+    available_tenants: List[Dict[str, Any]] = []
+    dataset_lineage: Optional[Dict[str, Any]] = None
     overview: Dict[str, Any]
     monthly_trends: List[Dict[str, Any]]
     top_countries: List[Dict[str, Any]]
     top_products: List[Dict[str, Any]]
+
+
+class AdminSystemHealthResponse(BaseModel):
+    refreshed_at: str
+    database: DatabaseHealthSummary
+    storage: List[StorageAreaStats]
+    api_metrics: Dict[str, Any]
 
 
 class AdminReportsPageResponse(BaseModel):

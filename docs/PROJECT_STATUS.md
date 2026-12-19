@@ -2,7 +2,7 @@
 
 **Last Verified Date:** 2026-12-19  
 **Active Branch:** `main` (`https://github.com/Suri1107/Retail-Sales-BI-Analytics.git`)  
-**Current Milestone:** Milestone 17 Complete — Private Appsmith Administration Dashboard Verified (`153` backend tests, live Appsmith admin endpoints verified, `tsc --noEmit` exit `0`, `vite build`)
+**Current Milestone:** Milestone 17 Complete — Unified Auth & 8-Module Private Admin Dashboard Verified (`154` backend tests, MFA + server RBAC, `tsc --noEmit` exit `0`, `vite build`)
 
 ---
 
@@ -30,10 +30,10 @@
 | **FX+** | Global Region, Country & Live Currency System | Complete | 5 Regions -> filtered Country selector defaulting to `Asia-Pacific / India (INR)`, live `/analytics/fx-rates` with 15m TTL cache + fallback + timestamp, single-hop GBP presentation conversion across all tabs, charts, KPIs, ML & AI views, `test_fx_currency.py` (`5` passed) |
 | **Tenant+** | 5-Region Tenant Provisioning & Signup Fix | Complete | Migration `009` + `GET /api/v1/auth/tenants` synced all 6 active DB tenants (`TENANT_DEFAULT`, `TENANT_APAC`, `TENANT_EUR`, `TENANT_US`, `TENANT_SA`, `TENANT_MEA`) with `Header`, `LoginModal` & `AdminViews`; live signup, login & strict Gold RLS verified across all 5 regions |
 | **M16** | Private Customer Workspaces | Complete | Auto-provisioned private `WS_*` workspaces on signup (`OPERATOR` owner without global `ADMIN`), workspace-scoped `require_workspace_owner_or_roles`, empty workspace onboarding, fixed `sp_validate_and_prepare_manifest` 5-arg call, live 2-customer same-region E2E isolation verified (`150` tests) |
-| **M17** | Private Appsmith Administration Dashboard | Complete | Platform-owner-only read-only `/api/v1/admin/appsmith/*` APIs (`require_platform_owner`), secret-redacted audit/user/upload/preview/ML/AI/analytics/health endpoints, localhost Appsmith Docker + importable 5-page JSON (`deploy/appsmith/`), `test_appsmith_admin.py` (`3` passed) |
+| **M17** | Unified Auth & Private Admin Dashboard | Complete | 3-option animated `LoginModal` (`User` / `Create Account` / `Admin` + `Back`), `POST /auth/admin/login` with TOTP MFA & `require_platform_owner`, full 8-module `PlatformAdminDashboard` (30s auto-refresh, dark/light theme, CSV export, schema preview, `runtime_metrics`) + Appsmith artifacts (`154` tests) |
 
 ## 2. Verified Integrity & Test Snapshot
-- **Backend Test Suite (`pytest backend/tests/`):** `153 passed` (`3` new tests in `test_appsmith_admin.py`)
+- **Backend Test Suite (`pytest backend/tests/`):** `154 passed` (`4` tests in `test_appsmith_admin.py` including MFA & `runtime_metrics`)
 - **Frontend TypeScript (`tsc --noEmit`):** Exit code `0` (zero errors)
 - **Frontend Production Build (`vite build`):** `2,437` modules transformed cleanly
 - **Live E2E Readiness Check (`scratch/verify_milestone15_live.py`):** Verified `/health/live`, `/health/ready`, `HTTP 403` blocked-tenant enforcement, `/analytics/overview` cache (`27,068ms` cold -> `3.7ms` warm), Gold baseline (`541,909` staged, `32` quarantined), and unchanged inactive pending ML models (`MDL_PURC_066F4C22AE`, `MDL_PROD_289B3943D6`)

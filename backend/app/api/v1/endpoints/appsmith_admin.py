@@ -15,20 +15,37 @@ from backend.app.schemas.appsmith_admin import (
     AdminMLAndAIPageResponse,
     AdminOverviewResponse,
     AdminReportsPageResponse,
+    AdminSystemHealthResponse,
     AdminUploadsPageResponse,
     AdminUsersPageResponse,
 )
 from backend.app.services.appsmith_admin_service import AppsmithAdminService
+from backend.app.services.audit_service import record_activity
 
 router = APIRouter(dependencies=[Depends(require_platform_owner)])
 
 
 @router.get("/overview", response_model=AdminOverviewResponse, summary="Platform Statistics, DB Health & Storage Usage")
 async def get_admin_overview(
-    _owner: TokenPayload = Depends(require_platform_owner),
+    owner: TokenPayload = Depends(require_platform_owner),
     db: AsyncSession = Depends(get_db_session),
 ):
+    try:
+        await record_activity(
+            db, owner.tenant_id, owner.sub, "PLATFORM_OWNER",
+            action_type="ADMIN_CONSOLE_VIEW", resource_type="PLATFORM_OVERVIEW", resource_id="overview",
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
     return await AppsmithAdminService.get_overview(db)
+
+
+@router.get("/health", response_model=AdminSystemHealthResponse, summary="System Health, API Latency & Error Telemetry")
+async def get_admin_system_health(
+    db: AsyncSession = Depends(get_db_session),
+):
+    return await AppsmithAdminService.get_system_health(db)
 
 
 @router.get("/users", response_model=AdminUsersPageResponse, summary="List Registered Platform Users (Sanitized)")
@@ -91,9 +108,10 @@ async def preview_admin_upload(
 
 @router.get("/analytics", response_model=AdminAnalyticsSnapshotResponse, summary="Authorized Platform Gold Analytics & Charts")
 async def get_admin_analytics_snapshot(
+    tenant_id: str = Query(default="TENANT_DEFAULT"),
     db: AsyncSession = Depends(get_db_session),
 ):
-    return await AppsmithAdminService.get_analytics_snapshot(db)
+    return await AppsmithAdminService.get_analytics_snapshot(db, target_tenant_id=tenant_id)
 
 
 @router.get("/reports", response_model=AdminReportsPageResponse, summary="List Saved Analytical Reports")

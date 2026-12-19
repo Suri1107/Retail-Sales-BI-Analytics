@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.core.cache import analytics_cache
 from backend.app.core.config import settings
 from backend.app.core.database import engine
+from backend.app.core.metrics import runtime_metrics
 from backend.app.schemas.appsmith_admin import (
     AdminActivityPageResponse,
     AdminAnalyticsSnapshotResponse,
@@ -22,6 +23,7 @@ from backend.app.schemas.appsmith_admin import (
     AdminMLAndAIPageResponse,
     AdminOverviewResponse,
     AdminReportsPageResponse,
+    AdminSystemHealthResponse,
     AdminUploadItem,
     AdminUploadsPageResponse,
     AdminUserItem,
@@ -30,7 +32,7 @@ from backend.app.schemas.appsmith_admin import (
     PlatformStatsSummary,
     StorageAreaStats,
 )
-from backend.app.services.audit_service import parse_json_field
+from backend.app.services.audit_service import parse_json_field, record_activity
 
 _SENSITIVE_KEY_FRAGMENTS = ("password", "secret", "token", "api_key", "authorization", "jwt", "credential")
 
@@ -180,6 +182,54 @@ class AppsmithAdminService:
         ).mappings().all()
         upload_status_breakdown = {str(r["st"]): int(r["cnt"]) for r in upload_rows}
 
+        reg_days = (
+            await db.execute(
+                text(
+                    """
+                    SELECT DATE(created_at) AS d, COUNT(*) AS cnt
+                    FROM app_users
+                    GROUP BY DATE(created_at)
+                    ORDER BY d DESC
+                    LIMIT 14;
+                    """
+                )
+            )
+        ).mappings().all()
+        up_days = (
+            await db.execute(
+                text(
+                    """
+                    SELECT DATE(created_at) AS d, COUNT(*) AS cnt
+                    FROM tenant_dataset_upload_registry
+                    GROUP BY DATE(created_at)
+                    ORDER BY d DESC
+                    LIMIT 14;
+                    """
+                )
+            )
+        ).mappings().all()
+        login_days = (
+            await db.execute(
+                text(
+                    """
+                    SELECT DATE(logged_at) AS d, COUNT(*) AS cnt
+                    FROM app_user_login_history
+                    GROUP BY DATE(logged_at)
+                    ORDER BY d DESC
+                    LIMIT 14;
+                    """
+                )
+            )
+        ).mappings().all()
+
+        growth_map: Dict[str, Dict[str, Any]] = {}
+        for key, rows_list in (("users", reg_days), ("uploads", up_days), ("logins", login_days)):
+            for r in rows_list:
+                day_str = str(r["d"])
+                bucket = growth_map.setdefault(day_str, {"date": day_str, "users": 0, "uploads": 0, "logins": 0})
+                bucket[key] = int(r["cnt"] or 0)
+        growth_series = [growth_map[k] for k in sorted(growth_map.keys())[-14:]]
+
         pool = engine.pool
         db_health = DatabaseHealthSummary(
             status="connected",
@@ -214,6 +264,7 @@ class AppsmithAdminService:
             storage=_compute_storage_stats(),
             role_breakdown=role_breakdown,
             upload_status_breakdown=upload_status_breakdown,
+            growth_series=growth_series,
         )
 
     @staticmethod
@@ -520,26 +571,96 @@ class AppsmithAdminService:
                 detail=f"Archived dataset binary is unavailable on disk for '{upload_id}'.",
             )
         col_count, columns, preview_rows = _inspect_file_columns_and_preview(archive_path, max_rows=limit)
+        schema_fields: List[Dict[str, str]] = []
+        for col in columns:
+            vals = [row.get(col) for row in preview_rows if row.get(col) not in (None, "")]
+            inferred = "string"
+            if vals:
+                if all(str(v).lstrip("-").isdigit() for v in vals):
+                    inferred = "integer"
+                else:
+                    try:
+                        for v in vals:
+                            float(str(v))
+                        inferred = "decimal"
+                    except Exception:
+                        inferred = "string"
+            schema_fields.append({"column": col, "inferred_type": inferred})
+
         return AdminDatasetPreviewResponse(
             upload_id=row["upload_id"],
             tenant_id=row["tenant_id"],
             file_name=row["original_file_name"],
             column_count=col_count or len(columns),
             columns=columns,
+            schema_fields=schema_fields,
             preview_rows=preview_rows,
             sampled_row_count=len(preview_rows),
         )
 
     @staticmethod
-    async def get_analytics_snapshot(db: AsyncSession) -> AdminAnalyticsSnapshotResponse:
-        """Reads platform-authorized Gold analytics snapshot for TENANT_DEFAULT with strict session hygiene."""
-        cached = analytics_cache.get("TENANT_DEFAULT", "appsmith_analytics", "default")
+    async def get_system_health(db: AsyncSession) -> AdminSystemHealthResponse:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        db_status = "connected"
+        try:
+            await db.execute(text("SELECT 1;"))
+        except Exception:
+            db_status = "degraded"
+        pool = engine.pool
+        return AdminSystemHealthResponse(
+            refreshed_at=now_iso,
+            database=DatabaseHealthSummary(
+                status=db_status,
+                database_name=settings.MYSQL_DATABASE,
+                pool_size=pool.size(),
+                checked_in=pool.checkedin(),
+                checked_out=pool.checkedout(),
+                overflow=pool.overflow(),
+            ),
+            storage=_compute_storage_stats(),
+            api_metrics=runtime_metrics.snapshot(),
+        )
+
+    @staticmethod
+    async def get_analytics_snapshot(
+        db: AsyncSession, target_tenant_id: str = "TENANT_DEFAULT"
+    ) -> AdminAnalyticsSnapshotResponse:
+        """Reads platform-authorized Gold analytics snapshot for an active tenant with strict session hygiene."""
+        safe_tenant = (target_tenant_id or "TENANT_DEFAULT").strip()
+        tenants_rows = (
+            await db.execute(
+                text("SELECT tenant_id, tenant_name, is_active FROM app_tenants WHERE is_active = TRUE ORDER BY created_at DESC;")
+            )
+        ).mappings().all()
+        available_tenants = [
+            {"tenant_id": r["tenant_id"], "tenant_name": r["tenant_name"]}
+            for r in tenants_rows
+        ]
+        valid_ids = {t["tenant_id"] for t in available_tenants}
+        if safe_tenant not in valid_ids:
+            safe_tenant = "TENANT_DEFAULT"
+
+        lineage_row = (
+            await db.execute(
+                text(
+                    """
+                    SELECT active_upload_id, active_fencing_token, activated_by_user, activated_at
+                    FROM tenant_dataset_active_version
+                    WHERE tenant_id = :tenant_id
+                    LIMIT 1;
+                    """
+                ),
+                {"tenant_id": safe_tenant},
+            )
+        ).mappings().first()
+
+        cached = analytics_cache.get(safe_tenant, "appsmith_analytics", "default")
         if cached is not None:
             return cached
 
         now_iso = datetime.now(timezone.utc).isoformat()
         try:
-            await db.execute(text("CALL sp_set_app_tenant_context('TENANT_DEFAULT');"))
+            await db.execute(text("CALL sp_set_app_tenant_context(:tenant_id);"), {"tenant_id": safe_tenant})
             ov_row = (
                 await db.execute(
                     text(
@@ -598,7 +719,15 @@ class AppsmithAdminService:
 
         snapshot = AdminAnalyticsSnapshotResponse(
             refreshed_at=now_iso,
+            tenant_id=safe_tenant,
             base_currency="GBP",
+            available_tenants=available_tenants,
+            dataset_lineage={
+                "active_upload_id": lineage_row["active_upload_id"],
+                "active_fencing_token": int(lineage_row["active_fencing_token"]),
+                "activated_by_user": lineage_row["activated_by_user"],
+                "activated_at": str(lineage_row["activated_at"]),
+            } if lineage_row else None,
             overview={k: (float(v) if isinstance(v, (float,)) or "Decimal" in type(v).__name__ else v) for k, v in dict(ov_row or {}).items()},
             monthly_trends=[
                 {
@@ -630,7 +759,7 @@ class AppsmithAdminService:
                 for r in product_rows
             ],
         )
-        analytics_cache.set("TENANT_DEFAULT", "appsmith_analytics", "default", snapshot)
+        analytics_cache.set(safe_tenant, "appsmith_analytics", "default", snapshot)
         return snapshot
 
     @staticmethod

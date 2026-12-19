@@ -2,12 +2,11 @@
 
 All notable milestones and verified changes for the **Retail Sales BI Analytics Platform** are documented below.
 
-## [Milestone 17] — Private Appsmith Administration Dashboard
-- Added platform-owner-exclusive (`require_platform_owner` in `backend/app/api/deps.py`) read-only administration APIs under `/api/v1/admin/appsmith/*` (`backend/app/api/v1/endpoints/appsmith_admin.py`, `backend/app/services/appsmith_admin_service.py`, `backend/app/schemas/appsmith_admin.py`, mounted in `backend/app/api/v1/router.py`).
-- Exposed paginated, searchable, and filterable read-only endpoints for platform statistics, MySQL pool health & `storage/` usage (`/overview`), registered users excluding `password_hash` (`/users`), login history (`/login-history`), secret-scrubbed activity logs (`/activity`), uploaded files with column counts & archived dataset previews (`/uploads`, `/uploads/{upload_id}/preview`), cached Gold analytics charts (`/analytics`), saved reports (`/reports`), and ML model registry + prediction + AI workflow telemetry (`/ml`).
-- Added `PLATFORM_OWNER_EMAILS` optional allowlist and localhost Appsmith CORS origin defaults in `backend/app/core/config.py` and `.env.example`.
-- Prepared localhost-bound Appsmith CE deployment (`deploy/appsmith/docker-compose.appsmith.yml`), importable 5-page Appsmith JSON application with 30s auto-refresh (`deploy/appsmith/retail_bi_admin_dashboard.json`), and setup guide (`docs/APPSMITH_ADMIN_GUIDE.md`).
-- Added `backend/tests/test_appsmith_admin.py` (`3` tests) and verified live MySQL 8.4 endpoints (`scratch/verify_milestone17_appsmith_live.py`).
+## [Milestone 17] — Unified Authentication & Private Administrative Dashboard
+- Upgraded unified authentication (`LoginModal.tsx`, `AuthContext.tsx`, `Header.tsx`, `AuthRequiredState.tsx`) on a single URL with three animated entry options (`Sign in as User`, `Create New Account`, `Sign in as Admin`), form reveal only after selection, smooth transitions, and `Back` navigation.
+- Added dedicated Platform Owner login (`POST /api/v1/auth/admin/login`, `GET /api/v1/auth/admin/mfa-status` in `backend/app/api/v1/endpoints/auth.py`), RFC 6238 TOTP MFA (`verify_totp_code` in `backend/app/core/security.py`, `ADMIN_MFA_SECRET`/`ADMIN_MFA_REQUIRED`), and `is_platform_owner`/`mfa_verified` claims enforced server-side in `require_platform_owner`.
+- Built the complete 8-module `PlatformAdminDashboard.tsx` (`Overview`, `User Management`, `Dataset Explorer` with inferred schema & preview, `Analytics Explorer` with tenant lineage, `ML Monitoring`, `AI Monitoring`, `System Health` backed by `runtime_metrics`, `Audit Logs`), featuring 30-second auto-refresh, search/filtering/pagination, CSV exports, drill-downs, animated charts/counters, subtle sound effects, and Dark/Light theme toggle, alongside read-only Appsmith integration (`deploy/appsmith/`).
+- Added MFA/RBAC/health tests in `backend/tests/test_appsmith_admin.py` and verified `pytest`, `tsc --noEmit`, and `vite build`.
 
 ## [Milestone 16] — Private Customer Workspaces
 - Upgraded `POST /api/v1/auth/signup` (`backend/app/api/v1/endpoints/auth.py`, `backend/app/schemas/persistence.py`) so every newly registered customer automatically receives a private, isolated `WS_*` workspace (`app_tenants` + `app_tenant_settings`) and `OPERATOR` workspace-owner role (never global `ADMIN`), while filtering `WS_*` workspaces out of `GET /api/v1/auth/tenants` and keeping `TENANT_DEFAULT` intact for development.

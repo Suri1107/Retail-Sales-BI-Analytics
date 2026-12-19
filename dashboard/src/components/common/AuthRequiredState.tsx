@@ -33,11 +33,11 @@ export const AuthRequiredState: React.FC<AuthRequiredStateProps> = ({
 
         <div className="flex flex-wrap items-center justify-center gap-3">
           <button
-            onClick={() => openLoginModal('login')}
+            onClick={() => openLoginModal('menu')}
             className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#152747] hover:bg-[#1E3764] text-xs font-semibold text-white shadow-sm transition-all cursor-pointer"
           >
             <User className="w-4 h-4" />
-            <span>Log In to Access Analytics</span>
+            <span>Sign In / Access Options</span>
           </button>
 
           <button

@@ -86,8 +86,10 @@ class Settings(BaseSettings):
     ALLOWED_FILE_EXTENSIONS: List[str] = [".csv", ".xlsx"]
     STORAGE_ROOT: Path = _PROJECT_ROOT / "storage"
 
-    # Platform Owner Allowlist for Private Appsmith Admin Console (empty = any ADMIN on TENANT_DEFAULT)
+    # Platform Owner Allowlist & MFA for Private Admin Console (empty = any ADMIN on TENANT_DEFAULT)
     PLATFORM_OWNER_EMAILS: List[str] = []
+    ADMIN_MFA_SECRET: Optional[str] = Field(default=None, repr=False)
+    ADMIN_MFA_REQUIRED: bool = False
 
     @field_validator("PLATFORM_OWNER_EMAILS", mode="before")
     @classmethod

@@ -11,6 +11,7 @@ from sqlalchemy.exc import DBAPIError
 from backend.app.api.v1.router import api_router
 from backend.app.core.config import settings
 from backend.app.core.logging_config import app_logger
+from backend.app.core.metrics import runtime_metrics
 
 
 @asynccontextmanager
@@ -49,6 +50,7 @@ async def security_and_observability_middleware(request: Request, call_next):
 
     response = await call_next(request)
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    runtime_metrics.record(request.method, request.url.path, response.status_code, elapsed_ms, request_id)
 
     response.headers["X-Request-ID"] = request_id
     response.headers["X-Content-Type-Options"] = "nosniff"

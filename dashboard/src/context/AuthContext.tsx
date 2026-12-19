@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, ReactNode } from
 import { TenantDirectoryItem, User } from '../types';
 import { apiService } from '../services/api';
 
-export type AuthModalMode = 'login' | 'register';
+export type AuthModalMode = 'menu' | 'login' | 'register' | 'admin';
 
 const DEFAULT_TENANTS: TenantDirectoryItem[] = [
   { tenant_id: 'TENANT_DEFAULT', tenant_name: 'Primary Commercial Retail Tenant', region: 'Global', is_active: true },
@@ -27,6 +27,7 @@ interface AuthContextType {
   closeLoginModal: () => void;
   setAuthModalMode: (mode: AuthModalMode) => void;
   login: (email: string, password: string) => Promise<boolean>;
+  adminLogin: (email: string, password: string, mfaCode?: string) => Promise<boolean>;
   signup: (
     fullName: string,
     email: string,
@@ -66,9 +67,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
-  const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('login');
+  const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('menu');
 
-  const openLoginModal = (mode: AuthModalMode = 'login') => {
+  const openLoginModal = (mode: AuthModalMode = 'menu') => {
     setError(null);
     setAuthModalMode(mode);
     setIsLoginModalOpen(true);
@@ -180,6 +181,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         email: resp.email,
         tenant_id: resp.tenant_id,
         role: resp.role,
+        is_platform_owner: Boolean(resp.is_platform_owner),
+        mfa_verified: Boolean(resp.mfa_verified),
       };
       setUser(userProfile);
       localStorage.setItem('retail_bi_user', JSON.stringify(userProfile));
@@ -190,6 +193,40 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     } catch (err: any) {
       setIsLoading(false);
       setError(extractApiError(err, 'Authentication failed. Please check credentials.'));
+      return false;
+    }
+  };
+
+  const adminLogin = async (email: string, password: string, mfaCode?: string): Promise<boolean> => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const resp = await apiService.adminLogin({
+        email: email.trim(),
+        password,
+        mfa_code: mfaCode?.trim() || undefined,
+      });
+
+      setToken(resp.access_token);
+      localStorage.setItem('retail_bi_token', resp.access_token);
+
+      const userProfile: User = {
+        user_id: resp.user_id,
+        email: resp.email,
+        tenant_id: resp.tenant_id,
+        role: resp.role,
+        is_platform_owner: Boolean(resp.is_platform_owner),
+        mfa_verified: Boolean(resp.mfa_verified),
+      };
+      setUser(userProfile);
+      localStorage.setItem('retail_bi_user', JSON.stringify(userProfile));
+      setTenantId(resp.tenant_id);
+      setIsLoading(false);
+      closeLoginModal();
+      return true;
+    } catch (err: any) {
+      setIsLoading(false);
+      setError(extractApiError(err, 'Administrator authentication failed.'));
       return false;
     }
   };
@@ -237,6 +274,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         closeLoginModal,
         setAuthModalMode,
         login,
+        adminLogin,
         signup,
         logout,
         setTenantId,

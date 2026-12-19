@@ -267,8 +267,8 @@ export const Header: React.FC<HeaderProps> = ({
         ) : (
           <div className="flex items-center gap-2">
             <button
-              onClick={() => onOpenLoginModal('login')}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#152747] hover:bg-[#1E3764] text-xs font-semibold text-white shadow-sm transition-all"
+              onClick={() => onOpenLoginModal('menu')}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#152747] hover:bg-[#1E3764] text-xs font-semibold text-white shadow-sm transition-all cursor-pointer"
             >
               <User className="w-3.5 h-3.5" />
               <span>Log In</span>
