@@ -311,3 +311,196 @@ export const adminAccessApi = {
     return res.data;
   },
 };
+
+// -----------------------------------------------------------------------------
+// Enterprise Admin Operations Types & API (Milestone 21A/21B)
+// -----------------------------------------------------------------------------
+
+export type AlertSeverity = 'INFO' | 'WARNING' | 'CRITICAL';
+export type AlertCategory = 'SECURITY' | 'DATA_QUALITY' | 'INGESTION' | 'PERFORMANCE' | 'AI_ML' | 'QUOTA';
+export type AlertStatus = 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED';
+export type AnnouncementLevel = 'INFO' | 'WARNING' | 'MAINTENANCE';
+
+export interface AdminAlertItem {
+  alert_id: string;
+  severity: AlertSeverity | string;
+  category: AlertCategory | string;
+  title: string;
+  message: string;
+  user_id: string | null;
+  tenant_id: string | null;
+  dataset_version_id: string | null;
+  status: AlertStatus | string;
+  resolved_by_email: string | null;
+  created_at: string;
+  resolved_at: string | null;
+}
+
+export interface AdminAlertListResponse {
+  items: AdminAlertItem[];
+  total_count: number;
+}
+
+export interface CreateAdminAlertRequest {
+  severity: AlertSeverity;
+  category: AlertCategory;
+  title: string;
+  message: string;
+  user_id?: string;
+  tenant_id?: string;
+  dataset_version_id?: string;
+}
+
+export interface AdminApiMetricItem {
+  metric_hour: string;
+  method: string;
+  route_pattern: string;
+  request_count: number;
+  error_4xx_count: number;
+  error_5xx_count: number;
+  total_latency_ms: number;
+  avg_latency_ms: number;
+  max_latency_ms: number;
+}
+
+export interface AdminApiMetricsListResponse {
+  items: AdminApiMetricItem[];
+  total_count: number;
+}
+
+export interface UserActionEventItem {
+  event_id: string;
+  user_id: string;
+  email: string | null;
+  tenant_id: string;
+  action_type: string;
+  target_ref: string | null;
+  meta_json: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface AdminUserActionsResponse {
+  items: UserActionEventItem[];
+  total_count: number;
+}
+
+export interface AdminQuotaItem {
+  user_id: string;
+  email: string | null;
+  tenant_id: string;
+  max_datasets: number;
+  max_storage_mb: number;
+  used_storage_mb: number;
+  daily_ai_limit: number;
+  is_suspended: boolean;
+  suspension_reason: string | null;
+  updated_by_email: string | null;
+  updated_at: string | null;
+}
+
+export interface AdminQuotaListResponse {
+  items: AdminQuotaItem[];
+  total_count: number;
+}
+
+export interface UpdateAdminQuotaRequest {
+  max_datasets: number;
+  max_storage_mb: number;
+  daily_ai_limit: number;
+  is_suspended: boolean;
+  suspension_reason?: string;
+}
+
+export interface AdminAnnouncementItem {
+  announcement_id: string;
+  title: string;
+  body: string;
+  level: AnnouncementLevel | string;
+  is_active: boolean;
+  starts_at: string | null;
+  ends_at: string | null;
+  created_by_email: string;
+  created_at: string;
+}
+
+export interface AdminAnnouncementListResponse {
+  items: AdminAnnouncementItem[];
+  total_count: number;
+}
+
+export interface CreateAnnouncementRequest {
+  title: string;
+  body: string;
+  level: AnnouncementLevel;
+  is_active: boolean;
+  starts_at?: string;
+  ends_at?: string;
+}
+
+export const adminOpsApi = {
+  async listAlerts(params?: { status?: string; severity?: string; limit?: number }): Promise<AdminAlertListResponse> {
+    const res = await apiClient.get<AdminAlertListResponse>('/admin/ops/alerts', { params });
+    return res.data;
+  },
+
+  async createAlert(payload: CreateAdminAlertRequest): Promise<AdminAlertItem> {
+    const res = await apiClient.post<AdminAlertItem>('/admin/ops/alerts', payload);
+    return res.data;
+  },
+
+  async updateAlertStatus(alertId: string, status: AlertStatus): Promise<AdminAlertItem> {
+    const res = await apiClient.patch<AdminAlertItem>(
+      `/admin/ops/alerts/${encodeURIComponent(alertId)}`,
+      { status }
+    );
+    return res.data;
+  },
+
+  async listApiMetrics(limit = 100): Promise<AdminApiMetricsListResponse> {
+    const res = await apiClient.get<AdminApiMetricsListResponse>('/admin/ops/api-metrics', {
+      params: { limit },
+    });
+    return res.data;
+  },
+
+  async listUserActions(params?: { user_id?: string; action_type?: string; limit?: number }): Promise<AdminUserActionsResponse> {
+    const res = await apiClient.get<AdminUserActionsResponse>('/admin/ops/user-actions', { params });
+    return res.data;
+  },
+
+  async listQuotas(): Promise<AdminQuotaListResponse> {
+    const res = await apiClient.get<AdminQuotaListResponse>('/admin/ops/quotas');
+    return res.data;
+  },
+
+  async updateQuota(userId: string, payload: UpdateAdminQuotaRequest): Promise<AdminQuotaItem> {
+    const res = await apiClient.put<AdminQuotaItem>(
+      `/admin/ops/quotas/${encodeURIComponent(userId)}`,
+      payload
+    );
+    return res.data;
+  },
+
+  async listAnnouncements(): Promise<AdminAnnouncementListResponse> {
+    const res = await apiClient.get<AdminAnnouncementListResponse>('/admin/ops/announcements');
+    return res.data;
+  },
+
+  async createAnnouncement(payload: CreateAnnouncementRequest): Promise<AdminAnnouncementItem> {
+    const res = await apiClient.post<AdminAnnouncementItem>('/admin/ops/announcements', payload);
+    return res.data;
+  },
+
+  async toggleAnnouncement(announcementId: string, isActive: boolean): Promise<AdminAnnouncementItem> {
+    const res = await apiClient.patch<AdminAnnouncementItem>(
+      `/admin/ops/announcements/${encodeURIComponent(announcementId)}`,
+      { is_active: isActive }
+    );
+    return res.data;
+  },
+
+  async getActiveAnnouncements(): Promise<AdminAnnouncementListResponse> {
+    const res = await apiClient.get<AdminAnnouncementListResponse>('/announcements/active');
+    return res.data;
+  },
+};

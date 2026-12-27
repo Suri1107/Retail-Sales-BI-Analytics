@@ -38,6 +38,10 @@ import { BiOutputReplayTab } from './BiOutputReplayTab';
 import { ActivityAnalyticsTab } from './ActivityAnalyticsTab';
 import { DataQualityAlertsTab } from './DataQualityAlertsTab';
 import { SystemGovernanceTab } from './SystemGovernanceTab';
+import { AlertsCenterTab } from './AlertsCenterTab';
+import { ApiMetricsTab } from './ApiMetricsTab';
+import { QuotasTab } from './QuotasTab';
+import { AnnouncementsTab } from './AnnouncementsTab';
 
 export type User360TabId =
   | 'command-center'
@@ -47,7 +51,11 @@ export type User360TabId =
   | 'bi-output-replay'
   | 'activity-analytics'
   | 'data-quality-alerts'
-  | 'system-governance';
+  | 'system-governance'
+  | 'api-metrics'
+  | 'alerts-center'
+  | 'quotas-access'
+  | 'announcements';
 
 export type AdminConsoleTabId = User360TabId | 'platform-modules';
 
@@ -83,6 +91,22 @@ const TAB_META: Record<User360TabId, { title: string; subtitle: string }> = {
   'system-governance': {
     title: 'System & Governance',
     subtitle: 'Database health, pool/cache metrics, delegated admin access grants, and audit log',
+  },
+  'api-metrics': {
+    title: 'API Metrics',
+    subtitle: 'Hourly endpoint traffic, 4xx/5xx error counts, and average/max latency across routes',
+  },
+  'alerts-center': {
+    title: 'Alerts Center',
+    subtitle: 'Create, acknowledge, and resolve operational, security, and data-quality alerts',
+  },
+  'quotas-access': {
+    title: 'Quotas & Access',
+    subtitle: 'Manage per-user dataset/storage/AI limits and workspace suspension status',
+  },
+  'announcements': {
+    title: 'Announcements',
+    subtitle: 'Publish and toggle platform-wide banners visible inside customer BI workspaces',
   },
 };
 
@@ -418,6 +442,14 @@ export const User360Console: React.FC<User360ConsoleProps> = ({ darkTheme, activ
               <DataQualityAlertsTab darkTheme={darkTheme} onSelectUser={(uid) => setSelectedUserId(uid)} />
             )}
             {activeTab === 'system-governance' && <SystemGovernanceTab darkTheme={darkTheme} />}
+            {activeTab === 'api-metrics' && <ApiMetricsTab darkTheme={darkTheme} />}
+            {activeTab === 'alerts-center' && (
+              <AlertsCenterTab darkTheme={darkTheme} onSelectUser={(uid) => setSelectedUserId(uid)} />
+            )}
+            {activeTab === 'quotas-access' && (
+              <QuotasTab darkTheme={darkTheme} onSelectUser={(uid) => setSelectedUserId(uid)} />
+            )}
+            {activeTab === 'announcements' && <AnnouncementsTab darkTheme={darkTheme} />}
           </motion.div>
         </AnimatePresence>
       )}

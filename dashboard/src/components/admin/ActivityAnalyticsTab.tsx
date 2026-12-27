@@ -9,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { AdminTabActivityResponse, adminUser360Api } from '../../api/adminUser360';
+import { AdminTabActivityResponse, adminOpsApi, adminUser360Api, UserActionEventItem } from '../../api/adminUser360';
 import { AnimatedChartContainer } from '../common/MotionPrimitives';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState } from '../common/ErrorState';
@@ -21,6 +21,7 @@ interface ActivityAnalyticsTabProps {
 
 export const ActivityAnalyticsTab: React.FC<ActivityAnalyticsTabProps> = ({ darkTheme, onSelectUser }) => {
   const [data, setData] = useState<AdminTabActivityResponse | null>(null);
+  const [recentActions, setRecentActions] = useState<UserActionEventItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,7 +34,12 @@ export const ActivityAnalyticsTab: React.FC<ActivityAnalyticsTabProps> = ({ dark
     setLoading(true);
     setError(null);
     try {
-      setData(await adminUser360Api.getActivity());
+      const [actRes, uaRes] = await Promise.all([
+        adminUser360Api.getActivity(),
+        adminOpsApi.listUserActions({ limit: 25 }).catch(() => ({ items: [], total_count: 0 })),
+      ]);
+      setData(actRes);
+      setRecentActions(uaRes.items);
     } catch (err: any) {
       setError(err?.response?.data?.detail || err?.message || 'Failed to load activity analytics.');
     } finally {
@@ -125,6 +131,43 @@ export const ActivityAnalyticsTab: React.FC<ActivityAnalyticsTabProps> = ({ dark
                     <td className={`py-2.5 px-4 text-right font-mono ${mutedText}`}>
                       {Math.round(u.total_dwell_ms / 1000)}s
                     </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Recent Granular User Actions (Exports, AI, ML, Dataset Actions) */}
+      <div className={`rounded-2xl border overflow-hidden ${cardBg}`}>
+        <div className="px-4 py-3 border-b border-slate-700/20">
+          <h3 className={`text-sm font-bold ${headText}`}>Recent User Actions</h3>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className={darkTheme ? 'bg-slate-800/60 text-slate-300' : 'bg-slate-50 text-slate-600'}>
+              <tr>
+                <th className="py-2.5 px-4 font-semibold">Action</th>
+                <th className="py-2.5 px-3 font-semibold">User</th>
+                <th className="py-2.5 px-3 font-semibold">Target</th>
+                <th className="py-2.5 px-4 font-semibold">Timestamp</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/20">
+              {recentActions.length === 0 ? (
+                <tr><td colSpan={4} className={`py-6 text-center ${mutedText}`}>No granular user actions recorded yet.</td></tr>
+              ) : (
+                recentActions.map((act) => (
+                  <tr
+                    key={act.event_id}
+                    onClick={() => onSelectUser(act.user_id)}
+                    className={`cursor-pointer ${darkTheme ? 'hover:bg-slate-800/50' : 'hover:bg-slate-50'}`}
+                  >
+                    <td className="py-2 px-4 font-mono font-semibold text-[#2855B8]">{act.action_type}</td>
+                    <td className="py-2 px-3 font-mono text-[11px]">{act.email || act.user_id}</td>
+                    <td className={`py-2 px-3 font-mono text-[11px] ${mutedText}`}>{act.target_ref || '—'}</td>
+                    <td className={`py-2 px-4 font-mono text-[11px] ${mutedText}`}>{act.created_at}</td>
                   </tr>
                 ))
               )}

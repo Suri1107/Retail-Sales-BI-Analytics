@@ -116,6 +116,19 @@ app = FastAPI(
 )
 
 
+async def _persist_hourly_metric(method: str, path: str, status_code: int, elapsed_ms: float) -> None:
+    try:
+        from backend.app.core.database import async_session_factory
+        from backend.app.services.admin_ops_service import record_api_metric_hourly
+
+        async with async_session_factory() as s:
+            ok = await record_api_metric_hourly(s, method, path, status_code, elapsed_ms)
+            if ok:
+                await s.commit()
+    except Exception:
+        pass
+
+
 @app.middleware("http")
 async def security_and_observability_middleware(request: Request, call_next):
     """Attaches request IDs, latency logging, and HTTP security headers to all responses."""
@@ -125,7 +138,16 @@ async def security_and_observability_middleware(request: Request, call_next):
 
     response = await call_next(request)
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-    runtime_metrics.record(request.method, request.url.path, response.status_code, elapsed_ms, request_id)
+    path = request.url.path
+    runtime_metrics.record(request.method, path, response.status_code, elapsed_ms, request_id)
+
+    if not (
+        path.startswith(f"{settings.API_V1_STR}/health")
+        or path in ("/", "/favicon.ico", f"{settings.API_V1_STR}/docs", f"{settings.API_V1_STR}/redoc", f"{settings.API_V1_STR}/openapi.json")
+    ):
+        route_obj = request.scope.get("route")
+        route_pattern = getattr(route_obj, "path", path)
+        asyncio.create_task(_persist_hourly_metric(request.method, route_pattern, response.status_code, elapsed_ms))
 
     response.headers["X-Request-ID"] = request_id
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -133,7 +155,7 @@ async def security_and_observability_middleware(request: Request, call_next):
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
 
-    app_logger.info("%s %s -> %s (%.2fms) req_id=%s", request.method, request.url.path, response.status_code, elapsed_ms, request_id)
+    app_logger.info("%s %s -> %s (%.2fms) req_id=%s", request.method, path, response.status_code, elapsed_ms, request_id)
     return response
 
 

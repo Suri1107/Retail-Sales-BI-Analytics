@@ -11,6 +11,7 @@ import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { LoginModal } from './components/auth/LoginModal';
 import { OverviewTab } from './components/tabs/OverviewTab';
+import { AnnouncementBanner } from './components/layout/AnnouncementBanner';
 import { useTabTelemetry } from './hooks/useTabTelemetry';
 import type { AdminConsoleTabId } from './components/admin/User360Console';
 
@@ -215,6 +216,7 @@ const DashboardContent: React.FC = () => {
                         </button>
                       </div>
                     )}
+                    <AnnouncementBanner />
                     {renderActiveTab()}
                   </motion.div>
                 </AnimatePresence>

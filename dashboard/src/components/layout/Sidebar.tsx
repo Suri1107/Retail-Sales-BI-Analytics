@@ -23,6 +23,10 @@ import {
   ArrowLeft,
   Shield,
   FileBarChart2,
+  Gauge,
+  BellRing,
+  Sliders,
+  Megaphone,
 } from 'lucide-react';
 import { SubTabType, SectionType } from '../../types';
 import { useAuth } from '../../context/AuthContext';
@@ -50,6 +54,8 @@ const ADMIN_NAV_GROUPS: {
       { id: 'users-360', label: 'Users 360°', icon: Users },
       { id: 'sessions-auth', label: 'Sessions & Auth', icon: KeyRound },
       { id: 'activity-analytics', label: 'Activity Analytics', icon: Activity },
+      { id: 'api-metrics', label: 'API Metrics', icon: Gauge },
+      { id: 'alerts-center', label: 'Alerts Center', icon: BellRing },
     ],
   },
   {
@@ -64,6 +70,8 @@ const ADMIN_NAV_GROUPS: {
     group: 'GOVERNANCE',
     items: [
       { id: 'system-governance', label: 'System & Governance', icon: Shield },
+      { id: 'quotas-access', label: 'Quotas & Access', icon: Sliders },
+      { id: 'announcements', label: 'Announcements', icon: Megaphone },
       { id: 'platform-modules', label: 'Platform Modules', icon: Layers },
     ],
   },

@@ -1,7 +1,7 @@
 """API v1 master router."""
 
 from fastapi import APIRouter
-from backend.app.api.v1.endpoints import admin_access, admin_user360, agent, analytics, appsmith_admin, auth, datasets, health, ml, telemetry
+from backend.app.api.v1.endpoints import admin_access, admin_ops, admin_user360, agent, analytics, appsmith_admin, auth, datasets, health, ml, telemetry
 
 api_router = APIRouter()
 
@@ -34,3 +34,9 @@ api_router.include_router(admin_user360.router, prefix="/admin/user360", tags=["
 
 # Mount Root & Delegated Admin Access Grants endpoints (Milestone 20D)
 api_router.include_router(admin_access.router, prefix="/admin/access", tags=["Admin Access Grants"])
+
+# Mount Enterprise Admin Operations endpoints (Milestone 21A)
+api_router.include_router(admin_ops.router, prefix="/admin/ops", tags=["Admin Operations"])
+
+# Mount Public Active Announcements endpoint (Milestone 21A)
+api_router.include_router(admin_ops.announcements_public_router, prefix="/announcements", tags=["Announcements"])
