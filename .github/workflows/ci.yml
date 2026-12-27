@@ -1,0 +1,47 @@
+name: Retail Sales BI CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Backend Unit Tests (Python 3.12)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+      - name: Run Milestone 20–22 unit test suite
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: |
+          pytest backend/tests/test_telemetry_hooks.py backend/tests/test_admin_user360_api.py backend/tests/test_admin_access_grants.py backend/tests/test_admin_ops_api.py backend/tests/test_m22a_ops_wiring.py backend/tests/test_m22b_digests_and_ml.py -v
+
+  frontend:
+    name: Frontend Typecheck & Production Build (Node 20)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: dashboard/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: TypeScript type check
+        run: npx tsc --noEmit
+      - name: Vite production build
+        run: npm run build

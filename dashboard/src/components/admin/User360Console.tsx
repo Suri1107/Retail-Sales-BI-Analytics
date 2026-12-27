@@ -42,6 +42,7 @@ import { AlertsCenterTab } from './AlertsCenterTab';
 import { ApiMetricsTab } from './ApiMetricsTab';
 import { QuotasTab } from './QuotasTab';
 import { AnnouncementsTab } from './AnnouncementsTab';
+import { ScheduledDigestsTab } from './ScheduledDigestsTab';
 
 export type User360TabId =
   | 'command-center'
@@ -55,7 +56,8 @@ export type User360TabId =
   | 'api-metrics'
   | 'alerts-center'
   | 'quotas-access'
-  | 'announcements';
+  | 'announcements'
+  | 'scheduled-digests';
 
 export type AdminConsoleTabId = User360TabId | 'platform-modules';
 
@@ -107,6 +109,10 @@ const TAB_META: Record<User360TabId, { title: string; subtitle: string }> = {
   'announcements': {
     title: 'Announcements',
     subtitle: 'Publish and toggle platform-wide banners visible inside customer BI workspaces',
+  },
+  'scheduled-digests': {
+    title: 'Scheduled Digests',
+    subtitle: 'Configure automated EXECUTIVE_BI and ADMIN_OPS report digests and run on demand',
   },
 };
 
@@ -450,6 +456,7 @@ export const User360Console: React.FC<User360ConsoleProps> = ({ darkTheme, activ
               <QuotasTab darkTheme={darkTheme} onSelectUser={(uid) => setSelectedUserId(uid)} />
             )}
             {activeTab === 'announcements' && <AnnouncementsTab darkTheme={darkTheme} />}
+            {activeTab === 'scheduled-digests' && <ScheduledDigestsTab darkTheme={darkTheme} />}
           </motion.div>
         </AnimatePresence>
       )}

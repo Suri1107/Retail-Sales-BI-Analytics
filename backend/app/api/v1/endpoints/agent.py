@@ -39,13 +39,31 @@ async def ask_bi_assistant(
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
     """Answers natural-language BI questions strictly from tenant-scoped Gold views & active ML models."""
-    return await AgentService.answer_question(
+    from backend.app.services.admin_ops_service import enforce_workspace_quota, record_user_action
+
+    await enforce_workspace_quota(db, current_user.sub, current_user.tenant_id, check_upload=False)
+    res = await AgentService.answer_question(
         db=db,
         tenant_id=current_user.tenant_id,
         user_id=current_user.sub,
         user_role=current_user.role,
         payload=payload,
     )
+    try:
+        await record_user_action(
+            db,
+            user_id=current_user.sub,
+            tenant_id=current_user.tenant_id,
+            action_type="AI_QUERY",
+            target_ref=payload.question[:120],
+        )
+        await db.commit()
+    except Exception:
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+    return res
 
 
 @router.get("/anomalies", response_model=AnomalyDetectionResponse, summary="Detect Business & Data Anomalies")

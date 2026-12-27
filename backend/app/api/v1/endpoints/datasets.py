@@ -24,6 +24,11 @@ from backend.app.schemas.dataset import (
 from backend.app.schemas.persistence import DatasetHistoryResponse
 from backend.app.services.dataset_service import DatasetService
 from backend.app.services.telemetry_service import capture_dataset_snapshot_from_db
+from backend.app.services.admin_ops_service import (
+    create_alert,
+    enforce_workspace_quota,
+    record_user_action,
+)
 
 router = APIRouter()
 
@@ -90,6 +95,13 @@ async def upload_dataset_file(
     Validates multipart CSV/XLSX, archives original file under storage/uploads/,
     initializes fencing token, and inserts raw lines into raw_dataset_uploads.
     """
+    await enforce_workspace_quota(
+        db,
+        user_id=current_user.sub,
+        tenant_id=current_user.tenant_id,
+        check_upload=True,
+        incoming_file_bytes=getattr(file, "size", 0) or 0,
+    )
     res = await DatasetService.upload_and_register_file(
         db=db,
         file=file,
@@ -99,6 +111,13 @@ async def upload_dataset_file(
         user_role=current_user.role,
     )
     try:
+        await record_user_action(
+            db,
+            user_id=current_user.sub,
+            tenant_id=current_user.tenant_id,
+            action_type="DATASET_UPLOAD",
+            target_ref=f"{res.dataset_id}:{res.upload_id}",
+        )
         await capture_dataset_snapshot_from_db(
             db=db,
             user_id=current_user.sub,
@@ -137,6 +156,20 @@ async def process_dataset_pipeline(
         user_role=current_user.role,
     )
     try:
+        staged = int(getattr(res, "staged_record_count", 0) or 0)
+        quarantined = int(getattr(res, "quarantine_record_count", 0) or 0)
+        if staged > 0 and (quarantined / staged) > 0.05:
+            pct = (quarantined / staged) * 100.0
+            await create_alert(
+                db=db,
+                severity="WARNING",
+                category="DATA_QUALITY",
+                title=f"High Quarantine Ratio ({pct:.1f}%)",
+                message=f"Dataset {payload.dataset_id}:{payload.upload_id} quarantined {quarantined}/{staged} rows.",
+                user_id=current_user.sub,
+                tenant_id=current_user.tenant_id,
+                dataset_version_id=f"{payload.dataset_id}:{payload.upload_id}:{payload.fencing_token}",
+            )
         await capture_dataset_snapshot_from_db(
             db=db,
             user_id=current_user.sub,
@@ -145,9 +178,9 @@ async def process_dataset_pipeline(
             upload_id=payload.upload_id,
             fencing_token=payload.fencing_token,
             fallback_counts={
-                "raw_row_count": getattr(res, "staged_records", 0),
-                "silver_row_count": getattr(res, "valid_records", 0),
-                "quarantine_row_count": getattr(res, "quarantined_records", 0),
+                "raw_row_count": staged,
+                "silver_row_count": int(getattr(res, "valid_work_record_count", 0) or 0),
+                "quarantine_row_count": quarantined,
             },
         )
         await db.commit()
@@ -179,6 +212,13 @@ async def activate_dataset_version(
         user_role=current_user.role,
     )
     try:
+        await record_user_action(
+            db,
+            user_id=current_user.sub,
+            tenant_id=current_user.tenant_id,
+            action_type="DATASET_ACTIVATE",
+            target_ref=f"{payload.dataset_id}:{payload.upload_id}:{payload.fencing_token}",
+        )
         await capture_dataset_snapshot_from_db(
             db=db,
             user_id=current_user.sub,

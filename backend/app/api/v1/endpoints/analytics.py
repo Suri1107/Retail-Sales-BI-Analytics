@@ -871,6 +871,24 @@ async def export_executive_analytics(
         ext = "csv"
 
     filename = f"retail_bi_executive_{current_user.tenant_id.lower()}.{ext}"
+    try:
+        from backend.app.services.admin_ops_service import record_user_action
+
+        action_map = {"csv": "EXPORT_CSV", "xlsx": "EXPORT_XLSX", "pdf": "EXPORT_PDF"}
+        await record_user_action(
+            db,
+            user_id=current_user.sub,
+            tenant_id=current_user.tenant_id,
+            action_type=action_map.get(format, "EXPORT_CSV"),
+            target_ref=filename,
+            meta_json={"currency": currency_code, "filters": filters},
+        )
+        await db.commit()
+    except Exception:
+        try:
+            await db.rollback()
+        except Exception:
+            pass
     return StreamingResponse(
         io.BytesIO(payload_bytes),
         media_type=media_type,

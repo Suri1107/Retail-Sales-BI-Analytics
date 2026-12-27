@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from typing import Any, Dict, List, Literal, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 
 
 AlertSeverity = Literal["INFO", "WARNING", "CRITICAL"]
@@ -145,3 +145,47 @@ class AdminAnnouncementItem(BaseModel):
 class AdminAnnouncementListResponse(BaseModel):
     items: List[AdminAnnouncementItem] = Field(default_factory=list)
     total_count: int = 0
+
+
+DigestType = Literal["EXECUTIVE_BI", "ADMIN_OPS"]
+DigestFrequency = Literal["DAILY", "WEEKLY", "MONTHLY"]
+DigestFormat = Literal["PDF", "XLSX", "CSV"]
+
+
+class CreateScheduledDigestRequest(BaseModel):
+    title: str = Field(..., min_length=1, max_length=160)
+    digest_type: DigestType = "ADMIN_OPS"
+    frequency: DigestFrequency = "WEEKLY"
+    file_format: DigestFormat = "CSV"
+    recipient_email: EmailStr
+
+
+class ToggleScheduledDigestRequest(BaseModel):
+    is_active: bool
+
+
+class ScheduledDigestItem(BaseModel):
+    digest_id: str
+    owner_user_id: str
+    tenant_id: str
+    title: str
+    digest_type: str
+    frequency: str
+    file_format: str
+    recipient_email: str
+    is_active: bool = True
+    last_run_at: Optional[str] = None
+    next_run_at: Optional[str] = None
+    created_at: str
+
+
+class ScheduledDigestListResponse(BaseModel):
+    items: List[ScheduledDigestItem] = Field(default_factory=list)
+    total_count: int = 0
+
+
+class ScheduledDigestRunResponse(BaseModel):
+    digest: ScheduledDigestItem
+    report_path: str
+    bytes_written: int
+    summary: Dict[str, Any] = Field(default_factory=dict)

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import logging
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 import uuid
 
@@ -12,6 +13,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.core.config import settings
 from backend.app.services.audit_service import parse_json_field
 
 app_logger = logging.getLogger("retail_bi")
@@ -453,6 +455,72 @@ async def get_or_init_quota(
     }
 
 
+async def enforce_workspace_quota(
+    db: AsyncSession,
+    user_id: str,
+    tenant_id: str,
+    check_upload: bool = False,
+    incoming_file_bytes: int = 0,
+) -> None:
+    """
+    Fail-safe workspace quota & suspension guard.
+    Raises HTTP 403 if suspended or quota exceeded; logs warning and allows on transient DB errors.
+    """
+    try:
+        quota = await get_or_init_quota(db, user_id, tenant_id)
+    except Exception as exc:
+        app_logger.warning("Workspace quota lookup skipped (%s): %s", type(exc).__name__, exc)
+        return
+
+    if quota.get("is_suspended"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Workspace suspended by platform administrator",
+        )
+
+    if not check_upload:
+        return
+
+    max_datasets = int(quota.get("max_datasets") or 25)
+    max_storage_mb = float(quota.get("max_storage_mb") or 500)
+    used_storage_mb = float(quota.get("used_storage_mb") or 0.0)
+    incoming_mb = max(float(incoming_file_bytes or 0), 0.0) / (1024.0 * 1024.0)
+
+    try:
+        cnt_res = await db.execute(
+            text("SELECT COUNT(*) FROM tenant_dataset_upload_registry WHERE tenant_id = :tid;"),
+            {"tid": tenant_id},
+        )
+        ds_count = int(cnt_res.scalar() or 0)
+        if ds_count >= max_datasets:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Workspace dataset quota exceeded ({ds_count}/{max_datasets} datasets).",
+            )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        app_logger.warning("Dataset count quota check skipped (%s): %s", type(exc).__name__, exc)
+
+    projected_mb = used_storage_mb + incoming_mb
+    if max_storage_mb > 0:
+        if projected_mb > max_storage_mb:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Workspace storage quota exceeded ({projected_mb:.2f}/{max_storage_mb:.0f} MB).",
+            )
+        if (projected_mb / max_storage_mb) >= 0.90:
+            await create_alert(
+                db=db,
+                severity="WARNING",
+                category="QUOTA",
+                title="Workspace Storage >= 90%",
+                message=f"User {user_id} ({tenant_id}) reached {projected_mb:.2f} MB / {max_storage_mb:.0f} MB.",
+                user_id=user_id,
+                tenant_id=tenant_id,
+            )
+
+
 async def list_quotas(db: AsyncSession) -> List[Dict[str, Any]]:
     res = await db.execute(
         text(
@@ -723,3 +791,237 @@ async def get_active_announcements(db: AsyncSession) -> List[Dict[str, Any]]:
     except Exception as exc:
         app_logger.warning("get_active_announcements skipped (%s): %s", type(exc).__name__, exc)
         return []
+
+
+# ------------------------------------------------------------------------------
+# 6. Scheduled Report Digests (Milestone 22B)
+# ------------------------------------------------------------------------------
+def compute_next_run_at(frequency: str, from_dt: Optional[datetime] = None) -> datetime:
+    base = from_dt or datetime.now(timezone.utc).replace(tzinfo=None)
+    freq = (frequency or "WEEKLY").strip().upper()
+    if freq == "DAILY":
+        return base + timedelta(days=1)
+    if freq == "MONTHLY":
+        return base + timedelta(days=30)
+    return base + timedelta(days=7)
+
+
+def _row_to_digest(r: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "digest_id": r["digest_id"],
+        "owner_user_id": r["owner_user_id"],
+        "tenant_id": r["tenant_id"],
+        "title": r["title"],
+        "digest_type": r["digest_type"],
+        "frequency": r["frequency"],
+        "file_format": r["file_format"],
+        "recipient_email": r["recipient_email"],
+        "is_active": bool(r["is_active"]),
+        "last_run_at": _str_dt(r.get("last_run_at")),
+        "next_run_at": _str_dt(r.get("next_run_at")),
+        "created_at": str(r["created_at"]),
+    }
+
+
+async def list_digests(db: AsyncSession) -> List[Dict[str, Any]]:
+    res = await db.execute(
+        text(
+            """
+            SELECT digest_id, owner_user_id, tenant_id, title, digest_type, frequency,
+                   file_format, recipient_email, is_active, last_run_at, next_run_at, created_at
+            FROM scheduled_report_digests
+            ORDER BY created_at DESC;
+            """
+        )
+    )
+    return [_row_to_digest(dict(r)) for r in res.mappings().all()]
+
+
+async def create_digest(
+    db: AsyncSession,
+    owner_user_id: str,
+    tenant_id: str,
+    title: str,
+    digest_type: str,
+    frequency: str,
+    file_format: str,
+    recipient_email: str,
+    now: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    digest_id = f"DIG_{uuid.uuid4().hex[:20].upper()}"
+    now_dt = now or datetime.now(timezone.utc).replace(tzinfo=None)
+    next_dt = compute_next_run_at(frequency, from_dt=now_dt)
+
+    await db.execute(
+        text(
+            """
+            INSERT INTO scheduled_report_digests (
+                digest_id, owner_user_id, tenant_id, title, digest_type, frequency,
+                file_format, recipient_email, is_active, next_run_at, created_at
+            ) VALUES (
+                :digest_id, :owner_user_id, :tenant_id, :title, :digest_type, :frequency,
+                :file_format, :recipient_email, TRUE, :next_run_at, :created_at
+            );
+            """
+        ),
+        {
+            "digest_id": digest_id,
+            "owner_user_id": owner_user_id,
+            "tenant_id": tenant_id,
+            "title": title[:160],
+            "digest_type": digest_type,
+            "frequency": frequency,
+            "file_format": file_format,
+            "recipient_email": recipient_email.strip().lower(),
+            "next_run_at": next_dt,
+            "created_at": now_dt,
+        },
+    )
+    await db.commit()
+    return {
+        "digest_id": digest_id,
+        "owner_user_id": owner_user_id,
+        "tenant_id": tenant_id,
+        "title": title[:160],
+        "digest_type": digest_type,
+        "frequency": frequency,
+        "file_format": file_format,
+        "recipient_email": recipient_email.strip().lower(),
+        "is_active": True,
+        "last_run_at": None,
+        "next_run_at": str(next_dt),
+        "created_at": str(now_dt),
+    }
+
+
+async def toggle_digest(
+    db: AsyncSession,
+    digest_id: str,
+    is_active: bool,
+) -> Dict[str, Any]:
+    res = await db.execute(
+        text(
+            """
+            SELECT digest_id, owner_user_id, tenant_id, title, digest_type, frequency,
+                   file_format, recipient_email, is_active, last_run_at, next_run_at, created_at
+            FROM scheduled_report_digests
+            WHERE digest_id = :digest_id
+            LIMIT 1;
+            """
+        ),
+        {"digest_id": digest_id},
+    )
+    row = res.mappings().first()
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Digest '{digest_id}' not found.")
+
+    await db.execute(
+        text("UPDATE scheduled_report_digests SET is_active = :is_active WHERE digest_id = :digest_id;"),
+        {"is_active": is_active, "digest_id": digest_id},
+    )
+    await db.commit()
+    out = _row_to_digest(dict(row))
+    out["is_active"] = is_active
+    return out
+
+
+async def run_digest_now(
+    db: AsyncSession,
+    digest_id: str,
+    actor_user_id: str,
+    output_dir: Optional[Path] = None,
+    now: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    res = await db.execute(
+        text(
+            """
+            SELECT digest_id, owner_user_id, tenant_id, title, digest_type, frequency,
+                   file_format, recipient_email, is_active, last_run_at, next_run_at, created_at
+            FROM scheduled_report_digests
+            WHERE digest_id = :digest_id
+            LIMIT 1;
+            """
+        ),
+        {"digest_id": digest_id},
+    )
+    row = res.mappings().first()
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Digest '{digest_id}' not found.")
+
+    summary: Dict[str, Any] = {"digest_type": row["digest_type"], "tenant_id": row["tenant_id"]}
+    try:
+        if row["digest_type"] == "ADMIN_OPS":
+            mres = await db.execute(
+                text(
+                    """
+                    SELECT
+                        (SELECT COUNT(*) FROM user_auth_sessions WHERE signed_out_at IS NULL) AS active_sessions,
+                        (SELECT COUNT(*) FROM user_dataset_output_snapshots) AS dataset_snapshots,
+                        (SELECT COUNT(*) FROM admin_alerts WHERE status = 'OPEN') AS open_alerts;
+                    """
+                )
+            )
+            m = mres.mappings().first() or {}
+            summary.update({k: int(v or 0) for k, v in dict(m).items()})
+        else:
+            await db.execute(text("CALL sp_set_app_tenant_context(:tid);"), {"tid": row["tenant_id"]})
+            ores = await db.execute(
+                text("SELECT total_orders, total_customers, net_sales FROM v_gold_sales_overview LIMIT 1;")
+            )
+            o = ores.mappings().first() or {}
+            summary.update(
+                {
+                    "total_orders": int(o.get("total_orders") or 0),
+                    "total_customers": int(o.get("total_customers") or 0),
+                    "net_sales_gbp": float(o.get("net_sales") or 0.0),
+                }
+            )
+    except Exception as exc:
+        app_logger.warning("Digest KPI query fallback (%s): %s", type(exc).__name__, exc)
+
+    now_dt = now or datetime.now(timezone.utc).replace(tzinfo=None)
+    next_dt = compute_next_run_at(row["frequency"], from_dt=now_dt)
+
+    base_dir = (output_dir or (settings.STORAGE_ROOT / "digests")).resolve()
+    base_dir.mkdir(parents=True, exist_ok=True)
+    ts_slug = now_dt.strftime("%Y%m%d_%H%M%S")
+    ext = str(row["file_format"] or "CSV").lower()
+    target_path = (base_dir / f"{digest_id}_{ts_slug}.{ext}").resolve()
+    if base_dir not in target_path.parents:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid digest output path.")
+
+    if ext == "csv":
+        lines = ["metric,value"] + [f"{k},{v}" for k, v in summary.items()]
+        payload_bytes = ("\n".join(lines) + "\n").encode("utf-8")
+    else:
+        payload_bytes = json.dumps({"digest_id": digest_id, "generated_at": str(now_dt), "summary": summary}, indent=2).encode("utf-8")
+    target_path.write_bytes(payload_bytes)
+
+    await db.execute(
+        text(
+            """
+            UPDATE scheduled_report_digests
+            SET last_run_at = :last_run_at,
+                next_run_at = :next_run_at
+            WHERE digest_id = :digest_id;
+            """
+        ),
+        {"last_run_at": now_dt, "next_run_at": next_dt, "digest_id": digest_id},
+    )
+    await _log_audit_nonblocking(
+        db,
+        admin_user_id=actor_user_id,
+        action="RUN_SCHEDULED_DIGEST",
+        meta={"digest_id": digest_id, "report_path": str(target_path), "bytes_written": len(payload_bytes)},
+    )
+    await db.commit()
+
+    out = _row_to_digest(dict(row))
+    out["last_run_at"] = str(now_dt)
+    out["next_run_at"] = str(next_dt)
+    return {
+        "digest": out,
+        "report_path": str(target_path),
+        "bytes_written": len(payload_bytes),
+        "summary": summary,
+    }

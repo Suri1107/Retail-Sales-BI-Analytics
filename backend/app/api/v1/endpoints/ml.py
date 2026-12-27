@@ -77,9 +77,26 @@ async def predict_customer_purchase(
     current_user: TokenPayload = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
-    return await MLService.get_purchase_prediction(
+    res = await MLService.get_purchase_prediction(
         db, current_user.tenant_id, customer_id=payload.customer_id, user_id=current_user.sub, user_role=current_user.role
     )
+    try:
+        from backend.app.services.admin_ops_service import record_user_action
+
+        await record_user_action(
+            db,
+            user_id=current_user.sub,
+            tenant_id=current_user.tenant_id,
+            action_type="ML_PREDICT",
+            target_ref=f"purchase-prediction:{payload.customer_id}",
+        )
+        await db.commit()
+    except Exception:
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+    return res
 
 
 @router.get("/recommendations", response_model=ProductRecommendationResponse, summary="Product Recommendations")

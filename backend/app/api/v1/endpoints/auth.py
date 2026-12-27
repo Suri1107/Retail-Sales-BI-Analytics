@@ -199,6 +199,18 @@ async def login_for_access_token(
 
     if not user:
         login_rate_limiter.record_failure(rl_key)
+        try:
+            from backend.app.services.admin_ops_service import create_alert
+
+            await create_alert(
+                db=db,
+                severity="WARNING",
+                category="SECURITY",
+                title="Failed Login Attempt (Unknown Email)",
+                message=f"Failed login attempt for unknown email '{email}' from {ip_addr}.",
+            )
+        except Exception:
+            pass
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password.",
@@ -238,10 +250,21 @@ async def login_for_access_token(
     if not verify_password(password, user["password_hash"]):
         login_rate_limiter.record_failure(rl_key)
         try:
+            from backend.app.services.admin_ops_service import create_alert
+
             await record_login_event(
                 db, user["tenant_id"], email, "FAILED_CREDENTIALS",
                 user_id=user["user_id"], failure_reason="Invalid password",
                 ip_address=ip_addr, user_agent=user_agent,
+            )
+            await create_alert(
+                db=db,
+                severity="WARNING",
+                category="SECURITY",
+                title="Failed Login Attempt",
+                message=f"Invalid password login attempt for {email} from {ip_addr}.",
+                user_id=user["user_id"],
+                tenant_id=user["tenant_id"],
             )
             await db.commit()
         except Exception:

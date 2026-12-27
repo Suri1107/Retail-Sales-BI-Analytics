@@ -20,7 +20,12 @@ from backend.app.schemas.admin_ops import (
     AdminUserActionsResponse,
     CreateAdminAlertRequest,
     CreateAnnouncementRequest,
+    CreateScheduledDigestRequest,
+    ScheduledDigestItem,
+    ScheduledDigestListResponse,
+    ScheduledDigestRunResponse,
     ToggleAnnouncementRequest,
+    ToggleScheduledDigestRequest,
     UpdateAdminAlertStatusRequest,
     UpdateAdminQuotaRequest,
     UserActionEventItem,
@@ -28,13 +33,17 @@ from backend.app.schemas.admin_ops import (
 from backend.app.services.admin_ops_service import (
     create_alert,
     create_announcement,
+    create_digest,
     get_active_announcements,
     list_alerts,
     list_announcements,
     list_api_metrics,
+    list_digests,
     list_quotas,
     list_user_actions,
+    run_digest_now,
     toggle_announcement,
+    toggle_digest,
     update_alert_status,
     update_quota,
 )
@@ -182,3 +191,55 @@ async def get_public_active_announcements(
 ):
     rows = await get_active_announcements(db)
     return AdminAnnouncementListResponse(items=[AdminAnnouncementItem(**r) for r in rows], total_count=len(rows))
+
+
+@router.get("/digests", response_model=ScheduledDigestListResponse, summary="List Scheduled Report Digests")
+async def get_scheduled_digests(
+    db: AsyncSession = Depends(get_db_session),
+):
+    rows = await list_digests(db)
+    return ScheduledDigestListResponse(items=[ScheduledDigestItem(**r) for r in rows], total_count=len(rows))
+
+
+@router.post("/digests", response_model=ScheduledDigestItem, status_code=status.HTTP_201_CREATED, summary="Create Scheduled Digest")
+async def post_scheduled_digest(
+    payload: CreateScheduledDigestRequest,
+    ctx: AdminAccessContext = Depends(require_admin_access_actor),
+    db: AsyncSession = Depends(get_db_session),
+):
+    created = await create_digest(
+        db=db,
+        owner_user_id=ctx.user.sub,
+        tenant_id=ctx.user.tenant_id,
+        title=payload.title,
+        digest_type=payload.digest_type,
+        frequency=payload.frequency,
+        file_format=payload.file_format,
+        recipient_email=payload.recipient_email,
+    )
+    return ScheduledDigestItem(**created)
+
+
+@router.patch("/digests/{digest_id}", response_model=ScheduledDigestItem, summary="Toggle Scheduled Digest Active State")
+async def patch_scheduled_digest(
+    digest_id: str,
+    payload: ToggleScheduledDigestRequest,
+    db: AsyncSession = Depends(get_db_session),
+):
+    updated = await toggle_digest(db, digest_id=digest_id, is_active=payload.is_active)
+    return ScheduledDigestItem(**updated)
+
+
+@router.post("/digests/{digest_id}/run-now", response_model=ScheduledDigestRunResponse, summary="Execute Scheduled Digest Immediately")
+async def post_run_scheduled_digest(
+    digest_id: str,
+    ctx: AdminAccessContext = Depends(require_admin_access_actor),
+    db: AsyncSession = Depends(get_db_session),
+):
+    res = await run_digest_now(db, digest_id=digest_id, actor_user_id=ctx.user.sub)
+    return ScheduledDigestRunResponse(
+        digest=ScheduledDigestItem(**res["digest"]),
+        report_path=res["report_path"],
+        bytes_written=res["bytes_written"],
+        summary=res["summary"],
+    )

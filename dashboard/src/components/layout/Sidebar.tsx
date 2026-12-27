@@ -27,6 +27,7 @@ import {
   BellRing,
   Sliders,
   Megaphone,
+  CalendarClock,
 } from 'lucide-react';
 import { SubTabType, SectionType } from '../../types';
 import { useAuth } from '../../context/AuthContext';
@@ -72,6 +73,7 @@ const ADMIN_NAV_GROUPS: {
       { id: 'system-governance', label: 'System & Governance', icon: Shield },
       { id: 'quotas-access', label: 'Quotas & Access', icon: Sliders },
       { id: 'announcements', label: 'Announcements', icon: Megaphone },
+      { id: 'scheduled-digests', label: 'Scheduled Digests', icon: CalendarClock },
       { id: 'platform-modules', label: 'Platform Modules', icon: Layers },
     ],
   },

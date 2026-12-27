@@ -119,11 +119,19 @@ app = FastAPI(
 async def _persist_hourly_metric(method: str, path: str, status_code: int, elapsed_ms: float) -> None:
     try:
         from backend.app.core.database import async_session_factory
-        from backend.app.services.admin_ops_service import record_api_metric_hourly
+        from backend.app.services.admin_ops_service import create_alert, record_api_metric_hourly
 
         async with async_session_factory() as s:
             ok = await record_api_metric_hourly(s, method, path, status_code, elapsed_ms)
-            if ok:
+            if status_code >= 500:
+                await create_alert(
+                    db=s,
+                    severity="CRITICAL",
+                    category="PERFORMANCE",
+                    title=f"HTTP {status_code} Server Error",
+                    message=f"{method} {path} returned {status_code} in {elapsed_ms:.1f}ms.",
+                )
+            elif ok:
                 await s.commit()
     except Exception:
         pass

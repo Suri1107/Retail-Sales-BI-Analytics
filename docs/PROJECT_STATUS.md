@@ -2,7 +2,7 @@
 
 **Last Verified Date:** 2026-12-27  
 **Active Branch:** `main` (`https://github.com/Suri1107/Retail-Sales-BI-Analytics.git`)  
-**Current Milestone:** Milestone 21 (A–B) Complete — Enterprise Admin Operations Suite (Alerts, API Metrics, Quotas, Announcements) & Dedicated Admin Sidebar (`158` baseline + `18` M20/M21 unit tests, `tsc --noEmit`, `vite build`)
+**Current Milestone:** Milestone 22 (A–C) Complete — Live Ops Wiring, Quota Enforcement, Scheduled Digests, ErrorBoundary & GitHub Actions CI (`158` baseline + `25` M20–M22 unit tests, `tsc --noEmit`, `vite build`)
 
 ---
 
@@ -42,9 +42,10 @@
 | **M20** | Live Browser Verification & `< 3s` Final Optimization | Complete | Dedicated Chrome DevTools verification across all 13 tabs (`92.9–564.1ms` 1st load, `99.6–216.2ms` 2nd load, `0` console/network errors), 8 core tabs, and `WS_AF60525DBC03` isolation; `_ARTIFACT_CACHE` + `1000ms` cold bounds brought `cancellations` (`1.10s`), `data-quality` (`1.02s`), and `WS_AF60525DBC03` `agent/recommendations` (`2.79s`) all under `3s` (`docs/milestones/MILESTONE_20_VERIFICATION_REPORT.md`) |
 | **M20A–G** | Admin User 360° Telemetry & Delegated Access | Complete | Migrations `011–012` + Grants `06–07` (on disk for MySQL root/admin execution); non-blocking auth/dataset/tab telemetry hooks; 8 read-only `/admin/user360/*` & 4 `/admin/access/*` endpoints (root `surajkrishnagowda1107@gmail.com` + `1_WEEK`/`4_WEEKS`/`6_WEEKS`/`PERMANENT` grants); full 8-tab `User360Console`, `User360Drawer`, and `DatasetOutputViewer` (`13` M20 unit tests passed) |
 | **M21A–B** | Enterprise Admin Operations Suite | Complete | Migration `013` + Grant `08` (`admin_alerts`, `admin_api_request_metrics_hourly`, `user_action_events`, `admin_workspace_quotas`, `admin_announcements`); non-blocking HTTP metrics middleware; `/admin/ops/*` + `/announcements/active`; dedicated Admin Console left sidebar (`AlertsCenterTab`, `ApiMetricsTab`, `QuotasTab`, `AnnouncementsTab`) + dismissible `AnnouncementBanner` (`5` M21 unit tests passed) |
+| **M22A–C** | Live Ops Wiring, Digests, ErrorBoundary & CI | Complete | Silenced `schema_json` Pydantic warning; wired `EXPORT_*`/`AI_QUERY`/`ML_PREDICT`/`DATASET_*` tracking, workspace suspension/quota guards, and auto-alerts (`DATA_QUALITY`, `SECURITY`, `PERFORMANCE`); Migration `014` + Grant `09` (`scheduled_report_digests`), `ScheduledDigestsTab`, `ErrorBoundary`, `activate_m12_ml_models.sql`, `bootstrap_m20_to_m22_sql.*`, `.github/workflows/ci.yml` (`7` M22 unit tests passed) |
 
 ## 2. Verified Integrity & Test Snapshot
-- **Backend Test Suite:** `158` baseline tests passed (M20 live DB) + `18` M20/M21 unit tests passed (`test_telemetry_hooks.py`, `test_admin_user360_api.py`, `test_admin_access_grants.py`, `test_admin_ops_api.py`)
+- **Backend Test Suite:** `158` baseline tests passed (M20 live DB) + `25` M20–M22 unit tests passed (`test_telemetry_hooks.py`, `test_admin_user360_api.py`, `test_admin_access_grants.py`, `test_admin_ops_api.py`, `test_m22a_ops_wiring.py`, `test_m22b_digests_and_ml.py`)
 - **Frontend TypeScript (`tsc --noEmit`):** Exit code `0` (zero errors)
 - **Frontend Production Build (`vite build`):** Clean production bundle (`PlatformAdminDashboard` split chunk)
 - **MySQL Live Baseline Immutability (`retail_sales_db`):**
@@ -54,5 +55,5 @@
   - Active Pointer: `TENANT_DEFAULT` / `ONLINE_RETAIL` / `UPL_LEGACY_BRONZE_001` / Token `#1`
 
 ## 3. Pending Approvals & Deployment Notes
-1. **SQL Migrations Ready on Disk (Admin/Root Execution Required):** `sql/migrations/011_admin_user_360_telemetry.sql`, `sql/provisioning/06_grant_admin_user_360_telemetry.sql`, `sql/migrations/012_admin_access_grants.sql`, `sql/provisioning/07_grant_admin_access_grants.sql`, `sql/migrations/013_enterprise_admin_operations.sql`, and `sql/provisioning/08_grant_enterprise_admin_operations.sql` must be executed as MySQL `root` (migrations `001–013` total).
+1. **SQL Migrations Ready on Disk (Admin/Root Execution Required):** Run `scripts/bootstrap_m20_to_m22_sql.ps1` (or `.sh`) as MySQL `root` to execute migrations `011–014`, grants `06–09`, and `scripts/activate_m12_ml_models.sql` (migrations `001–014` total).
 2. **ML Candidate Activation Approval:** Temporal Propensity (`MDL_PURC_066F4C22AE`) and Basket CF (`MDL_PROD_289B3943D6`) remain `is_active = FALSE` pending explicit activation approval.

@@ -503,4 +503,72 @@ export const adminOpsApi = {
     const res = await apiClient.get<AdminAnnouncementListResponse>('/announcements/active');
     return res.data;
   },
+
+  async listDigests(): Promise<ScheduledDigestListResponse> {
+    const res = await apiClient.get<ScheduledDigestListResponse>('/admin/ops/digests');
+    return res.data;
+  },
+
+  async createDigest(payload: CreateScheduledDigestRequest): Promise<ScheduledDigestItem> {
+    const res = await apiClient.post<ScheduledDigestItem>('/admin/ops/digests', payload);
+    return res.data;
+  },
+
+  async toggleDigest(digestId: string, isActive: boolean): Promise<ScheduledDigestItem> {
+    const res = await apiClient.patch<ScheduledDigestItem>(
+      `/admin/ops/digests/${encodeURIComponent(digestId)}`,
+      { is_active: isActive }
+    );
+    return res.data;
+  },
+
+  async runDigestNow(digestId: string): Promise<ScheduledDigestRunResponse> {
+    const res = await apiClient.post<ScheduledDigestRunResponse>(
+      `/admin/ops/digests/${encodeURIComponent(digestId)}/run-now`
+    );
+    return res.data;
+  },
 };
+
+// -----------------------------------------------------------------------------
+// Scheduled Digests Types (Milestone 22B/22C)
+// -----------------------------------------------------------------------------
+
+export type DigestType = 'EXECUTIVE_BI' | 'ADMIN_OPS';
+export type DigestFrequency = 'DAILY' | 'WEEKLY' | 'MONTHLY';
+export type DigestFormat = 'PDF' | 'XLSX' | 'CSV';
+
+export interface ScheduledDigestItem {
+  digest_id: string;
+  owner_user_id: string;
+  tenant_id: string;
+  title: string;
+  digest_type: DigestType | string;
+  frequency: DigestFrequency | string;
+  file_format: DigestFormat | string;
+  recipient_email: string;
+  is_active: boolean;
+  last_run_at: string | null;
+  next_run_at: string | null;
+  created_at: string;
+}
+
+export interface ScheduledDigestListResponse {
+  items: ScheduledDigestItem[];
+  total_count: number;
+}
+
+export interface CreateScheduledDigestRequest {
+  title: string;
+  digest_type: DigestType;
+  frequency: DigestFrequency;
+  file_format: DigestFormat;
+  recipient_email: string;
+}
+
+export interface ScheduledDigestRunResponse {
+  digest: ScheduledDigestItem;
+  report_path: string;
+  bytes_written: number;
+  summary: Record<string, unknown>;
+}

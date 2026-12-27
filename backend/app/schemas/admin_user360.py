@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class TopTabItem(BaseModel):
@@ -108,6 +108,8 @@ class AdminUser360DetailResponse(BaseModel):
 
 
 class AdminDatasetOutputSnapshotResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     snapshot_id: str
     user_id: str
     tenant_id: str
@@ -123,7 +125,7 @@ class AdminDatasetOutputSnapshotResponse(BaseModel):
     date_range_end: Optional[str] = None
     total_revenue_gbp: float = 0.0
     captured_at: str
-    schema_json: List[Dict[str, Any]] = Field(default_factory=list)
+    dataset_schema_json: List[Dict[str, Any]] = Field(default_factory=list, alias="schema_json")
     sample_rows_json: List[Dict[str, Any]] = Field(default_factory=list)
     kpi_summary_json: Dict[str, Any] = Field(default_factory=dict)
     chart_payload_json: Dict[str, Any] = Field(default_factory=dict)
