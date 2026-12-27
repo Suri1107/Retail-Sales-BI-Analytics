@@ -2,7 +2,7 @@
 
 **Last Verified Date:** 2026-12-27  
 **Active Branch:** `main` (`https://github.com/Suri1107/Retail-Sales-BI-Analytics.git`)  
-**Current Milestone:** Milestone 22 (A–C) Complete — Live Ops Wiring, Quota Enforcement, Scheduled Digests, ErrorBoundary & GitHub Actions CI (`158` baseline + `25` M20–M22 unit tests, `tsc --noEmit`, `vite build`)
+**Current Milestone:** Milestone 24 (A–B) Complete — Data Engineering Suite (Migration Runner, Data Contracts, Parquet/DuckDB Lakehouse, 5-Stage Pipeline DAG & Benchmarks) (`158` baseline + `30` M20–M24 unit tests, `tsc --noEmit`, `vite build`)
 
 ---
 
@@ -43,9 +43,11 @@
 | **M20A–G** | Admin User 360° Telemetry & Delegated Access | Complete | Migrations `011–012` + Grants `06–07` (on disk for MySQL root/admin execution); non-blocking auth/dataset/tab telemetry hooks; 8 read-only `/admin/user360/*` & 4 `/admin/access/*` endpoints (root `surajkrishnagowda1107@gmail.com` + `1_WEEK`/`4_WEEKS`/`6_WEEKS`/`PERMANENT` grants); full 8-tab `User360Console`, `User360Drawer`, and `DatasetOutputViewer` (`13` M20 unit tests passed) |
 | **M21A–B** | Enterprise Admin Operations Suite | Complete | Migration `013` + Grant `08` (`admin_alerts`, `admin_api_request_metrics_hourly`, `user_action_events`, `admin_workspace_quotas`, `admin_announcements`); non-blocking HTTP metrics middleware; `/admin/ops/*` + `/announcements/active`; dedicated Admin Console left sidebar (`AlertsCenterTab`, `ApiMetricsTab`, `QuotasTab`, `AnnouncementsTab`) + dismissible `AnnouncementBanner` (`5` M21 unit tests passed) |
 | **M22A–C** | Live Ops Wiring, Digests, ErrorBoundary & CI | Complete | Silenced `schema_json` Pydantic warning; wired `EXPORT_*`/`AI_QUERY`/`ML_PREDICT`/`DATASET_*` tracking, workspace suspension/quota guards, and auto-alerts (`DATA_QUALITY`, `SECURITY`, `PERFORMANCE`); Migration `014` + Grant `09` (`scheduled_report_digests`), `ScheduledDigestsTab`, `ErrorBoundary`, `activate_m12_ml_models.sql`, `bootstrap_m20_to_m22_sql.*`, `.github/workflows/ci.yml` (`7` M22 unit tests passed) |
+| **M23** | Fast Load, GZip, Live Telemetry & Zero-Leakage | Complete | `es2020` chunk splitting (`PlatformAdminDashboard` `129.32 kB -> 49.80 kB`), `GZipMiddleware(500)`, `Cache-Control: no-store, private` on `/auth/*` & `/admin/*`, `250ms` telemetry + `keepalive` flush, `10s` visibility-aware polling, full logout cache wipe (`3` M23 unit tests passed) |
+| **M24A–B** | Production Data Engineering Suite & Benchmarks | Complete | `data_engineering/` (`migrate.py` with `schema_migrations` + SHA-256 drift, `retail_transactions_v1.json` + `contract_validator.py`, Hive Parquet/DuckDB `parquet_exporter.py`, 5-stage `pipeline_dag.py`); `docs/DATA_ENGINEERING_BENCHMARKS.md` + README Mermaid architecture (`5` M24 unit tests passed) |
 
 ## 2. Verified Integrity & Test Snapshot
-- **Backend Test Suite:** `158` baseline tests passed (M20 live DB) + `25` M20–M22 unit tests passed (`test_telemetry_hooks.py`, `test_admin_user360_api.py`, `test_admin_access_grants.py`, `test_admin_ops_api.py`, `test_m22a_ops_wiring.py`, `test_m22b_digests_and_ml.py`)
+- **Backend Test Suite:** `158` baseline tests passed (M20 live DB) + `30` M20–M24 unit tests passed (`test_telemetry_hooks.py`, `test_admin_user360_api.py`, `test_admin_access_grants.py`, `test_admin_ops_api.py`, `test_m22a_ops_wiring.py`, `test_m22b_digests_and_ml.py`, `test_m23_perf_and_isolation.py`, `test_m24a_data_engineering.py`, `test_m24b_pipeline_dag.py`)
 - **Frontend TypeScript (`tsc --noEmit`):** Exit code `0` (zero errors)
 - **Frontend Production Build (`vite build`):** Clean production bundle (`PlatformAdminDashboard` split chunk)
 - **MySQL Live Baseline Immutability (`retail_sales_db`):**

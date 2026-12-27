@@ -4,14 +4,35 @@ Enterprise multi-tenant Business Intelligence and Medallion Data Engineering pla
 
 ## Architecture Overview
 
-- **Frontend (`dashboard/`):** React 18, TypeScript, Vite, Tailwind CSS, Recharts, Lucide React
-- **Backend (`backend/`):** FastAPI, SQLAlchemy (async via `aiomysql`), Pydantic v2, Argon2id (`argon2-cffi`), HS256 JWT (`PyJWT`)
+```mermaid
+flowchart LR
+  A[User Browser / Telemetry] --> B[React 18 + Vite BI & Admin 360°]
+  B -->|GZip + JWT + Keepalive| C[FastAPI API Layer]
+  C --> D[Data Contracts & 5-Stage DAG]
+  D --> E[(MySQL 8.4 Medallion\nBronze -> Staging -> Work -> Silver -> Gold)]
+  D --> F[(Hive Parquet / DuckDB Lakehouse)]
+  E --> C
+  F --> C
+  C --> G[ML Registry & Agentic AI]
+```
+
+- **Frontend (`dashboard/`):** React 18, TypeScript, Vite (`es2020` code-split chunks), Tailwind CSS, Recharts, Lucide React
+- **Backend (`backend/`):** FastAPI, SQLAlchemy (async via `aiomysql`), GZip compression, RLS tenant context, TTL caching, Argon2id, HS256 JWT
+- **Data Engineering (`data_engineering/`):** Idempotent migration runner (`migrate.py`), declarative schema/quality contracts (`contract_validator.py`), Hive-partitioned Parquet/DuckDB exporter (`parquet_exporter.py`), and 5-stage orchestrated pipeline DAG (`pipeline_dag.py`)
 - **Database (`sql/`):** MySQL 8.4 LTS implementing a governed Medallion Pipeline:
   - **Bronze:** `retail_transactions` (legacy immutable dataset: 541,909 records) and `raw_dataset_uploads` (dynamic CSV/XLSX staging lines)
   - **Staging:** `stg_retail_transactions` (SHA-256 11-field deterministic fingerprinting & quarantine isolation)
   - **Work:** `work_retail_transactions` (conformed data types, bitmask validation, domain classification)
   - **Silver:** `silver_retail_transactions` (`PARTITION BY KEY (tenant_id)`, stored `total_amount`, 541,877 valid baseline records)
   - **Gold:** 10 `SQL SECURITY DEFINER` analytical views (`v_gold_*`) scoped to `tenant_dataset_active_version` and fail-closed `fn_get_effective_tenant()`
+
+### Data Engineering CLI Usage
+```powershell
+.venv\Scripts\python.exe -m data_engineering.migrate --dry-run --offline
+.venv\Scripts\python.exe -m data_engineering.pipeline_dag --input path\to\retail.csv --tenant-id TENANT_DEFAULT
+```
+
+See [Data Engineering & Platform Benchmarks](docs/DATA_ENGINEERING_BENCHMARKS.md) for measured pipeline, Gold SQL, ML, and bundle metrics.
 
 ## Repository Structure
 
@@ -50,7 +71,7 @@ Set-Location dashboard
 ```
 
 ### 4. Verification
-- **Backend Tests:** `& ".venv\Scripts\pytest.exe" backend/tests/` (`158` baseline + `25` Milestone 20–22 unit tests; automated via `.github/workflows/ci.yml`)
+- **Backend Tests:** `& ".venv\Scripts\pytest.exe" backend/tests/` (`158` baseline + `30` Milestone 20–24 unit tests; automated via `.github/workflows/ci.yml`)
 - **TypeScript Check:** `& ".tools\node\node.exe" "dashboard\node_modules\typescript\bin\tsc" --noEmit -p "dashboard\tsconfig.json"`
 - **Production Build:** `Set-Location dashboard; & "..\.tools\node\node.exe" "node_modules\vite\bin\vite.js" build`
 

@@ -1,0 +1,38 @@
+{
+  "contract_name": "retail_transactions_v1",
+  "version": "1.0.0",
+  "min_row_count": 1,
+  "required_columns": [
+    "invoice_no",
+    "stock_code",
+    "description",
+    "quantity",
+    "invoice_date",
+    "unit_price",
+    "customer_id",
+    "country",
+    "transaction_type"
+  ],
+  "max_null_rates": {
+    "invoice_no": 0.0,
+    "stock_code": 0.0,
+    "invoice_date": 0.0,
+    "unit_price": 0.0,
+    "quantity": 0.0,
+    "country": 0.02,
+    "customer_id": 0.35
+  },
+  "numeric_bounds": {
+    "unit_price": {
+      "min": 0.0,
+      "max": 100000.0
+    }
+  },
+  "allowed_transaction_types": [
+    "COMMERCIAL_SALE",
+    "CREDIT_NOTE",
+    "BAD_DEBT_ADJUSTMENT",
+    "SYSTEM_ADJUSTMENT",
+    "PROMOTIONAL_GIFT"
+  ]
+}
