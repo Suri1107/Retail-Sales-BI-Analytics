@@ -17,16 +17,57 @@ import {
   Layers,
   Circle,
   X,
+  KeyRound,
+  Activity,
+  AlertTriangle,
+  ArrowLeft,
+  Shield,
+  FileBarChart2,
 } from 'lucide-react';
 import { SubTabType, SectionType } from '../../types';
 import { useAuth } from '../../context/AuthContext';
+import type { AdminConsoleTabId } from '../admin/User360Console';
 
 interface SidebarProps {
   activeTab: SubTabType;
   onTabChange: (tab: SubTabType) => void;
   mobileOpen?: boolean;
   onMobileClose?: () => void;
+  isAdminMode?: boolean;
+  activeAdminTab?: AdminConsoleTabId;
+  onAdminTabChange?: (tab: AdminConsoleTabId) => void;
+  onExitAdmin?: () => void;
 }
+
+const ADMIN_NAV_GROUPS: {
+  group: string;
+  items: { id: AdminConsoleTabId; label: string; icon: React.ComponentType<{ className?: string }> }[];
+}[] = [
+  {
+    group: 'MONITORING',
+    items: [
+      { id: 'command-center', label: 'Command Center', icon: LayoutDashboard },
+      { id: 'users-360', label: 'Users 360°', icon: Users },
+      { id: 'sessions-auth', label: 'Sessions & Auth', icon: KeyRound },
+      { id: 'activity-analytics', label: 'Activity Analytics', icon: Activity },
+    ],
+  },
+  {
+    group: 'DATA & OUTPUTS',
+    items: [
+      { id: 'dataset-vault', label: 'Dataset Vault', icon: Database },
+      { id: 'bi-output-replay', label: 'BI Output Replay', icon: FileBarChart2 },
+      { id: 'data-quality-alerts', label: 'Data Quality & Alerts', icon: AlertTriangle },
+    ],
+  },
+  {
+    group: 'GOVERNANCE',
+    items: [
+      { id: 'system-governance', label: 'System & Governance', icon: Shield },
+      { id: 'platform-modules', label: 'Platform Modules', icon: Layers },
+    ],
+  },
+];
 
 interface NavSection {
   id: SectionType;
@@ -141,6 +182,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onTabChange,
   mobileOpen = false,
   onMobileClose,
+  isAdminMode = false,
+  activeAdminTab = 'command-center',
+  onAdminTabChange,
+  onExitAdmin,
 }) => {
   const { tenantId, user } = useAuth();
   const displayTenantId = user?.tenant_id?.startsWith('WS_') ? user.tenant_id : (tenantId || 'TENANT_DEFAULT');
@@ -218,6 +263,47 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* Navigation Sections */}
+        {isAdminMode ? (
+          <nav className="p-3 space-y-5">
+            {ADMIN_NAV_GROUPS.map((grp) => (
+              <div key={grp.group} className="space-y-1">
+                {!compact && (
+                  <div className="px-3 pb-1 text-[10px] font-bold tracking-widest text-slate-400 uppercase">
+                    {grp.group}
+                  </div>
+                )}
+                {grp.items.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = activeAdminTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      data-sound="droplet"
+                      title={compact ? item.label : undefined}
+                      onClick={() => {
+                        onAdminTabChange?.(item.id);
+                        onMobileClose?.();
+                      }}
+                      className={`relative w-full flex items-center ${compact ? 'justify-center px-2' : 'gap-2.5 px-3'} py-2.5 rounded-lg text-xs font-medium transition-colors duration-150 ${
+                        isActive ? 'text-white font-semibold' : 'text-slate-300 hover:text-white hover:bg-[#1C355E]/70'
+                      }`}
+                    >
+                      {isActive && (
+                        <motion.span
+                          layoutId={shouldReduceMotion ? undefined : 'sidebar-admin-active-pill'}
+                          transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+                          className="absolute inset-0 rounded-lg bg-[#2855B8] shadow-sm -z-0"
+                        />
+                      )}
+                      <Icon className="w-4 h-4 relative z-10 flex-shrink-0" />
+                      {!compact && <span className="relative z-10 truncate">{item.label}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
+        ) : (
         <nav className="p-3 space-y-1">
           {navSections.map((section) => {
             const Icon = section.icon;
@@ -300,23 +386,37 @@ export const Sidebar: React.FC<SidebarProps> = ({
             );
           })}
         </nav>
+        )}
       </div>
 
       {/* Bottom Status Panel matching Reference Image */}
       {!compact && (
         <div className="p-4 border-t border-[#1C355E] bg-[#11203A] space-y-3">
-          {/* Active Tenant Card */}
+          {isAdminMode && onExitAdmin && (
+            <button
+              onClick={() => {
+                onExitAdmin();
+                onMobileClose?.();
+              }}
+              className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#0E1B33] hover:bg-[#1C355E] border border-[#223E6E] text-xs font-semibold text-slate-200 transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Switch to BI Workspace</span>
+            </button>
+          )}
+
+          {/* Active Tenant / Admin Console Card */}
           <div className="p-3 rounded-xl bg-[#0E1B33] border border-[#223E6E] flex items-center gap-2.5 shadow-inner">
             <div className="w-7 h-7 rounded-lg bg-[#2855B8]/20 flex items-center justify-center text-[#25B8BA]">
-              <Layers className="w-4 h-4" />
+              {isAdminMode ? <Shield className="w-4 h-4" /> : <Layers className="w-4 h-4" />}
             </div>
             <div className="overflow-hidden">
               <div className="text-[9px] uppercase font-mono tracking-wider text-slate-400 font-semibold">
-                ACTIVE TENANT
+                {isAdminMode ? 'ADMIN CONSOLE' : 'ACTIVE TENANT'}
               </div>
               <div className="text-xs font-semibold text-white truncate flex items-center gap-1.5 font-mono mt-0.5">
                 <span className="w-2 h-2 rounded-full bg-[#10B981]" />
-                {displayTenantId}
+                {isAdminMode ? 'Root Owner' : displayTenantId}
               </div>
             </div>
           </div>

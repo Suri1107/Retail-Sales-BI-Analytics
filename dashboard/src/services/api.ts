@@ -87,7 +87,7 @@ async function cachedGet<T>(cacheKey: string, fetcher: () => Promise<T>): Promis
   return req;
 }
 
-const apiClient = axios.create({
+export const apiClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 120000, // 120 seconds default to allow unoptimized baseline Gold views
   headers: {

@@ -11,6 +11,8 @@ import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { LoginModal } from './components/auth/LoginModal';
 import { OverviewTab } from './components/tabs/OverviewTab';
+import { useTabTelemetry } from './hooks/useTabTelemetry';
+import type { AdminConsoleTabId } from './components/admin/User360Console';
 
 // Lazy-loaded inactive tabs & admin console so initial shell loads under 1 second
 const TrendsTab = lazy(() => import('./components/tabs/TrendsTab').then((m) => ({ default: m.TrendsTab })));
@@ -38,8 +40,12 @@ const DashboardContent: React.FC = () => {
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [showAdminConsole, setShowAdminConsole] = useState<boolean>(false);
+  const [activeAdminTab, setActiveAdminTab] = useState<AdminConsoleTabId>('command-center');
 
   const isPlatformOwner = Boolean(user?.is_platform_owner);
+
+  // Fire-and-forget tab-open + dwell telemetry (only when authenticated and outside PlatformAdminDashboard)
+  useTabTelemetry(activeTab, isAuthenticated && !(isPlatformOwner && showAdminConsole));
 
   useEffect(() => {
     if (isAuthenticated && user?.is_platform_owner) {
@@ -164,6 +170,13 @@ const DashboardContent: React.FC = () => {
           onTabChange={handleTabChange}
           mobileOpen={mobileMenuOpen}
           onMobileClose={() => setMobileMenuOpen(false)}
+          isAdminMode={isPlatformOwner && showAdminConsole}
+          activeAdminTab={activeAdminTab}
+          onAdminTabChange={(tab) => {
+            playSound('droplet');
+            setActiveAdminTab(tab);
+          }}
+          onExitAdmin={() => setShowAdminConsole(false)}
         />
 
         {/* Primary Content Canvas */}
@@ -173,12 +186,16 @@ const DashboardContent: React.FC = () => {
             isRefreshing={isRefreshing}
             onOpenLoginModal={openLoginModal}
             onOpenMobileMenu={() => setMobileMenuOpen(true)}
+            isAdminMode={isPlatformOwner && showAdminConsole}
           />
 
           <main className="flex-1 overflow-y-auto">
             <Suspense fallback={<LoadingSkeleton rows={6} className="p-6" />}>
               {isPlatformOwner && showAdminConsole ? (
-                <PlatformAdminDashboard onExitAdmin={() => setShowAdminConsole(false)} />
+                <PlatformAdminDashboard
+                  activeAdminTab={activeAdminTab}
+                  onExitAdmin={() => setShowAdminConsole(false)}
+                />
               ) : (
                 <AnimatePresence mode="wait">
                   <motion.div

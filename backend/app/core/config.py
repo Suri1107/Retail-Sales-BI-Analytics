@@ -87,6 +87,7 @@ class Settings(BaseSettings):
     STORAGE_ROOT: Path = _PROJECT_ROOT / "storage"
 
     # Platform Owner Allowlist & MFA for Private Admin Console (empty = any ADMIN on TENANT_DEFAULT)
+    ROOT_ADMIN_EMAIL: str = "surajkrishnagowda1107@gmail.com"
     PLATFORM_OWNER_EMAILS: List[str] = []
     ADMIN_MFA_SECRET: Optional[str] = Field(default=None, repr=False)
     ADMIN_MFA_REQUIRED: bool = False

@@ -75,6 +75,7 @@ class TokenPayload(BaseModel):
     role: str = Field(..., description="User role: ADMIN, ANALYST, AUDITOR, OPERATOR")
     is_platform_owner: bool = Field(default=False, description="True only when authenticated via Admin Portal as PLATFORM_OWNER")
     mfa_verified: bool = Field(default=False, description="True when MFA challenge succeeded")
+    sid: Optional[str] = Field(default=None, description="Optional telemetry session identifier")
     iat: int = Field(..., description="Issued at (Unix epoch)")
     exp: int = Field(..., description="Expiration time (Unix epoch)")
 
@@ -109,6 +110,7 @@ def create_access_token(
     expires_delta: Optional[timedelta] = None,
     is_platform_owner: bool = False,
     mfa_verified: bool = False,
+    sid: Optional[str] = None,
 ) -> str:
     """Creates a signed JWT access token containing tenant boundary claims."""
     now = datetime.now(timezone.utc)
@@ -127,6 +129,8 @@ def create_access_token(
         "iat": int(now.timestamp()),
         "exp": int(expire.timestamp()),
     }
+    if sid:
+        payload["sid"] = sid
 
     encoded_jwt = jwt.encode(
         payload,

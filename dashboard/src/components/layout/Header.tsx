@@ -26,6 +26,7 @@ interface HeaderProps {
   isRefreshing?: boolean;
   onOpenLoginModal: (mode?: AuthModalMode) => void;
   onOpenMobileMenu?: () => void;
+  isAdminMode?: boolean;
 }
 
 const formatRateTimestamp = (iso: string): string => {
@@ -44,6 +45,7 @@ export const Header: React.FC<HeaderProps> = ({
   isRefreshing = false,
   onOpenLoginModal,
   onOpenMobileMenu,
+  isAdminMode = false,
 }) => {
   const { isAuthenticated, user, tenantId, availableTenants, logout, setTenantId } = useAuth();
   const {
@@ -80,6 +82,9 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
         )}
 
+        {/* Tenant Context & BI-only Controls (hidden in Admin Console mode) */}
+        {!isAdminMode ? (
+        <>
         {/* Tenant Context / Private Workspace Pill */}
         {isAuthenticated && user?.tenant_id?.startsWith('WS_') ? (
           <div
@@ -192,6 +197,14 @@ export const Header: React.FC<HeaderProps> = ({
           <CheckCircle2 className="w-4 h-4 text-[#10B981] fill-[#10B981]/15" />
           <span>RLS Enforced</span>
         </div>
+        </>
+        ) : (
+          <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+            <span className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-700 font-bold">
+              Admin Operations Console
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Right Controls */}
@@ -266,7 +279,8 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </div>
 
-        {/* Sync Data Button */}
+        {/* Sync Data Button (BI mode only) */}
+        {!isAdminMode && (
         <button
           onClick={onRefresh}
           disabled={isRefreshing}
@@ -275,6 +289,7 @@ export const Header: React.FC<HeaderProps> = ({
           <RefreshCw className={`w-3.5 h-3.5 text-slate-600 ${isRefreshing ? 'animate-spin text-[#2855B8]' : ''}`} />
           <span className="hidden sm:inline">Sync Data</span>
         </button>
+        )}
 
         {/* Log In / User Profile */}
         {isAuthenticated && user ? (

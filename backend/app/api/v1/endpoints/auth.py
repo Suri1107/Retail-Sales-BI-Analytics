@@ -48,6 +48,8 @@ from backend.app.services.audit_service import (
     record_activity,
     record_login_event,
 )
+from backend.app.services.admin_access_service import has_active_admin_access, is_root_admin
+from backend.app.services.telemetry_service import record_sign_in, record_sign_out
 
 router = APIRouter()
 
@@ -252,7 +254,8 @@ async def login_for_access_token(
 
     login_rate_limiter.reset(rl_key)
 
-    # Persist successful login timestamp, login history, and activity log
+    # Persist successful login timestamp, login history, activity log, and session telemetry
+    session_id: Optional[str] = None
     try:
         await db.execute(
             text("UPDATE app_users SET last_login_at = NOW(6) WHERE user_id = :user_id;"),
@@ -267,6 +270,10 @@ async def login_for_access_token(
             action_type="LOGIN", resource_type="AUTH_SESSION", resource_id=user["user_id"],
             details={"email": user["email"]}, ip_address=ip_addr,
         )
+        session_id = await record_sign_in(
+            db, user["user_id"], user["tenant_id"],
+            ip_address=ip_addr, user_agent=user_agent,
+        )
         await db.commit()
     except Exception:
         await db.rollback()
@@ -276,6 +283,7 @@ async def login_for_access_token(
         tenant_id=user["tenant_id"],
         role=user["user_role"],
         email=user["email"],
+        sid=session_id,
     )
 
     return TokenResponse(
@@ -341,14 +349,21 @@ async def login_platform_admin(
     if not user["is_active"] or not user["tenant_is_active"]:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrator account or tenant is inactive.")
 
-    if user["user_role"] != "ADMIN" or user["tenant_id"] != "TENANT_DEFAULT":
+    has_delegated_access = False
+    try:
+        has_delegated_access, _acc_type, _grant = await has_active_admin_access(db, user["email"])
+    except Exception:
+        has_delegated_access = is_root_admin(user["email"])
+
+    is_legacy_platform_owner = user["user_role"] == "ADMIN" and user["tenant_id"] == "TENANT_DEFAULT"
+    if not has_delegated_access and not is_legacy_platform_owner:
         login_rate_limiter.record_failure(rl_key)
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Forbidden: Only the Platform Owner may sign in to the Admin Portal.",
+            detail="Forbidden: Only the Platform Owner or an authorized Admin may sign in to the Admin Portal.",
         )
 
-    if settings.PLATFORM_OWNER_EMAILS:
+    if settings.PLATFORM_OWNER_EMAILS and not has_delegated_access:
         allowed_emails = {e.lower() for e in settings.PLATFORM_OWNER_EMAILS}
         if user["email"].lower() not in allowed_emails:
             login_rate_limiter.record_failure(rl_key)
@@ -382,14 +397,7 @@ async def login_platform_admin(
         )
 
     login_rate_limiter.reset(rl_key)
-    access_token = create_access_token(
-        subject=user["user_id"],
-        tenant_id=user["tenant_id"],
-        role=user["user_role"],
-        email=user["email"],
-        is_platform_owner=True,
-        mfa_verified=mfa_verified,
-    )
+    admin_sid: Optional[str] = None
     try:
         await db.execute(
             text("UPDATE app_users SET last_login_at = CURRENT_TIMESTAMP(6) WHERE user_id = :user_id;"),
@@ -405,9 +413,23 @@ async def login_platform_admin(
             details={"mfa_verified": mfa_verified},
             ip_address=ip_addr if ip_addr != "unknown" else None,
         )
+        admin_sid = await record_sign_in(
+            db, user["user_id"], user["tenant_id"],
+            ip_address=ip_addr, user_agent=user_agent,
+        )
         await db.commit()
     except Exception:
         await db.rollback()
+
+    access_token = create_access_token(
+        subject=user["user_id"],
+        tenant_id=user["tenant_id"],
+        role=user["user_role"],
+        email=user["email"],
+        is_platform_owner=True,
+        mfa_verified=mfa_verified,
+        sid=admin_sid,
+    )
 
     return TokenResponse(
         access_token=access_token,
@@ -420,6 +442,27 @@ async def login_platform_admin(
         is_platform_owner=True,
         mfa_verified=mfa_verified,
     )
+
+
+@router.post("/logout", status_code=status.HTTP_200_OK, summary="Record User Sign-Out Telemetry")
+async def logout_session(
+    current_user: TokenPayload = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db_session),
+):
+    """Marks the caller's active telemetry session as manually signed out."""
+    ok = await record_sign_out(
+        db=db,
+        user_id=current_user.sub,
+        session_id=current_user.sid,
+        reason="MANUAL",
+    )
+    if ok:
+        try:
+            await db.commit()
+        except Exception:
+            await db.rollback()
+            ok = False
+    return {"logged_out": True, "telemetry_recorded": ok}
 
 
 @router.get("/me", response_model=UserProfileResponse)
@@ -564,6 +607,13 @@ async def signup_new_account(
                 "workspace_mode": "PRIVATE_WORKSPACE" if provision_private_workspace else "TENANT_SCOPED",
             },
             ip_address=ip_addr if ip_addr != "unknown" else None,
+        )
+        await record_sign_in(
+            db,
+            new_user_id,
+            tenant_id,
+            ip_address=ip_addr if ip_addr != "unknown" else None,
+            user_agent=request.headers.get("user-agent"),
         )
     except Exception:
         pass

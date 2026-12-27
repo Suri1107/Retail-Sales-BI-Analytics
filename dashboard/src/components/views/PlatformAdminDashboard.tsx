@@ -44,6 +44,7 @@ import { AnimatedCounter } from '../common/AnimatedCounter';
 import { AnimatedCard, AnimatedChartContainer } from '../common/MotionPrimitives';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState } from '../common/ErrorState';
+import { User360Console, AdminConsoleTabId, User360TabId } from '../admin/User360Console';
 
 type AdminModuleId =
   | 'overview'
@@ -89,11 +90,20 @@ function exportRowsToCsv(filename: string, rows: Record<string, any>[]) {
   URL.revokeObjectURL(url);
 }
 
-export const PlatformAdminDashboard: React.FC<{ onExitAdmin?: () => void }> = ({ onExitAdmin }) => {
+interface PlatformAdminDashboardProps {
+  activeAdminTab?: AdminConsoleTabId;
+  onExitAdmin?: () => void;
+}
+
+export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
+  activeAdminTab = 'command-center',
+  onExitAdmin,
+}) => {
   const { user } = useAuth();
   const { playSound } = useSound();
   const shouldReduceMotion = useReducedMotion();
 
+  const consoleView = activeAdminTab === 'platform-modules' ? 'legacy' : 'user360';
   const [activeModule, setActiveModule] = useState<AdminModuleId>('overview');
   const [darkTheme, setDarkTheme] = useState<boolean>(() => localStorage.getItem('retail_bi_admin_dark') === '1');
   const [autoRefreshSec, setAutoRefreshSec] = useState<number>(30);
@@ -360,6 +370,13 @@ export const PlatformAdminDashboard: React.FC<{ onExitAdmin?: () => void }> = ({
           </div>
         </div>
 
+        {consoleView === 'user360' ? (
+          <User360Console
+            darkTheme={darkTheme}
+            activeTab={(activeAdminTab === 'platform-modules' ? 'command-center' : activeAdminTab) as User360TabId}
+          />
+        ) : (
+        <>
         {/* 8 Module Navigation Bar */}
         <div className={`rounded-xl border p-1.5 flex items-center gap-1 overflow-x-auto ${cardBg}`}>
           {MODULES.map((m) => (
@@ -1052,6 +1069,8 @@ export const PlatformAdminDashboard: React.FC<{ onExitAdmin?: () => void }> = ({
               )}
             </motion.div>
           </AnimatePresence>
+        )}
+        </>
         )}
       </div>
     </div>

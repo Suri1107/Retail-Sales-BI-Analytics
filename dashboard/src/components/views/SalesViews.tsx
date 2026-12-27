@@ -361,77 +361,85 @@ export const SalesViews: React.FC<SalesViewsProps> = ({ viewType, refreshTrigger
       ) : (
         <>
           {/* Revenue Reconciliation KPIs */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            <AnimatedCard className="p-5 bg-white">
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                Gross Commercial Billing
-              </p>
-              <div className="mt-2 text-2xl font-bold text-[#2855B8] tracking-tight">
-                <AnimatedCounter
-                  value={convertAmount(grossSales)}
-                  prefix={currencySymbol}
-                  decimals={countryConfig.zeroDecimal ? 0 : 2}
-                  locale={locale}
-                  className="text-[#2855B8]"
-                />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
+            <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+              <div>
+                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">
+                  Gross Commercial Billing
+                </p>
+                <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-[#2855B8] tracking-tight tabular-nums leading-tight truncate">
+                  <AnimatedCounter
+                    value={convertAmount(grossSales)}
+                    prefix={currencySymbol}
+                    decimals={countryConfig.zeroDecimal ? 0 : 2}
+                    locale={locale}
+                    className="text-[#2855B8] whitespace-nowrap"
+                  />
+                </div>
               </div>
-              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between text-xs">
-                <span className="text-slate-500">Pre-Deduction</span>
-                <span className="font-mono font-semibold text-slate-700">100.0%</span>
-              </div>
-            </AnimatedCard>
-
-            <AnimatedCard className="p-5 bg-white">
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                Credit Note Deductions
-              </p>
-              <div className="mt-2 text-2xl font-bold text-rose-600 tracking-tight">
-                <AnimatedCounter
-                  value={convertAmount(totalRefunds)}
-                  prefix={`-${currencySymbol}`}
-                  decimals={countryConfig.zeroDecimal ? 0 : 2}
-                  locale={locale}
-                  className="text-rose-600"
-                />
-              </div>
-              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between text-xs">
-                <span className="text-slate-500">Return / Deduction Rate</span>
-                <span className="font-mono font-semibold text-rose-600">{returnRatePct.toFixed(2)}%</span>
+              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between gap-2 text-xs">
+                <span className="text-slate-500 truncate">Pre-Deduction</span>
+                <span className="font-mono font-semibold text-slate-700 shrink-0">100.0%</span>
               </div>
             </AnimatedCard>
 
-            <AnimatedCard className="p-5 bg-white">
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                Net Commercial Revenue
-              </p>
-              <div className="mt-2 text-2xl font-bold text-emerald-700 tracking-tight">
-                <AnimatedCounter
-                  value={convertAmount(netSales)}
-                  prefix={currencySymbol}
-                  decimals={countryConfig.zeroDecimal ? 0 : 2}
-                  locale={locale}
-                  className="text-emerald-700"
-                />
+            <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+              <div>
+                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">
+                  Credit Note Deductions
+                </p>
+                <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-rose-600 tracking-tight tabular-nums leading-tight truncate">
+                  <AnimatedCounter
+                    value={convertAmount(totalRefunds)}
+                    prefix={`-${currencySymbol}`}
+                    decimals={countryConfig.zeroDecimal ? 0 : 2}
+                    locale={locale}
+                    className="text-rose-600 whitespace-nowrap"
+                  />
+                </div>
               </div>
-              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between text-xs">
-                <span className="text-slate-500">Realization</span>
-                <span className="font-mono font-semibold text-emerald-600">
+              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between gap-2 text-xs">
+                <span className="text-slate-500 truncate">Return / Deduction Rate</span>
+                <span className="font-mono font-semibold text-rose-600 shrink-0">{returnRatePct.toFixed(2)}%</span>
+              </div>
+            </AnimatedCard>
+
+            <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+              <div>
+                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">
+                  Net Commercial Revenue
+                </p>
+                <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-emerald-700 tracking-tight tabular-nums leading-tight truncate">
+                  <AnimatedCounter
+                    value={convertAmount(netSales)}
+                    prefix={currencySymbol}
+                    decimals={countryConfig.zeroDecimal ? 0 : 2}
+                    locale={locale}
+                    className="text-emerald-700 whitespace-nowrap"
+                  />
+                </div>
+              </div>
+              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between gap-2 text-xs">
+                <span className="text-slate-500 truncate">Realization</span>
+                <span className="font-mono font-semibold text-emerald-600 shrink-0">
                   {grossSales > 0 ? ((netSales / grossSales) * 100).toFixed(2) : '0.00'}%
                 </span>
               </div>
             </AnimatedCard>
 
-            <AnimatedCard className="p-5 bg-white">
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                Reconciliation Variance
-              </p>
-              <div className="mt-2 text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                <span>{formatCurrency(globalVariance)}</span>
-                {Math.abs(globalVariance) < 0.01 && <CheckCircle2 className="w-5 h-5 text-emerald-600" />}
+            <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+              <div>
+                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">
+                  Reconciliation Variance
+                </p>
+                <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-slate-900 tracking-tight tabular-nums leading-tight flex items-center gap-2 min-w-0">
+                  <span className="truncate whitespace-nowrap">{formatCurrency(globalVariance)}</span>
+                  {Math.abs(globalVariance) < 0.01 && <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />}
+                </div>
               </div>
-              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between text-xs">
-                <span className="text-slate-500">Status</span>
-                <span className="font-mono font-semibold text-emerald-600">
+              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between gap-2 text-xs">
+                <span className="text-slate-500 truncate">Status</span>
+                <span className="font-mono font-semibold text-emerald-600 shrink-0">
                   {Math.abs(globalVariance) < 0.01 ? 'BALANCED' : 'VARIANCE'}
                 </span>
               </div>

@@ -1,8 +1,8 @@
 # Project Status — Retail Sales BI Analytics Platform
 
-**Last Verified Date:** 2026-12-19  
+**Last Verified Date:** 2026-12-27  
 **Active Branch:** `main` (`https://github.com/Suri1107/Retail-Sales-BI-Analytics.git`)  
-**Current Milestone:** Milestone 20 Complete — Live Chrome DevTools Verification & `< 3s` Private Workspace Performance Verified (`158` backend tests, `tsc --noEmit`, `vite build`)
+**Current Milestone:** Milestone 20 (A–G) Complete — Admin User 360° Telemetry, Delegated Admin Access Grants, 8-Tab Console & `< 3s` Verification (`158` baseline + `13` M20 unit tests, `tsc --noEmit`, `vite build`)
 
 ---
 
@@ -40,19 +40,18 @@
 | **RPT+** | Distinct Reports & Audit Lineage | Complete | Separated `ReportsViews.tsx` (`reports-financial`) from `AuditLineageView.tsx` (`reports-audit`) with live Bronze→Staging→Silver→Gold lineage, audit distribution chart, login security events, upload history, and searchable tenant activity log |
 | **M19** | 3-Second Tab Loading & Lazy Caching | Complete | Tenant-aware singleflight caching, `MAX_EXECUTION_TIME` + summary/manifest fallbacks, resilient startup prewarm, pooled-session tenant context restoration, per-subtab lazy fetching in `MachineLearningViews.tsx` & `AgenticAIViews.tsx`; all 13 tab APIs `<= 2.61s` cold / `<= 24.4ms` warm (`TENANT_DEFAULT` + `WS_AF60525DBC03` isolation verified) |
 | **M20** | Live Browser Verification & `< 3s` Final Optimization | Complete | Dedicated Chrome DevTools verification across all 13 tabs (`92.9–564.1ms` 1st load, `99.6–216.2ms` 2nd load, `0` console/network errors), 8 core tabs, and `WS_AF60525DBC03` isolation; `_ARTIFACT_CACHE` + `1000ms` cold bounds brought `cancellations` (`1.10s`), `data-quality` (`1.02s`), and `WS_AF60525DBC03` `agent/recommendations` (`2.79s`) all under `3s` (`docs/milestones/MILESTONE_20_VERIFICATION_REPORT.md`) |
+| **M20A–G** | Admin User 360° Telemetry & Delegated Access | Complete | Migrations `011–012` + Grants `06–07` (on disk for MySQL root/admin execution); non-blocking auth/dataset/tab telemetry hooks; 8 read-only `/admin/user360/*` & 4 `/admin/access/*` endpoints (root `surajkrishnagowda1107@gmail.com` + `1_WEEK`/`4_WEEKS`/`6_WEEKS`/`PERMANENT` grants); full 8-tab `User360Console`, `User360Drawer`, and `DatasetOutputViewer` (`13` M20 unit tests passed) |
 
 ## 2. Verified Integrity & Test Snapshot
-- **Backend Test Suite (`pytest backend/tests/`):** `158 passed` (all `158` tests passing against live `retail_sales_db`)
+- **Backend Test Suite:** `158` baseline tests passed (M20 live DB) + `13` M20 telemetry/User 360°/access unit tests passed (`test_telemetry_hooks.py`, `test_admin_user360_api.py`, `test_admin_access_grants.py`)
 - **Frontend TypeScript (`tsc --noEmit`):** Exit code `0` (zero errors)
-- **Frontend Production Build (`vite build`):** `2,457` modules transformed cleanly
-- **Live E2E Readiness Check (`scratch/verify_milestone15_live.py`):** Verified `/health/live`, `/health/ready`, `HTTP 403` blocked-tenant enforcement, `/analytics/overview` cache (`27,068ms` cold -> `3.7ms` warm), Gold baseline (`541,909` staged, `32` quarantined), and unchanged inactive pending ML models (`MDL_PURC_066F4C22AE`, `MDL_PROD_289B3943D6`)
+- **Frontend Production Build (`vite build`):** Clean production bundle (`PlatformAdminDashboard` split chunk)
 - **MySQL Live Baseline Immutability (`retail_sales_db`):**
   - Bronze (`retail_transactions`): `541,909` rows preserved
   - Valid Silver (`silver_retail_transactions`): `541,877` rows preserved
   - Quarantined Exceptions: `32`
   - Active Pointer: `TENANT_DEFAULT` / `ONLINE_RETAIL` / `UPL_LEGACY_BRONZE_001` / Token `#1`
 
-## 3. Pending Approvals & Known Limitations
-1. **ML Candidate Activation Approval:** Milestone 12 candidates (`MDL_CUST_5906AFE772` `KMeans K=5`, `MDL_PROD_B372BF8302` `ContentVelocityHybrid`, and `MDL_SALE_53334D3DFE` `RandomForest` vs keeping `MDL_FC_HEURISTIC_V1`) are registered with `is_active = FALSE` pending explicit approval.
-2. **Temporal Snapshot & Basket Views (Migration 008 Proposal):** Existing Gold views lack pre-cutoff customer daily timelines (`PURCHASE_PROPENSITY` future 30d window) and indexed basket interactions (`PRODUCT_RECOMMENDATION` held-out Precision@K/Recall@K/NDCG@K). Approval is requested before adding read-only `SQL SECURITY DEFINER` views `v_gold_ml_customer_daily_activity` and `v_gold_ml_invoice_baskets`.
-3. **Unoptimized Baseline `v_gold_product_affinity`:** Self-join over `541,877` Silver rows exceeds 30 minutes on baseline Migration 006; guarded by timeouts and excluded from ML training.
+## 3. Pending Approvals & Deployment Notes
+1. **SQL Migrations Ready on Disk (Admin/Root Execution Required):** `sql/migrations/011_admin_user_360_telemetry.sql`, `sql/provisioning/06_grant_admin_user_360_telemetry.sql`, `sql/migrations/012_admin_access_grants.sql`, and `sql/provisioning/07_grant_admin_access_grants.sql` (migrations `001–012` total).
+2. **ML Candidate Activation Approval:** Temporal Propensity (`MDL_PURC_066F4C22AE`) and Basket CF (`MDL_PROD_289B3943D6`) remain `is_active = FALSE` pending explicit activation approval.

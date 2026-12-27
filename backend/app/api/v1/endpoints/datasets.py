@@ -23,6 +23,7 @@ from backend.app.schemas.dataset import (
 )
 from backend.app.schemas.persistence import DatasetHistoryResponse
 from backend.app.services.dataset_service import DatasetService
+from backend.app.services.telemetry_service import capture_dataset_snapshot_from_db
 
 router = APIRouter()
 
@@ -89,7 +90,7 @@ async def upload_dataset_file(
     Validates multipart CSV/XLSX, archives original file under storage/uploads/,
     initializes fencing token, and inserts raw lines into raw_dataset_uploads.
     """
-    return await DatasetService.upload_and_register_file(
+    res = await DatasetService.upload_and_register_file(
         db=db,
         file=file,
         tenant_id=current_user.tenant_id,
@@ -97,6 +98,20 @@ async def upload_dataset_file(
         dataset_id=dataset_id,
         user_role=current_user.role,
     )
+    try:
+        await capture_dataset_snapshot_from_db(
+            db=db,
+            user_id=current_user.sub,
+            tenant_id=current_user.tenant_id,
+            dataset_id=res.dataset_id,
+            upload_id=res.upload_id,
+            fencing_token=res.fencing_token,
+            fallback_counts={"raw_row_count": getattr(res, "raw_rows_inserted", 0)},
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+    return res
 
 
 @router.post(
@@ -112,7 +127,7 @@ async def process_dataset_pipeline(
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
     """Executes 3-stage Medallion staging, work transformation, and reconciliation."""
-    return await DatasetService.process_dataset(
+    res = await DatasetService.process_dataset(
         db=db,
         tenant_id=current_user.tenant_id,
         dataset_id=payload.dataset_id,
@@ -121,6 +136,24 @@ async def process_dataset_pipeline(
         user_id=current_user.sub,
         user_role=current_user.role,
     )
+    try:
+        await capture_dataset_snapshot_from_db(
+            db=db,
+            user_id=current_user.sub,
+            tenant_id=current_user.tenant_id,
+            dataset_id=payload.dataset_id,
+            upload_id=payload.upload_id,
+            fencing_token=payload.fencing_token,
+            fallback_counts={
+                "raw_row_count": getattr(res, "staged_records", 0),
+                "silver_row_count": getattr(res, "valid_records", 0),
+                "quarantine_row_count": getattr(res, "quarantined_records", 0),
+            },
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+    return res
 
 
 @router.post(
@@ -145,5 +178,20 @@ async def activate_dataset_version(
         fencing_token=payload.fencing_token,
         user_role=current_user.role,
     )
+    try:
+        await capture_dataset_snapshot_from_db(
+            db=db,
+            user_id=current_user.sub,
+            tenant_id=current_user.tenant_id,
+            dataset_id=payload.dataset_id,
+            upload_id=payload.upload_id,
+            fencing_token=payload.fencing_token,
+            fallback_counts={
+                "silver_row_count": getattr(res, "silver_records_committed", 0),
+            },
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
     invalidate_tenant_caches(current_user.tenant_id)
     return res
