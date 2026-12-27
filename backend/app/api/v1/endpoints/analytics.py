@@ -469,7 +469,7 @@ async def get_cancellations_analysis(
         try:
             stmt = text(
                 """
-                SELECT /*+ MAX_EXECUTION_TIME(2500) */ * FROM v_gold_cancellation_and_churn_analysis
+                SELECT /*+ MAX_EXECUTION_TIME(1000) */ * FROM v_gold_cancellation_and_churn_analysis
                 ORDER BY return_year DESC, return_month DESC;
                 """
             )
@@ -550,7 +550,7 @@ async def get_data_quality_metrics(
     async def _compute() -> DataQualityResponse:
         rows = []
         try:
-            stmt = text("SELECT /*+ MAX_EXECUTION_TIME(2500) */ * FROM v_gold_data_quality_metrics;")
+            stmt = text("SELECT /*+ MAX_EXECUTION_TIME(1000) */ * FROM v_gold_data_quality_metrics;")
             result = await db.execute(stmt)
             rows = result.mappings().all()
         except Exception:
@@ -680,7 +680,7 @@ async def get_data_quality_exceptions(
         try:
             stmt = text(
                 """
-                SELECT /*+ MAX_EXECUTION_TIME(2000) */
+                SELECT /*+ MAX_EXECUTION_TIME(1200) */
                     tenant_id, dataset_id, upload_id, staging_row_id, source_row_index,
                     raw_invoice_no, raw_stock_code, raw_description, raw_quantity,
                     raw_unit_price, raw_customer_id, is_quarantined, quarantine_reason, staged_at

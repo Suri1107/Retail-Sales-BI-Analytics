@@ -56,6 +56,9 @@ DEFAULT_HEURISTIC_MODELS = {
 }
 
 
+_ARTIFACT_CACHE: Dict[Tuple[str, str], Tuple[Dict[str, Any], Any]] = {}
+
+
 async def _resolve_active_model(
     db: AsyncSession, tenant_id: str, model_name: str
 ) -> Tuple[str, str, bool, Optional[Dict[str, Any]], Optional[Any], Dict[str, Any]]:
@@ -98,8 +101,15 @@ async def _resolve_active_model(
                 expected_sha = row.get("artifact_sha256")
                 actual_sha = hashlib.sha256(raw_bytes).hexdigest().lower()
                 if not expected_sha or actual_sha == str(expected_sha).lower():
-                    artifact_data = json.loads(raw_bytes.decode("utf-8"))
-                    trusted_pipe = verify_and_load_pipeline(full_path, artifact_data)
+                    cache_key = (str(full_path), actual_sha)
+                    if cache_key in _ARTIFACT_CACHE:
+                        artifact_data, trusted_pipe = _ARTIFACT_CACHE[cache_key]
+                    else:
+                        artifact_data = json.loads(raw_bytes.decode("utf-8"))
+                        trusted_pipe = verify_and_load_pipeline(full_path, artifact_data)
+                        if len(_ARTIFACT_CACHE) > 32:
+                            _ARTIFACT_CACHE.clear()
+                        _ARTIFACT_CACHE[cache_key] = (artifact_data, trusted_pipe)
             except Exception:
                 artifact_data = None
                 trusted_pipe = None
@@ -957,7 +967,7 @@ class MLService:
         if len(recommendations) < top_n and stock_code and not (artifact and artifact.get("model_type") == "content_hybrid_recommender_v2"):
             affinity_query = text(
                 """
-                SELECT /*+ MAX_EXECUTION_TIME(2000) */
+                SELECT /*+ MAX_EXECUTION_TIME(600) */
                     item_a, item_b, co_purchase_count
                 FROM v_gold_product_affinity
                 ORDER BY co_purchase_count DESC

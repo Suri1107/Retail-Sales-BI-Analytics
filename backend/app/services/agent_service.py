@@ -435,11 +435,45 @@ class AgentService:
         user_role: str = "ANALYST",
         log_audit: bool = True,
     ) -> AIRecommendationsResponse:
+        from backend.app.core.cache import analytics_cache, is_cacheable_db_session
+
+        cache_ok = is_cacheable_db_session(db)
         snapshot = await _fetch_bounded_bi_snapshot(db, tenant_id, sections=("data_quality",))
-        anomalies_resp = await AgentService.detect_anomalies(db, tenant_id, log_audit=False)
-        seg = await MLService.get_customer_segmentation(db, tenant_id, limit=50, user_id=user_id, user_role=user_role)
-        fc = await MLService.get_sales_forecast(db, tenant_id, horizon_days=30, user_id=user_id, user_role=user_role)
-        rec = await MLService.get_product_recommendations(db, tenant_id, stock_code="22423", top_n=5, user_id=user_id, user_role=user_role)
+
+        if cache_ok:
+            anomalies_resp = await analytics_cache.get_or_compute(
+                tenant_id,
+                "ai_anomalies",
+                "inc_ack=False",
+                lambda: AgentService.detect_anomalies(
+                    db, tenant_id, user_id=user_id, user_role=user_role, include_acknowledged=False, log_audit=False
+                ),
+            )
+            seg = await analytics_cache.get_or_compute(
+                tenant_id,
+                "ml_segmentation",
+                "limit=50",
+                lambda: MLService.get_customer_segmentation(db, tenant_id, limit=50, user_id=user_id, user_role=user_role),
+            )
+            fc = await analytics_cache.get_or_compute(
+                tenant_id,
+                "ml_forecast",
+                "horizon=30",
+                lambda: MLService.get_sales_forecast(db, tenant_id, horizon_days=30, user_id=user_id, user_role=user_role),
+            )
+            rec = await analytics_cache.get_or_compute(
+                tenant_id,
+                "ml_recommendations",
+                "sku=22423:top=5",
+                lambda: MLService.get_product_recommendations(
+                    db, tenant_id, stock_code="22423", top_n=5, user_id=user_id, user_role=user_role
+                ),
+            )
+        else:
+            anomalies_resp = await AgentService.detect_anomalies(db, tenant_id, log_audit=False)
+            seg = await MLService.get_customer_segmentation(db, tenant_id, limit=50, user_id=user_id, user_role=user_role)
+            fc = await MLService.get_sales_forecast(db, tenant_id, horizon_days=30, user_id=user_id, user_role=user_role)
+            rec = await MLService.get_product_recommendations(db, tenant_id, stock_code="22423", top_n=5, user_id=user_id, user_role=user_role)
 
         mode, _model_id = AIProviderService.resolve_provider()
         recs: List[AIRecommendationItem] = []

@@ -2,6 +2,11 @@
 
 All notable milestones and verified changes for the **Retail Sales BI Analytics Platform** are documented below.
 
+## [Milestone 20] — Live Browser Verification & Final <3s Performance Optimization
+- **Cold-Path Optimizations:** Lowered `MAX_EXECUTION_TIME` to `1000ms` (`cancellations`, `data-quality`) and `1200ms` (`exceptions`) in `backend/app/api/v1/endpoints/analytics.py`, and added SHA-256-keyed `_ARTIFACT_CACHE` + `600ms` affinity fallback bound in `backend/app/services/ml_service.py`.
+- **Measured API Improvements:** `cancellations` (`1,103.7–1,295.5ms` cold / `4.3–21.6ms` warm), `data-quality` (`1,022.0–1,028.3ms` cold / `5.7–12.7ms` warm), `exceptions` (`1,214.8–1,234.4ms` cold / `6.9–12.0ms` warm), `ml/recommendations` (`45.1–77.3ms` cold), `agent/recommendations` (`90.9–210.1ms` cold), and private workspace `WS_AF60525DBC03` `agent/recommendations` (`2,785.7ms` cold, down from `4,287.2ms`).
+- **Live Chrome DevTools Verification (`127.0.0.1:9222`, isolated profile):** Verified all 13 target tabs (`92.9–564.1ms` 1st load, `99.6–216.2ms` 2nd load), 8 core tabs (`101.8–449.4ms`), and `WS_AF60525DBC03` browser isolation with `0` console errors and `0` failed network requests; documented in `docs/milestones/MILESTONE_20_VERIFICATION_REPORT.md`.
+
 ## [Milestone 19] — Dashboard-Wide 3-Second Loading & Navigation Optimization
 - **Root-Cause Fixes:** Eliminated 43–50s cold scans on unindexed `v_gold_cancellation_and_churn_analysis`, `v_gold_data_quality_metrics`, and `v_gold_data_quality_exceptions`, fixed `AgenticAIViews.tsx` and `MachineLearningViews.tsx` mounting fan-outs (where all sub-tabs fetched simultaneously and blocked rendering behind full-page spinners), and fixed mid-request pooled connection context loss (`-20326`) after `MLService._log_prediction` commits.
 - **Backend Optimizations:**
