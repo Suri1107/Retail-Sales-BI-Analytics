@@ -14,12 +14,22 @@ export default defineConfig({
     },
   },
   build: {
+    target: 'es2020',
     chunkSizeWarningLimit: 700,
     rollupOptions: {
       output: {
-        manualChunks: {
-          'vendor-charts': ['recharts'],
-          'vendor-motion': ['framer-motion'],
+        manualChunks(id: string) {
+          if (!id.includes('node_modules')) return undefined;
+          if (id.includes('react-dom') || id.includes('node_modules/react/') || id.includes('node_modules\\react\\')) {
+            return 'vendor-react';
+          }
+          if (id.includes('recharts')) return 'vendor-recharts';
+          if (id.includes('d3-geo') || id.includes('topojson-client') || id.includes('world-atlas')) {
+            return 'vendor-geo';
+          }
+          if (id.includes('framer-motion')) return 'vendor-motion';
+          if (id.includes('lucide-react')) return 'vendor-icons';
+          return undefined;
         },
       },
     },

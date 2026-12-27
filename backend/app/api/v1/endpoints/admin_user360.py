@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import time
 from typing import Any, Dict, List, Optional
 import uuid
 
@@ -41,6 +43,10 @@ app_logger = logging.getLogger("retail_bi")
 
 router = APIRouter(dependencies=[Depends(require_platform_owner)])
 
+_OVERVIEW_TTL_S = 15.0
+_overview_cache: Optional[tuple[float, AdminUser360OverviewResponse]] = None
+_overview_lock = asyncio.Lock()
+
 
 def _str_dt(val: Any) -> Optional[str]:
     return str(val) if val is not None else None
@@ -51,6 +57,21 @@ async def get_user360_overview(
     db: AsyncSession = Depends(get_db_session),
 ):
     """Returns platform-wide user, session, dataset, and tab engagement totals."""
+    global _overview_cache
+    now = time.monotonic()
+    if _overview_cache is not None and (now - _overview_cache[0]) < _OVERVIEW_TTL_S:
+        return _overview_cache[1]
+
+    async with _overview_lock:
+        now2 = time.monotonic()
+        if _overview_cache is not None and (now2 - _overview_cache[0]) < _OVERVIEW_TTL_S:
+            return _overview_cache[1]
+        resp = await _compute_user360_overview(db)
+        _overview_cache = (time.monotonic(), resp)
+        return resp
+
+
+async def _compute_user360_overview(db: AsyncSession) -> AdminUser360OverviewResponse:
     kpi_res = await db.execute(
         text(
             """

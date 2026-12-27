@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import time
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -50,6 +52,15 @@ from backend.app.services.admin_ops_service import (
 
 router = APIRouter(dependencies=[Depends(require_admin_access_actor)])
 announcements_public_router = APIRouter()
+
+_ANNOUNCEMENTS_TTL_S = 60.0
+_announcements_cache: Optional[tuple[float, AdminAnnouncementListResponse]] = None
+_announcements_lock = asyncio.Lock()
+
+
+def _invalidate_announcements_cache() -> None:
+    global _announcements_cache
+    _announcements_cache = None
 
 
 @router.get("/alerts", response_model=AdminAlertListResponse, summary="List Admin Operational Alerts")
@@ -172,6 +183,7 @@ async def post_admin_announcement(
         starts_at=payload.starts_at,
         ends_at=payload.ends_at,
     )
+    _invalidate_announcements_cache()
     return AdminAnnouncementItem(**created)
 
 
@@ -182,6 +194,7 @@ async def patch_admin_announcement(
     db: AsyncSession = Depends(get_db_session),
 ):
     updated = await toggle_announcement(db, announcement_id=announcement_id, is_active=payload.is_active)
+    _invalidate_announcements_cache()
     return AdminAnnouncementItem(**updated)
 
 
@@ -189,8 +202,18 @@ async def patch_admin_announcement(
 async def get_public_active_announcements(
     db: AsyncSession = Depends(get_db_session),
 ):
-    rows = await get_active_announcements(db)
-    return AdminAnnouncementListResponse(items=[AdminAnnouncementItem(**r) for r in rows], total_count=len(rows))
+    global _announcements_cache
+    now = time.monotonic()
+    if _announcements_cache is not None and (now - _announcements_cache[0]) < _ANNOUNCEMENTS_TTL_S:
+        return _announcements_cache[1]
+    async with _announcements_lock:
+        now2 = time.monotonic()
+        if _announcements_cache is not None and (now2 - _announcements_cache[0]) < _ANNOUNCEMENTS_TTL_S:
+            return _announcements_cache[1]
+        rows = await get_active_announcements(db)
+        resp = AdminAnnouncementListResponse(items=[AdminAnnouncementItem(**r) for r in rows], total_count=len(rows))
+        _announcements_cache = (time.monotonic(), resp)
+        return resp
 
 
 @router.get("/digests", response_model=ScheduledDigestListResponse, summary="List Scheduled Report Digests")

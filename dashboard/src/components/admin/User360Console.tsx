@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Activity,
@@ -31,18 +31,19 @@ import { AnimatedCounter } from '../common/AnimatedCounter';
 import { AnimatedCard, AnimatedChartContainer } from '../common/MotionPrimitives';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState } from '../common/ErrorState';
-import { User360Drawer } from './User360Drawer';
-import { SessionsTab } from './SessionsTab';
-import { DatasetVaultTab } from './DatasetVaultTab';
-import { BiOutputReplayTab } from './BiOutputReplayTab';
-import { ActivityAnalyticsTab } from './ActivityAnalyticsTab';
-import { DataQualityAlertsTab } from './DataQualityAlertsTab';
-import { SystemGovernanceTab } from './SystemGovernanceTab';
-import { AlertsCenterTab } from './AlertsCenterTab';
-import { ApiMetricsTab } from './ApiMetricsTab';
-import { QuotasTab } from './QuotasTab';
-import { AnnouncementsTab } from './AnnouncementsTab';
-import { ScheduledDigestsTab } from './ScheduledDigestsTab';
+
+const User360Drawer = lazy(() => import('./User360Drawer').then((m) => ({ default: m.User360Drawer })));
+const SessionsTab = lazy(() => import('./SessionsTab').then((m) => ({ default: m.SessionsTab })));
+const DatasetVaultTab = lazy(() => import('./DatasetVaultTab').then((m) => ({ default: m.DatasetVaultTab })));
+const BiOutputReplayTab = lazy(() => import('./BiOutputReplayTab').then((m) => ({ default: m.BiOutputReplayTab })));
+const ActivityAnalyticsTab = lazy(() => import('./ActivityAnalyticsTab').then((m) => ({ default: m.ActivityAnalyticsTab })));
+const DataQualityAlertsTab = lazy(() => import('./DataQualityAlertsTab').then((m) => ({ default: m.DataQualityAlertsTab })));
+const SystemGovernanceTab = lazy(() => import('./SystemGovernanceTab').then((m) => ({ default: m.SystemGovernanceTab })));
+const AlertsCenterTab = lazy(() => import('./AlertsCenterTab').then((m) => ({ default: m.AlertsCenterTab })));
+const ApiMetricsTab = lazy(() => import('./ApiMetricsTab').then((m) => ({ default: m.ApiMetricsTab })));
+const QuotasTab = lazy(() => import('./QuotasTab').then((m) => ({ default: m.QuotasTab })));
+const AnnouncementsTab = lazy(() => import('./AnnouncementsTab').then((m) => ({ default: m.AnnouncementsTab })));
+const ScheduledDigestsTab = lazy(() => import('./ScheduledDigestsTab').then((m) => ({ default: m.ScheduledDigestsTab })));
 
 export type User360TabId =
   | 'command-center'
@@ -433,30 +434,32 @@ export const User360Console: React.FC<User360ConsoleProps> = ({ darkTheme, activ
               </div>
             )}
 
-            {/* TABS 3–8 */}
-            {activeTab === 'sessions-auth' && (
-              <SessionsTab darkTheme={darkTheme} onSelectUser={(uid) => setSelectedUserId(uid)} />
-            )}
-            {activeTab === 'dataset-vault' && (
-              <DatasetVaultTab darkTheme={darkTheme} onSelectUser={(uid) => setSelectedUserId(uid)} />
-            )}
-            {activeTab === 'bi-output-replay' && <BiOutputReplayTab darkTheme={darkTheme} />}
-            {activeTab === 'activity-analytics' && (
-              <ActivityAnalyticsTab darkTheme={darkTheme} onSelectUser={(uid) => setSelectedUserId(uid)} />
-            )}
-            {activeTab === 'data-quality-alerts' && (
-              <DataQualityAlertsTab darkTheme={darkTheme} onSelectUser={(uid) => setSelectedUserId(uid)} />
-            )}
-            {activeTab === 'system-governance' && <SystemGovernanceTab darkTheme={darkTheme} />}
-            {activeTab === 'api-metrics' && <ApiMetricsTab darkTheme={darkTheme} />}
-            {activeTab === 'alerts-center' && (
-              <AlertsCenterTab darkTheme={darkTheme} onSelectUser={(uid) => setSelectedUserId(uid)} />
-            )}
-            {activeTab === 'quotas-access' && (
-              <QuotasTab darkTheme={darkTheme} onSelectUser={(uid) => setSelectedUserId(uid)} />
-            )}
-            {activeTab === 'announcements' && <AnnouncementsTab darkTheme={darkTheme} />}
-            {activeTab === 'scheduled-digests' && <ScheduledDigestsTab darkTheme={darkTheme} />}
+            {/* TABS 3–13 (Lazy-loaded on demand) */}
+            <Suspense fallback={<LoadingSkeleton rows={5} />}>
+              {activeTab === 'sessions-auth' && (
+                <SessionsTab darkTheme={darkTheme} onSelectUser={(uid) => setSelectedUserId(uid)} />
+              )}
+              {activeTab === 'dataset-vault' && (
+                <DatasetVaultTab darkTheme={darkTheme} onSelectUser={(uid) => setSelectedUserId(uid)} />
+              )}
+              {activeTab === 'bi-output-replay' && <BiOutputReplayTab darkTheme={darkTheme} />}
+              {activeTab === 'activity-analytics' && (
+                <ActivityAnalyticsTab darkTheme={darkTheme} onSelectUser={(uid) => setSelectedUserId(uid)} />
+              )}
+              {activeTab === 'data-quality-alerts' && (
+                <DataQualityAlertsTab darkTheme={darkTheme} onSelectUser={(uid) => setSelectedUserId(uid)} />
+              )}
+              {activeTab === 'system-governance' && <SystemGovernanceTab darkTheme={darkTheme} />}
+              {activeTab === 'api-metrics' && <ApiMetricsTab darkTheme={darkTheme} />}
+              {activeTab === 'alerts-center' && (
+                <AlertsCenterTab darkTheme={darkTheme} onSelectUser={(uid) => setSelectedUserId(uid)} />
+              )}
+              {activeTab === 'quotas-access' && (
+                <QuotasTab darkTheme={darkTheme} onSelectUser={(uid) => setSelectedUserId(uid)} />
+              )}
+              {activeTab === 'announcements' && <AnnouncementsTab darkTheme={darkTheme} />}
+              {activeTab === 'scheduled-digests' && <ScheduledDigestsTab darkTheme={darkTheme} />}
+            </Suspense>
           </motion.div>
         </AnimatePresence>
       )}
@@ -479,11 +482,13 @@ export const User360Console: React.FC<User360ConsoleProps> = ({ darkTheme, activ
               onClick={(e) => e.stopPropagation()}
               className={`w-full max-w-3xl h-full border-l p-6 overflow-hidden shadow-2xl ${cardBg}`}
             >
-              <User360Drawer
-                userId={selectedUserId}
-                onClose={() => setSelectedUserId(null)}
-                darkTheme={darkTheme}
-              />
+              <Suspense fallback={<LoadingSkeleton rows={6} />}>
+                <User360Drawer
+                  userId={selectedUserId}
+                  onClose={() => setSelectedUserId(null)}
+                  darkTheme={darkTheme}
+                />
+              </Suspense>
             </motion.aside>
           </motion.div>
         )}

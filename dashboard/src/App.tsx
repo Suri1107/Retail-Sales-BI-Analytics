@@ -11,11 +11,11 @@ import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { LoginModal } from './components/auth/LoginModal';
 import { OverviewTab } from './components/tabs/OverviewTab';
-import { AnnouncementBanner } from './components/layout/AnnouncementBanner';
 import { useTabTelemetry } from './hooks/useTabTelemetry';
 import type { AdminConsoleTabId } from './components/admin/User360Console';
 
 // Lazy-loaded inactive tabs & admin console so initial shell loads under 1 second
+const AnnouncementBanner = lazy(() => import('./components/layout/AnnouncementBanner').then((m) => ({ default: m.AnnouncementBanner })));
 const TrendsTab = lazy(() => import('./components/tabs/TrendsTab').then((m) => ({ default: m.TrendsTab })));
 const ProductsTab = lazy(() => import('./components/tabs/ProductsTab').then((m) => ({ default: m.ProductsTab })));
 const CustomersTab = lazy(() => import('./components/tabs/CustomersTab').then((m) => ({ default: m.CustomersTab })));
@@ -216,7 +216,9 @@ const DashboardContent: React.FC = () => {
                         </button>
                       </div>
                     )}
-                    <AnnouncementBanner />
+                    <Suspense fallback={null}>
+                      <AnnouncementBanner />
+                    </Suspense>
                     {renderActiveTab()}
                   </motion.div>
                 </AnimatePresence>

@@ -6,6 +6,7 @@ import time
 import uuid
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DBAPIError
 
@@ -166,6 +167,9 @@ async def security_and_observability_middleware(request: Request, call_next):
     app_logger.info("%s %s -> %s (%.2fms) req_id=%s", request.method, path, response.status_code, elapsed_ms, request_id)
     return response
 
+
+# Configure GZip HTTP response compression (~70-85% reduction on JSON payloads)
+app.add_middleware(GZipMiddleware, minimum_size=500)
 
 # Configure Cross-Origin Resource Sharing (CORS)
 if settings.BACKEND_CORS_ORIGINS:
