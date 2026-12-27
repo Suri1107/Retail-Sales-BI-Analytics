@@ -163,6 +163,8 @@ async def security_and_observability_middleware(request: Request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if path.startswith(f"{settings.API_V1_STR}/auth") or path.startswith(f"{settings.API_V1_STR}/admin"):
+        response.headers["Cache-Control"] = "no-store, private"
 
     app_logger.info("%s %s -> %s (%.2fms) req_id=%s", request.method, path, response.status_code, elapsed_ms, request_id)
     return response

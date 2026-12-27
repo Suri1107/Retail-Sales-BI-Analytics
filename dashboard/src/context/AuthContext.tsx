@@ -86,11 +86,26 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const logout = () => {
+    const activeToken = localStorage.getItem('retail_bi_token');
+    if (activeToken) {
+      void fetch('/api/v1/auth/logout', {
+        method: 'POST',
+        keepalive: true,
+        headers: { Authorization: `Bearer ${activeToken}` },
+      }).catch(() => {});
+    }
     clearClientAnalyticsCache();
     setToken(null);
     setUser(null);
+    setTenantIdState('TENANT_DEFAULT');
     localStorage.removeItem('retail_bi_token');
     localStorage.removeItem('retail_bi_user');
+    localStorage.removeItem('retail_bi_tenant');
+    try {
+      sessionStorage.clear();
+    } catch {
+      // Ignore storage restrictions
+    }
   };
 
   useEffect(() => {

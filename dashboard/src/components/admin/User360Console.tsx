@@ -174,6 +174,17 @@ export const User360Console: React.FC<User360ConsoleProps> = ({ darkTheme, activ
     loadTab();
   }, [loadTab]);
 
+  // Live visibility-aware 10s polling (pauses automatically in background tabs)
+  useEffect(() => {
+    if (activeTab !== 'command-center' && activeTab !== 'users-360') return;
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadTab();
+      }
+    }, 10_000);
+    return () => window.clearInterval(intervalId);
+  }, [activeTab, loadTab]);
+
   const topTabsChartData = (overview?.top_tabs || []).map((t) => ({
     name: t.subtab_key ? `${t.tab_key}:${t.subtab_key}` : t.tab_key,
     opens: t.total_opens,
