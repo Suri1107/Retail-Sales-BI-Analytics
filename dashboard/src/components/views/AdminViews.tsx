@@ -222,17 +222,18 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ viewType, refreshTrigger
             <span className="text-xs font-semibold text-slate-700">Registered Platform Tenants</span>
             <span className="text-xs font-mono text-slate-400">Current context: {tenantId}</span>
           </div>
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[#F8FAFC] text-slate-500 border-b border-[#E5E9F2] font-semibold">
-              <tr>
-                <th className="py-3 px-4">Tenant Identifier</th>
-                <th className="py-3 px-4">Organization Name</th>
-                <th className="py-3 px-4">Region</th>
-                <th className="py-3 px-4 text-center">Status</th>
-                <th className="py-3 px-4 text-center">Row-Level Security</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F1F5F9]">
+          <div className="overflow-x-auto w-full">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#F8FAFC] text-slate-500 border-b border-[#E5E9F2] font-semibold">
+                <tr>
+                  <th className="py-3 px-4">Tenant Identifier</th>
+                  <th className="py-3 px-4">Organization Name</th>
+                  <th className="py-3 px-4">Region</th>
+                  <th className="py-3 px-4 text-center">Status</th>
+                  <th className="py-3 px-4 text-center">Row-Level Security</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F1F5F9]">
               {tenants.map((t) => (
                 <tr key={t.id} className="hover:bg-slate-50 transition-colors">
                   <td className="py-3 px-4 font-mono font-bold text-[#2855B8]">{t.id}</td>
@@ -252,6 +253,7 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ viewType, refreshTrigger
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       ) : viewType === 'admin-security' ? (
         <div className="bi-card p-0 overflow-hidden bg-white">

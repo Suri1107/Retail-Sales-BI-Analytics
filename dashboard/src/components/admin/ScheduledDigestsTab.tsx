@@ -26,7 +26,9 @@ export const ScheduledDigestsTab: React.FC<ScheduledDigestsTabProps> = ({ darkTh
   const [recipientEmail, setRecipientEmail] = useState('');
   const [creating, setCreating] = useState(false);
   const [runningId, setRunningId] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [runConfirm, setRunConfirm] = useState<string | null>(null);
+  const [actionErr, setActionErr] = useState<string | null>(null);
 
   const cardBg = darkTheme ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-[#E5E9F2] text-slate-800';
   const subBg = darkTheme ? 'bg-slate-800/70 border-slate-700 text-slate-200' : 'bg-[#F8FAFC] border-[#E2E8F0] text-slate-700';
@@ -55,6 +57,7 @@ export const ScheduledDigestsTab: React.FC<ScheduledDigestsTabProps> = ({ darkTh
     if (!title.trim() || !recipientEmail.trim()) return;
     setCreating(true);
     setRunConfirm(null);
+    setActionErr(null);
     try {
       await adminOpsApi.createDigest({
         title: title.trim(),
@@ -65,24 +68,38 @@ export const ScheduledDigestsTab: React.FC<ScheduledDigestsTabProps> = ({ darkTh
       });
       setTitle('');
       setRecipientEmail('');
+      setRunConfirm('Scheduled digest created.');
       await load();
+    } catch (err: any) {
+      setActionErr(err?.response?.data?.detail || err?.message || 'Failed to schedule digest.');
     } finally {
       setCreating(false);
     }
   };
 
   const handleToggle = async (digestId: string, nextActive: boolean) => {
-    await adminOpsApi.toggleDigest(digestId, nextActive);
-    await load();
+    setTogglingId(digestId);
+    setActionErr(null);
+    try {
+      await adminOpsApi.toggleDigest(digestId, nextActive);
+      await load();
+    } catch (err: any) {
+      setActionErr(err?.response?.data?.detail || err?.message || 'Failed to toggle digest.');
+    } finally {
+      setTogglingId(null);
+    }
   };
 
   const handleRunNow = async (digestId: string) => {
     setRunningId(digestId);
     setRunConfirm(null);
+    setActionErr(null);
     try {
       const res = await adminOpsApi.runDigestNow(digestId);
       setRunConfirm(`Generated ${res.report_path} (${res.bytes_written} bytes).`);
       await load();
+    } catch (err: any) {
+      setActionErr(err?.response?.data?.detail || err?.message || 'Failed to execute digest.');
     } finally {
       setRunningId(null);
     }
@@ -157,7 +174,8 @@ export const ScheduledDigestsTab: React.FC<ScheduledDigestsTabProps> = ({ darkTh
           </button>
         </div>
 
-        {runConfirm && <div className="text-xs text-emerald-500 font-mono">{runConfirm}</div>}
+        {runConfirm && <div className="text-xs text-emerald-500 font-mono break-all">{runConfirm}</div>}
+        {actionErr && <div className="text-xs text-rose-500 font-medium">{actionErr}</div>}
       </form>
 
       {loading && <LoadingSkeleton rows={4} />}
@@ -211,8 +229,9 @@ export const ScheduledDigestsTab: React.FC<ScheduledDigestsTabProps> = ({ darkTh
                           <span>{runningId === d.digest_id ? 'Running...' : 'Run Now'}</span>
                         </button>
                         <button
+                          disabled={togglingId === d.digest_id}
                           onClick={() => handleToggle(d.digest_id, !d.is_active)}
-                          className="px-2.5 py-1 rounded-md bg-slate-500/15 text-slate-400 hover:bg-slate-500/25 text-[11px] font-semibold cursor-pointer"
+                          className="px-2.5 py-1 rounded-md bg-slate-500/15 text-slate-400 hover:bg-slate-500/25 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
                         >
                           {d.is_active ? 'Pause' : 'Resume'}
                         </button>

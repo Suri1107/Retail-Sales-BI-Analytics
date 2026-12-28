@@ -148,15 +148,15 @@ export const User360Drawer: React.FC<User360DrawerProps> = ({
           {/* 1. Profile & Summary */}
           {subTab === 'profile' && (
             <div className="space-y-4">
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-3 gap-3 items-stretch">
                 {[
                   { label: 'Sessions', val: detail.profile.session_count },
                   { label: 'Datasets', val: detail.profile.dataset_count },
                   { label: 'Tab Opens', val: detail.profile.total_tab_opens },
                 ].map((k, idx) => (
-                  <div key={idx} className={`p-3.5 rounded-xl border ${subBg}`}>
-                    <div className={`text-[10px] font-semibold uppercase ${mutedText}`}>{k.label}</div>
-                    <div className={`text-xl font-bold font-mono mt-1 ${headText}`}>{k.val}</div>
+                  <div key={idx} className={`p-3.5 rounded-xl border min-w-0 overflow-hidden ${subBg}`}>
+                    <div className={`text-[10px] font-semibold uppercase truncate ${mutedText}`}>{k.label}</div>
+                    <div className={`text-xl font-bold font-mono tabular-nums mt-1 ${headText}`}>{k.val}</div>
                   </div>
                 ))}
               </div>

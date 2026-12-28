@@ -148,12 +148,12 @@ export const GeographyTab: React.FC<GeographyTabProps> = ({ refreshTrigger }) =>
       </div>
 
       {/* KPI Highlights */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <AnimatedCard className="p-5 bg-white">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
+        <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">
             Total Global Commercial Net
           </p>
-          <div className="mt-2 text-2xl font-bold text-slate-900 tracking-tight">
+          <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-slate-900 tracking-tight tabular-nums leading-tight truncate">
             <AnimatedCounter
               value={convertAmount(totalGlobalRevenue)}
               prefix={currencySymbol}
@@ -162,17 +162,17 @@ export const GeographyTab: React.FC<GeographyTabProps> = ({ refreshTrigger }) =>
               className="text-slate-900"
             />
           </div>
-          <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between text-xs">
+          <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between gap-2 text-xs">
             <span className="text-slate-500">Total Markets</span>
-            <span className="font-mono text-[#2855B8] font-bold">{countries.length} countries</span>
+            <span className="font-mono text-[#2855B8] font-bold tabular-nums">{countries.length} countries</span>
           </div>
         </AnimatedCard>
 
-        <AnimatedCard className="p-5 bg-white">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+        <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate" title={`Domestic Market: ${selectedCountry}`}>
             Domestic Market: {selectedCountry}
           </p>
-          <div className="mt-2 text-2xl font-bold text-slate-900 tracking-tight">
+          <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-slate-900 tracking-tight tabular-nums leading-tight">
             <AnimatedCounter
               value={domesticSharePct}
               suffix="%"
@@ -180,19 +180,19 @@ export const GeographyTab: React.FC<GeographyTabProps> = ({ refreshTrigger }) =>
               className="text-slate-900"
             />
           </div>
-          <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between text-xs">
+          <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between gap-2 text-xs">
             <span className="text-slate-500">Domestic Net Value</span>
-            <span className="font-mono text-[#7657D6] font-semibold">
+            <span className="font-mono text-[#7657D6] font-semibold tabular-nums truncate">
               {formatCurrency(domesticNet)}
             </span>
           </div>
         </AnimatedCard>
 
-        <AnimatedCard className="p-5 bg-white">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+        <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">
             International Markets Net
           </p>
-          <div className="mt-2 text-2xl font-bold text-slate-900 tracking-tight">
+          <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-slate-900 tracking-tight tabular-nums leading-tight truncate">
             <AnimatedCounter
               value={convertAmount(internationalNet)}
               prefix={currencySymbol}

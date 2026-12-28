@@ -154,14 +154,14 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({ refreshTrigger }) =>
       </div>
 
       {/* Top Level RFM Metric Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <AnimatedCard className="p-5 bg-white">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
+        <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+          <div className="flex items-start justify-between gap-2 min-w-0">
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">
                 Repeat Buyer Ratio
               </p>
-              <div className="mt-2 text-2xl font-bold text-slate-900 tracking-tight flex items-baseline gap-1">
+              <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-slate-900 tracking-tight tabular-nums leading-tight flex items-baseline gap-1">
                 <AnimatedCounter
                   value={repeatRatioPct}
                   suffix="%"
@@ -170,23 +170,23 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({ refreshTrigger }) =>
                 />
               </div>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-[#2855B8]">
+            <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-[#2855B8] shrink-0">
               <UserCheck className="w-5 h-5" />
             </div>
           </div>
-          <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between text-xs">
+          <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between gap-2 text-xs">
             <span className="text-slate-500">Repeat Customers</span>
-            <span className="font-mono text-slate-900 font-semibold">{repeatCount} buyers</span>
+            <span className="font-mono text-slate-900 font-semibold tabular-nums">{repeatCount} buyers</span>
           </div>
         </AnimatedCard>
 
-        <AnimatedCard className="p-5 bg-white">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+        <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+          <div className="flex items-start justify-between gap-2 min-w-0">
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">
                 Total Cohort Net Spend
               </p>
-              <div className="mt-2 text-2xl font-bold text-slate-900 tracking-tight">
+              <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-slate-900 tracking-tight tabular-nums leading-tight truncate">
                 <AnimatedCounter
                   value={convertAmount(totalCustomerSpend)}
                   prefix={currencySymbol}
@@ -196,13 +196,13 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({ refreshTrigger }) =>
                 />
               </div>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-violet-50 border border-violet-100 flex items-center justify-center text-[#7657D6]">
+            <div className="w-10 h-10 rounded-xl bg-violet-50 border border-violet-100 flex items-center justify-center text-[#7657D6] shrink-0">
               <CreditCard className="w-5 h-5" />
             </div>
           </div>
-          <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between text-xs">
+          <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between gap-2 text-xs">
             <span className="text-slate-500">Customer Base</span>
-            <span className="font-mono text-[#7657D6] font-semibold">{totalLoaded} profiles</span>
+            <span className="font-mono text-[#7657D6] font-semibold tabular-nums">{totalLoaded} profiles</span>
           </div>
         </AnimatedCard>
 

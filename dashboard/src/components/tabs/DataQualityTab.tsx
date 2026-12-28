@@ -220,57 +220,57 @@ export const DataQualityTab: React.FC<DataQualityTabProps> = ({ refreshTrigger }
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <AnimatedCard className="p-5 bg-white">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
+        <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">
             Total Staged Records
           </p>
-          <div className="mt-2 text-2xl font-bold text-slate-900 tracking-tight">
+          <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-slate-900 tracking-tight tabular-nums leading-tight">
             <AnimatedCounter
               value={primary.total_staged_records}
               decimals={0}
               className="text-slate-900"
             />
           </div>
-          <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between text-xs">
+          <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between gap-2 text-xs">
             <span className="text-slate-500">Valid / Dataset</span>
-            <span className="font-mono text-emerald-600 font-bold">
+            <span className="font-mono text-emerald-600 font-bold tabular-nums">
               {validRecords.toLocaleString()} ({passRate}%)
             </span>
           </div>
         </AnimatedCard>
 
-        <AnimatedCard className="p-5 bg-white">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+        <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">
             Missing Values (Conformed)
           </p>
-          <div className="mt-2 text-2xl font-bold text-[#2855B8] tracking-tight">
+          <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-[#2855B8] tracking-tight tabular-nums leading-tight">
             <AnimatedCounter
               value={missingValuesCount}
               decimals={0}
               className="text-[#2855B8]"
             />
           </div>
-          <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between text-xs">
+          <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between gap-2 text-xs">
             <span className="text-slate-500">Field Completeness</span>
-            <span className="font-mono text-emerald-600 font-semibold">{fieldCompletenessPct}%</span>
+            <span className="font-mono text-emerald-600 font-semibold tabular-nums">{fieldCompletenessPct}%</span>
           </div>
         </AnimatedCard>
 
-        <AnimatedCard className="p-5 bg-white">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+        <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">
             Invalid / Quarantined
           </p>
-          <div className="mt-2 text-2xl font-bold text-rose-600 tracking-tight">
+          <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-rose-600 tracking-tight tabular-nums leading-tight">
             <AnimatedCounter
               value={primary.quarantined_records_count}
               decimals={0}
               className="text-rose-600"
             />
           </div>
-          <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between text-xs">
+          <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between gap-2 text-xs">
             <span className="text-slate-500">Quarantine Rate</span>
-            <span className="font-mono text-rose-600 font-bold">
+            <span className="font-mono text-rose-600 font-bold tabular-nums">
               {((primary.quarantined_records_count / totalStaged) * 100).toFixed(3)}%
             </span>
           </div>

@@ -93,40 +93,40 @@ export const DatasetOutputViewer: React.FC<DatasetOutputViewerProps> = ({
       </div>
 
       {/* KPI Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 items-stretch">
         {[
           {
             label: 'Revenue (GBP)',
             val: `£${revGbp.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-            icon: <PoundSterling className="w-3.5 h-3.5 text-emerald-500" />,
+            icon: <PoundSterling className="w-3.5 h-3.5 text-emerald-500 shrink-0" />,
           },
           {
             label: 'Total Orders',
             val: totalOrders.toLocaleString(),
-            icon: <ShoppingCart className="w-3.5 h-3.5 text-[#2855B8]" />,
+            icon: <ShoppingCart className="w-3.5 h-3.5 text-[#2855B8] shrink-0" />,
           },
           {
             label: 'Customers',
             val: totalCustomers.toLocaleString(),
-            icon: <Users className="w-3.5 h-3.5 text-cyan-500" />,
+            icon: <Users className="w-3.5 h-3.5 text-cyan-500 shrink-0" />,
           },
           {
             label: 'Avg Order Value',
             val: `£${avgOrderVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-            icon: <PoundSterling className="w-3.5 h-3.5 text-violet-500" />,
+            icon: <PoundSterling className="w-3.5 h-3.5 text-violet-500 shrink-0" />,
           },
           {
             label: 'Raw / Silver / Quar.',
             val: `${snapshot.raw_row_count.toLocaleString()} / ${snapshot.silver_row_count.toLocaleString()} / ${snapshot.quarantine_row_count.toLocaleString()}`,
-            icon: <Database className="w-3.5 h-3.5 text-amber-500" />,
+            icon: <Database className="w-3.5 h-3.5 text-amber-500 shrink-0" />,
           },
         ].map((item, idx) => (
-          <div key={idx} className={`p-3 rounded-xl border ${cardBg}`}>
-            <div className="flex items-center justify-between gap-1">
-              <span className={`text-[10px] font-semibold uppercase tracking-wider ${mutedText}`}>{item.label}</span>
+          <div key={idx} className={`p-3 rounded-xl border min-w-0 overflow-hidden flex flex-col justify-between h-full ${cardBg}`}>
+            <div className="flex items-center justify-between gap-1 min-w-0">
+              <span className={`text-[10px] font-semibold uppercase tracking-wider truncate ${mutedText}`}>{item.label}</span>
               {item.icon}
             </div>
-            <div className={`text-sm font-bold mt-1.5 font-mono ${headText}`}>{item.val}</div>
+            <div className={`text-sm font-bold mt-1.5 font-mono tabular-nums truncate ${headText}`} title={item.val}>{item.val}</div>
           </div>
         ))}
       </div>

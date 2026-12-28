@@ -77,19 +77,19 @@ export const ApiMetricsTab: React.FC<ApiMetricsTabProps> = ({ darkTheme }) => {
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
         {[
-          { label: 'Total Requests', val: totals.reqs, icon: <Activity className="w-4 h-4 text-[#2855B8]" /> },
-          { label: '4xx Client Errors', val: totals.err4, icon: <AlertCircle className="w-4 h-4 text-amber-500" /> },
-          { label: '5xx Server Errors', val: totals.err5, icon: <ServerCrash className="w-4 h-4 text-rose-500" /> },
-          { label: 'Max Latency (ms)', val: totals.maxLat, icon: <Gauge className="w-4 h-4 text-cyan-500" /> },
+          { label: 'Total Requests', val: totals.reqs, icon: <Activity className="w-4 h-4 text-[#2855B8] shrink-0" /> },
+          { label: '4xx Client Errors', val: totals.err4, icon: <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" /> },
+          { label: '5xx Server Errors', val: totals.err5, icon: <ServerCrash className="w-4 h-4 text-rose-500 shrink-0" /> },
+          { label: 'Max Latency (ms)', val: totals.maxLat, icon: <Gauge className="w-4 h-4 text-cyan-500 shrink-0" /> },
         ].map((k, idx) => (
-          <AnimatedCard key={idx} className={`p-4 border ${cardBg}`}>
-            <div className="flex items-center justify-between">
-              <span className={`text-[11px] font-semibold uppercase ${mutedText}`}>{k.label}</span>
+          <AnimatedCard key={idx} className={`p-4 border min-w-0 overflow-hidden flex flex-col justify-between h-full ${cardBg}`}>
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <span className={`text-[11px] font-semibold uppercase truncate ${mutedText}`}>{k.label}</span>
               {k.icon}
             </div>
-            <div className={`text-2xl font-bold mt-2 font-mono ${headText}`}>
+            <div className={`text-xl lg:text-2xl font-bold mt-2 font-mono tabular-nums truncate ${headText}`}>
               <AnimatedCounter value={k.val} />
             </div>
           </AnimatedCard>

@@ -132,12 +132,12 @@ export const CancellationsTab: React.FC<CancellationsTabProps> = ({ refreshTrigg
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <AnimatedCard className="p-5 bg-white">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
+        <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">
             Total Reconciled Refunds
           </p>
-          <div className="mt-2 text-2xl font-bold text-rose-600 tracking-tight">
+          <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-rose-600 tracking-tight tabular-nums leading-tight truncate">
             <AnimatedCounter
               value={convertAmount(totalRefundValue)}
               prefix={currencySymbol}
@@ -146,41 +146,41 @@ export const CancellationsTab: React.FC<CancellationsTabProps> = ({ refreshTrigg
               className="text-rose-600"
             />
           </div>
-          <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between text-xs">
+          <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between gap-2 text-xs">
             <span className="text-slate-500">Total Credit Notes</span>
-            <span className="font-mono text-slate-800 font-semibold">{totalReturnInvoices} invoices</span>
+            <span className="font-mono text-slate-800 font-semibold tabular-nums">{totalReturnInvoices} invoices</span>
           </div>
         </AnimatedCard>
 
-        <AnimatedCard className="p-5 bg-white">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+        <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">
             Accounting Classification
           </p>
-          <div className="mt-2 text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <span className="text-[#7657D6]">Segregated Audit</span>
+          <div className="mt-2 text-lg lg:text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
+            <span className="text-[#7657D6] truncate">Segregated Audit</span>
           </div>
-          <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between text-xs">
+          <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between gap-2 text-xs">
             <span className="text-slate-500">Policy</span>
-            <span className="font-mono text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+            <span className="font-mono text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 whitespace-nowrap">
               GAAP Compliant
             </span>
           </div>
         </AnimatedCard>
 
-        <AnimatedCard className="p-5 bg-white">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+        <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">
             Ledger Audit Items
           </p>
-          <div className="mt-2 text-2xl font-bold text-slate-900 tracking-tight">
+          <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-slate-900 tracking-tight tabular-nums leading-tight">
             <AnimatedCounter
               value={data.length}
               decimals={0}
               className="text-[#2855B8]"
             />
           </div>
-          <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between text-xs">
+          <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between gap-2 text-xs">
             <span className="text-slate-500">Active Tenant Scope</span>
-            <span className="font-mono text-[#2855B8] font-bold">Gold Certified</span>
+            <span className="font-mono text-[#2855B8] font-bold whitespace-nowrap">Gold Certified</span>
           </div>
         </AnimatedCard>
       </div>

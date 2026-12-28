@@ -27,6 +27,9 @@ export const AlertsCenterTab: React.FC<AlertsCenterTabProps> = ({ darkTheme, onS
   const [severity, setSeverity] = useState<AlertSeverity>('WARNING');
   const [category, setCategory] = useState<AlertCategory>('PERFORMANCE');
   const [creating, setCreating] = useState(false);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [actionErr, setActionErr] = useState<string | null>(null);
 
   const cardBg = darkTheme ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-[#E5E9F2] text-slate-800';
   const subBg = darkTheme ? 'bg-slate-800/70 border-slate-700 text-slate-200' : 'bg-[#F8FAFC] border-[#E2E8F0] text-slate-700';
@@ -58,19 +61,34 @@ export const AlertsCenterTab: React.FC<AlertsCenterTabProps> = ({ darkTheme, onS
     e.preventDefault();
     if (!title.trim() || !message.trim()) return;
     setCreating(true);
+    setActionMsg(null);
+    setActionErr(null);
     try {
       await adminOpsApi.createAlert({ severity, category, title: title.trim(), message: message.trim() });
       setTitle('');
       setMessage('');
+      setActionMsg('Operational alert created.');
       await load();
+    } catch (err: any) {
+      setActionErr(err?.response?.data?.detail || err?.message || 'Failed to create alert.');
     } finally {
       setCreating(false);
     }
   };
 
   const handleStatus = async (alertId: string, nextStatus: 'ACKNOWLEDGED' | 'RESOLVED') => {
-    await adminOpsApi.updateAlertStatus(alertId, nextStatus);
-    await load();
+    setUpdatingId(alertId);
+    setActionMsg(null);
+    setActionErr(null);
+    try {
+      await adminOpsApi.updateAlertStatus(alertId, nextStatus);
+      setActionMsg(`Alert ${nextStatus.toLowerCase()}.`);
+      await load();
+    } catch (err: any) {
+      setActionErr(err?.response?.data?.detail || err?.message || 'Failed to update alert status.');
+    } finally {
+      setUpdatingId(null);
+    }
   };
 
   const sevBadge = (sev: string) => {
@@ -135,6 +153,8 @@ export const AlertsCenterTab: React.FC<AlertsCenterTabProps> = ({ darkTheme, onS
             <span>{creating ? 'Creating...' : 'Create Alert'}</span>
           </button>
         </div>
+        {actionMsg && <div className="text-xs text-emerald-500 font-medium">{actionMsg}</div>}
+        {actionErr && <div className="text-xs text-rose-500 font-medium">{actionErr}</div>}
       </form>
 
       <div className={`p-3.5 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${cardBg}`}>
@@ -219,16 +239,18 @@ export const AlertsCenterTab: React.FC<AlertsCenterTabProps> = ({ darkTheme, onS
                       <td className="py-2.5 px-4 text-right space-x-1.5 whitespace-nowrap">
                         {a.status === 'OPEN' && (
                           <button
+                            disabled={updatingId === a.alert_id}
                             onClick={() => handleStatus(a.alert_id, 'ACKNOWLEDGED')}
-                            className="px-2 py-1 rounded-md bg-amber-500/15 text-amber-500 hover:bg-amber-500/25 text-[11px] font-semibold cursor-pointer"
+                            className="px-2 py-1 rounded-md bg-amber-500/15 text-amber-500 hover:bg-amber-500/25 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
                           >
                             Acknowledge
                           </button>
                         )}
                         {a.status !== 'RESOLVED' && (
                           <button
+                            disabled={updatingId === a.alert_id}
                             onClick={() => handleStatus(a.alert_id, 'RESOLVED')}
-                            className="px-2 py-1 rounded-md bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25 text-[11px] font-semibold cursor-pointer"
+                            className="px-2 py-1 rounded-md bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
                           >
                             Resolve
                           </button>

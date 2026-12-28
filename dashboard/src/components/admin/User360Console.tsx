@@ -223,29 +223,29 @@ export const User360Console: React.FC<User360ConsoleProps> = ({ darkTheme, activ
             {/* TAB 1: COMMAND CENTER */}
             {activeTab === 'command-center' && overview && (
               <div className="space-y-5">
-                <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
+                <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 items-stretch">
                   {[
-                    { label: 'Total Users', val: overview.total_users, sub: `${overview.online_users} online now`, icon: <Users className="w-4 h-4 text-[#2855B8]" /> },
-                    { label: 'Online Now', val: overview.online_users, sub: `${overview.active_sessions} active sessions`, icon: <Activity className="w-4 h-4 text-emerald-500" /> },
-                    { label: 'Active Sessions', val: overview.active_sessions, sub: 'Open auth sessions', icon: <KeyRound className="w-4 h-4 text-cyan-500" /> },
-                    { label: 'Datasets Uploaded', val: overview.total_datasets, sub: 'Output snapshots', icon: <FileSpreadsheet className="w-4 h-4 text-indigo-500" /> },
+                    { label: 'Total Users', val: overview.total_users, sub: `${overview.online_users} online now`, icon: <Users className="w-4 h-4 text-[#2855B8] shrink-0" /> },
+                    { label: 'Online Now', val: overview.online_users, sub: `${overview.active_sessions} active sessions`, icon: <Activity className="w-4 h-4 text-emerald-500 shrink-0" /> },
+                    { label: 'Active Sessions', val: overview.active_sessions, sub: 'Open auth sessions', icon: <KeyRound className="w-4 h-4 text-cyan-500 shrink-0" /> },
+                    { label: 'Datasets Uploaded', val: overview.total_datasets, sub: 'Output snapshots', icon: <FileSpreadsheet className="w-4 h-4 text-indigo-500 shrink-0" /> },
                     {
                       label: 'Silver / Raw Rows',
                       val: overview.total_silver_rows,
                       sub: `${overview.total_raw_rows.toLocaleString()} raw / ${overview.total_quarantined_rows.toLocaleString()} quar.`,
-                      icon: <Database className="w-4 h-4 text-violet-500" />,
+                      icon: <Database className="w-4 h-4 text-violet-500 shrink-0" />,
                     },
-                    { label: 'Total Tab Opens', val: overview.total_tab_opens, sub: 'Tracked interactions', icon: <BarChart3 className="w-4 h-4 text-amber-500" /> },
+                    { label: 'Total Tab Opens', val: overview.total_tab_opens, sub: 'Tracked interactions', icon: <BarChart3 className="w-4 h-4 text-amber-500 shrink-0" /> },
                   ].map((kpi, idx) => (
-                    <AnimatedCard key={idx} className={`p-4 border ${cardBg}`}>
-                      <div className="flex items-center justify-between">
-                        <span className={`text-[11px] font-semibold uppercase tracking-wider ${mutedText}`}>{kpi.label}</span>
+                    <AnimatedCard key={idx} className={`p-4 border min-w-0 overflow-hidden flex flex-col justify-between h-full ${cardBg}`}>
+                      <div className="flex items-center justify-between gap-2 min-w-0">
+                        <span className={`text-[11px] font-semibold uppercase tracking-wider truncate ${mutedText}`}>{kpi.label}</span>
                         {kpi.icon}
                       </div>
-                      <div className={`text-2xl font-bold mt-2 tabular-nums ${headText}`}>
+                      <div className={`text-xl lg:text-2xl font-bold mt-2 tabular-nums truncate ${headText}`}>
                         <AnimatedCounter value={kpi.val} />
                       </div>
-                      <div className={`text-[11px] mt-1 ${mutedText}`}>{kpi.sub}</div>
+                      <div className={`text-[11px] mt-1 truncate ${mutedText}`} title={kpi.sub}>{kpi.sub}</div>
                     </AnimatedCard>
                   ))}
                 </div>

@@ -192,20 +192,20 @@ export const CustomerViews: React.FC<CustomerViewsProps> = ({ viewType, refreshT
 
       {viewType === 'customers-directory' ? (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-            <AnimatedCard className="p-5 bg-white">
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Directory Accounts</p>
-              <div className="mt-2 text-2xl font-bold text-slate-900">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 items-stretch">
+            <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">Directory Accounts</p>
+              <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-slate-900 tabular-nums leading-tight">
                 <AnimatedCounter value={filtered.length} decimals={0} className="text-slate-900" />
               </div>
-              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between text-xs">
+              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between gap-2 text-xs">
                 <span className="text-slate-500">Repeat Buyers</span>
-                <span className="font-mono font-semibold text-[#25B8BA]">{repeatCount}</span>
+                <span className="font-mono font-semibold text-[#25B8BA] tabular-nums">{repeatCount}</span>
               </div>
             </AnimatedCard>
-            <AnimatedCard className="p-5 bg-white">
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Directory Net Spend</p>
-              <div className="mt-2 text-2xl font-bold text-[#2855B8]">
+            <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">Directory Net Spend</p>
+              <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-[#2855B8] tabular-nums leading-tight truncate">
                 <AnimatedCounter
                   value={convertAmount(totalNetLtv)}
                   prefix={currencySymbol}
@@ -214,14 +214,14 @@ export const CustomerViews: React.FC<CustomerViewsProps> = ({ viewType, refreshT
                   className="text-[#2855B8]"
                 />
               </div>
-              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between text-xs">
+              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between gap-2 text-xs">
                 <span className="text-slate-500">Scope</span>
-                <span className="font-mono font-semibold text-slate-700">Top {customers.length}</span>
+                <span className="font-mono font-semibold text-slate-700 tabular-nums">Top {customers.length}</span>
               </div>
             </AnimatedCard>
-            <AnimatedCard className="p-5 bg-white">
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Avg Spend / Account</p>
-              <div className="mt-2 text-2xl font-bold text-[#7657D6]">
+            <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">Avg Spend / Account</p>
+              <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-[#7657D6] tabular-nums leading-tight truncate">
                 <AnimatedCounter
                   value={convertAmount(avgLtv)}
                   prefix={currencySymbol}
@@ -299,32 +299,32 @@ export const CustomerViews: React.FC<CustomerViewsProps> = ({ viewType, refreshT
       ) : (
         <>
           {/* Cohort & LTV KPIs */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            <AnimatedCard className="p-5 bg-white">
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Acquisition Cohorts</p>
-              <div className="mt-2 text-2xl font-bold text-slate-900">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
+            <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">Acquisition Cohorts</p>
+              <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-slate-900 tabular-nums leading-tight">
                 <AnimatedCounter value={cohortRows.length} decimals={0} className="text-slate-900" />
               </div>
-              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between text-xs">
+              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between gap-2 text-xs">
                 <span className="text-slate-500">Customers Grouped</span>
-                <span className="font-mono font-semibold text-[#2855B8]">{filtered.length}</span>
+                <span className="font-mono font-semibold text-[#2855B8] tabular-nums">{filtered.length}</span>
               </div>
             </AnimatedCard>
 
-            <AnimatedCard className="p-5 bg-white">
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Repeat Retention Rate</p>
-              <div className="mt-2 text-2xl font-bold text-emerald-700">
+            <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">Repeat Retention Rate</p>
+              <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-emerald-700 tabular-nums leading-tight">
                 <AnimatedCounter value={retentionRate} suffix="%" decimals={1} className="text-emerald-700" />
               </div>
-              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between text-xs">
+              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between gap-2 text-xs">
                 <span className="text-slate-500">Repeat Buyers</span>
-                <span className="font-mono font-semibold text-emerald-600">{repeatCount}</span>
+                <span className="font-mono font-semibold text-emerald-600 tabular-nums">{repeatCount}</span>
               </div>
             </AnimatedCard>
 
-            <AnimatedCard className="p-5 bg-white">
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Average Customer LTV</p>
-              <div className="mt-2 text-2xl font-bold text-[#2855B8]">
+            <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">Average Customer LTV</p>
+              <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-[#2855B8] tabular-nums leading-tight truncate">
                 <AnimatedCounter
                   value={convertAmount(avgLtv)}
                   prefix={currencySymbol}
@@ -333,15 +333,15 @@ export const CustomerViews: React.FC<CustomerViewsProps> = ({ viewType, refreshT
                   className="text-[#2855B8]"
                 />
               </div>
-              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between text-xs">
+              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between gap-2 text-xs">
                 <span className="text-slate-500">Net Lifetime Value</span>
                 <span className="font-mono font-semibold text-slate-700">Mean</span>
               </div>
             </AnimatedCard>
 
-            <AnimatedCard className="p-5 bg-white">
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Aggregate Cohort LTV</p>
-              <div className="mt-2 text-2xl font-bold text-[#7657D6]">
+            <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">Aggregate Cohort LTV</p>
+              <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-[#7657D6] tabular-nums leading-tight truncate">
                 <AnimatedCounter
                   value={convertAmount(totalNetLtv)}
                   prefix={currencySymbol}

@@ -23,6 +23,9 @@ export const AnnouncementsTab: React.FC<AnnouncementsTabProps> = ({ darkTheme })
   const [startsAt, setStartsAt] = useState('');
   const [endsAt, setEndsAt] = useState('');
   const [creating, setCreating] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [actionErr, setActionErr] = useState<string | null>(null);
 
   const cardBg = darkTheme ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-[#E5E9F2] text-slate-800';
   const subBg = darkTheme ? 'bg-slate-800/70 border-slate-700 text-slate-200' : 'bg-[#F8FAFC] border-[#E2E8F0] text-slate-700';
@@ -50,6 +53,8 @@ export const AnnouncementsTab: React.FC<AnnouncementsTabProps> = ({ darkTheme })
     e.preventDefault();
     if (!title.trim() || !body.trim()) return;
     setCreating(true);
+    setActionMsg(null);
+    setActionErr(null);
     try {
       await adminOpsApi.createAnnouncement({
         title: title.trim(),
@@ -63,15 +68,28 @@ export const AnnouncementsTab: React.FC<AnnouncementsTabProps> = ({ darkTheme })
       setBody('');
       setStartsAt('');
       setEndsAt('');
+      setActionMsg('Announcement published.');
       await load();
+    } catch (err: any) {
+      setActionErr(err?.response?.data?.detail || err?.message || 'Failed to publish announcement.');
     } finally {
       setCreating(false);
     }
   };
 
   const handleToggle = async (id: string, nextActive: boolean) => {
-    await adminOpsApi.toggleAnnouncement(id, nextActive);
-    await load();
+    setTogglingId(id);
+    setActionMsg(null);
+    setActionErr(null);
+    try {
+      await adminOpsApi.toggleAnnouncement(id, nextActive);
+      setActionMsg(`Announcement ${nextActive ? 'activated' : 'deactivated'}.`);
+      await load();
+    } catch (err: any) {
+      setActionErr(err?.response?.data?.detail || err?.message || 'Failed to update announcement.');
+    } finally {
+      setTogglingId(null);
+    }
   };
 
   return (
@@ -137,6 +155,8 @@ export const AnnouncementsTab: React.FC<AnnouncementsTabProps> = ({ darkTheme })
             title="Optional end timestamp"
           />
         </div>
+        {actionMsg && <div className="text-xs text-emerald-500 font-medium">{actionMsg}</div>}
+        {actionErr && <div className="text-xs text-rose-500 font-medium">{actionErr}</div>}
       </form>
 
       {loading && <LoadingSkeleton rows={4} />}
@@ -178,8 +198,9 @@ export const AnnouncementsTab: React.FC<AnnouncementsTabProps> = ({ darkTheme })
                       </td>
                       <td className="py-2.5 px-4 text-right">
                         <button
+                          disabled={togglingId === a.announcement_id}
                           onClick={() => handleToggle(a.announcement_id, !a.is_active)}
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer disabled:opacity-50 ${
                             a.is_active
                               ? 'bg-slate-500/15 text-slate-400 hover:bg-slate-500/25'
                               : 'bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25'

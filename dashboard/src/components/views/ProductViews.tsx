@@ -206,21 +206,21 @@ export const ProductViews: React.FC<ProductViewsProps> = ({ viewType, refreshTri
       {viewType === 'products-catalog' ? (
         <>
           {/* Merchandising KPIs */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            <AnimatedCard className="p-5 bg-white">
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Catalog SKUs Loaded</p>
-              <div className="mt-2 text-2xl font-bold text-slate-900">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
+            <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">Catalog SKUs Loaded</p>
+              <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-slate-900 tabular-nums leading-tight">
                 <AnimatedCounter value={products.length} decimals={0} className="text-slate-900" />
               </div>
-              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between text-xs">
+              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between gap-2 text-xs">
                 <span className="text-slate-500">Filtered</span>
-                <span className="font-mono font-semibold text-[#2855B8]">{filtered.length} SKUs</span>
+                <span className="font-mono font-semibold text-[#2855B8] tabular-nums">{filtered.length} SKUs</span>
               </div>
             </AnimatedCard>
 
-            <AnimatedCard className="p-5 bg-white">
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Catalog Net Revenue</p>
-              <div className="mt-2 text-2xl font-bold text-[#2855B8]">
+            <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">Catalog Net Revenue</p>
+              <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-[#2855B8] tabular-nums leading-tight truncate">
                 <AnimatedCounter
                   value={convertAmount(totalCatalogNet)}
                   prefix={currencySymbol}
@@ -229,9 +229,9 @@ export const ProductViews: React.FC<ProductViewsProps> = ({ viewType, refreshTri
                   className="text-[#2855B8]"
                 />
               </div>
-              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between text-xs">
+              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between gap-2 text-xs">
                 <span className="text-slate-500">Top SKU Share</span>
-                <span className="font-mono font-semibold text-emerald-600">
+                <span className="font-mono font-semibold text-emerald-600 tabular-nums">
                   {totalCatalogNet > 0 && products[0]
                     ? `${((products[0].net_revenue / totalCatalogNet) * 100).toFixed(1)}%`
                     : '0.0%'}
@@ -239,9 +239,9 @@ export const ProductViews: React.FC<ProductViewsProps> = ({ viewType, refreshTri
               </div>
             </AnimatedCard>
 
-            <AnimatedCard className="p-5 bg-white">
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Weighted Selling Price</p>
-              <div className="mt-2 text-2xl font-bold text-[#7657D6]">
+            <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">Weighted Selling Price</p>
+              <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-[#7657D6] tabular-nums leading-tight truncate">
                 <AnimatedCounter
                   value={convertAmount(weightedAsp)}
                   prefix={currencySymbol}
@@ -415,36 +415,36 @@ export const ProductViews: React.FC<ProductViewsProps> = ({ viewType, refreshTri
       ) : (
         <>
           {/* Velocity Analysis KPIs */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            <AnimatedCard className="p-5 bg-white">
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Selling Window Span</p>
-              <div className="mt-2 text-2xl font-bold text-slate-900">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
+            <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">Selling Window Span</p>
+              <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-slate-900 tabular-nums leading-tight">
                 <AnimatedCounter value={activeDaySpan} suffix=" days" decimals={0} className="text-slate-900" />
               </div>
-              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between text-xs">
+              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between gap-2 text-xs">
                 <span className="text-slate-500">Observed Dates</span>
-                <span className="font-mono font-semibold text-[#2855B8]">{dailyTrends.length} days</span>
+                <span className="font-mono font-semibold text-[#2855B8] tabular-nums">{dailyTrends.length} days</span>
               </div>
             </AnimatedCard>
 
-            <AnimatedCard className="p-5 bg-white">
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Catalog Units / Day</p>
-              <div className="mt-2 text-2xl font-bold text-[#25B8BA]">
+            <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">Catalog Units / Day</p>
+              <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-[#25B8BA] tabular-nums leading-tight">
                 <AnimatedCounter
                   value={totalCatalogUnits / activeDaySpan}
                   decimals={1}
                   className="text-[#25B8BA]"
                 />
               </div>
-              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between text-xs">
+              <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex justify-between gap-2 text-xs">
                 <span className="text-slate-500">Total Units Sold</span>
-                <span className="font-mono font-semibold text-slate-700">{totalCatalogUnits.toLocaleString()}</span>
+                <span className="font-mono font-semibold text-slate-700 tabular-nums">{totalCatalogUnits.toLocaleString()}</span>
               </div>
             </AnimatedCard>
 
-            <AnimatedCard className="p-5 bg-white">
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Avg Units / Order</p>
-              <div className="mt-2 text-2xl font-bold text-[#2855B8]">
+            <AnimatedCard className="p-5 bg-white min-w-0 overflow-hidden flex flex-col justify-between h-full">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">Avg Units / Order</p>
+              <div className="mt-2 text-lg lg:text-xl xl:text-[22px] font-bold text-[#2855B8] tabular-nums leading-tight">
                 <AnimatedCounter
                   value={totalCatalogOrders > 0 ? totalCatalogUnits / totalCatalogOrders : 0}
                   decimals={1}

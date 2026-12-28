@@ -549,17 +549,17 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
       )}
 
       {/* Row 1: 4 Compact KPI Cards with Right-Side Mini Sparklines */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
         {/* KPI 1: Net Sales */}
-        <AnimatedCard className="p-4 flex items-center justify-between">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-[#EAF8F8] flex items-center justify-center text-[#25B8BA]">
+        <AnimatedCard className="p-4 flex items-center justify-between gap-2 min-w-0 overflow-hidden h-full">
+          <div className="space-y-1 min-w-0 flex-1">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-7 h-7 rounded-lg bg-[#EAF8F8] flex items-center justify-center text-[#25B8BA] shrink-0">
                 <DollarSign className="w-4 h-4" />
               </div>
-              <span className="text-xs font-semibold text-slate-600">Net Sales</span>
+              <span className="text-xs font-semibold text-slate-600 truncate">Net Sales</span>
             </div>
-            <div className="text-2xl font-extrabold text-slate-900 tracking-tight pt-1">
+            <div className="text-lg lg:text-xl xl:text-[22px] font-extrabold text-slate-900 tracking-tight tabular-nums leading-tight pt-1 truncate">
               <AnimatedCounter
                 value={convertAmount(safeOverview.net_sales)}
                 prefix={`${currencySymbol} `}
@@ -592,15 +592,15 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
         </AnimatedCard>
 
         {/* KPI 2: Total Orders */}
-        <AnimatedCard className="p-4 flex items-center justify-between">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-[#EEF2FC] flex items-center justify-center text-[#2855B8]">
+        <AnimatedCard className="p-4 flex items-center justify-between gap-2 min-w-0 overflow-hidden h-full">
+          <div className="space-y-1 min-w-0 flex-1">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-7 h-7 rounded-lg bg-[#EEF2FC] flex items-center justify-center text-[#2855B8] shrink-0">
                 <ShoppingCart className="w-4 h-4" />
               </div>
-              <span className="text-xs font-semibold text-slate-600">Total Orders</span>
+              <span className="text-xs font-semibold text-slate-600 truncate">Total Orders</span>
             </div>
-            <div className="text-2xl font-extrabold text-slate-900 tracking-tight pt-1">
+            <div className="text-lg lg:text-xl xl:text-[22px] font-extrabold text-slate-900 tracking-tight tabular-nums leading-tight pt-1 truncate">
               <AnimatedCounter value={safeOverview.total_orders} decimals={0} />
             </div>
             <div className="flex items-center gap-1 text-[11px] font-semibold text-[#10B981]">
@@ -628,15 +628,15 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
         </AnimatedCard>
 
         {/* KPI 3: Average Order Value */}
-        <AnimatedCard className="p-4 flex items-center justify-between">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-[#F3F0FC] flex items-center justify-center text-[#7657D6]">
+        <AnimatedCard className="p-4 flex items-center justify-between gap-2 min-w-0 overflow-hidden h-full">
+          <div className="space-y-1 min-w-0 flex-1">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-7 h-7 rounded-lg bg-[#F3F0FC] flex items-center justify-center text-[#7657D6] shrink-0">
                 <Tag className="w-4 h-4" />
               </div>
-              <span className="text-xs font-semibold text-slate-600">Average Order Value</span>
+              <span className="text-xs font-semibold text-slate-600 truncate">Average Order Value</span>
             </div>
-            <div className="text-2xl font-extrabold text-slate-900 tracking-tight pt-1">
+            <div className="text-lg lg:text-xl xl:text-[22px] font-extrabold text-slate-900 tracking-tight tabular-nums leading-tight pt-1 truncate">
               <AnimatedCounter
                 value={convertAmount(safeOverview.average_order_value)}
                 prefix={`${currencySymbol} `}
@@ -669,15 +669,15 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
         </AnimatedCard>
 
         {/* KPI 4: Return Rate */}
-        <AnimatedCard className="p-4 flex items-center justify-between">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-[#FEF2F2] flex items-center justify-center text-[#EF4444]">
+        <AnimatedCard className="p-4 flex items-center justify-between gap-2 min-w-0 overflow-hidden h-full">
+          <div className="space-y-1 min-w-0 flex-1">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-7 h-7 rounded-lg bg-[#FEF2F2] flex items-center justify-center text-[#EF4444] shrink-0">
                 <RotateCcw className="w-4 h-4" />
               </div>
-              <span className="text-xs font-semibold text-slate-600">Return Rate</span>
+              <span className="text-xs font-semibold text-slate-600 truncate">Return Rate</span>
             </div>
-            <div className="text-2xl font-extrabold text-slate-900 tracking-tight pt-1">
+            <div className="text-lg lg:text-xl xl:text-[22px] font-extrabold text-slate-900 tracking-tight tabular-nums leading-tight pt-1 truncate">
               <AnimatedCounter value={safeOverview.return_rate_pct} suffix="%" decimals={1} />
             </div>
             <div className="flex items-center gap-1 text-[11px] font-semibold text-[#EF4444]">

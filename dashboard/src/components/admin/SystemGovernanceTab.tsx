@@ -111,33 +111,33 @@ export const SystemGovernanceTab: React.FC<SystemGovernanceTabProps> = ({ darkTh
     <div className="space-y-5">
       {/* A) System Health Cards */}
       {health && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className={`p-4 rounded-2xl border ${cardBg}`}>
-            <div className="flex items-center justify-between">
-              <span className={`text-[11px] font-semibold uppercase ${mutedText}`}>Database Status</span>
-              <Database className="w-4 h-4 text-emerald-500" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
+          <div className={`p-4 rounded-2xl border min-w-0 overflow-hidden flex flex-col justify-between h-full ${cardBg}`}>
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <span className={`text-[11px] font-semibold uppercase truncate ${mutedText}`}>Database Status</span>
+              <Database className="w-4 h-4 text-emerald-500 shrink-0" />
             </div>
-            <div className={`text-lg font-bold mt-2 font-mono ${headText}`}>{health.database_status}</div>
+            <div className={`text-lg font-bold mt-2 font-mono truncate ${headText}`}>{health.database_status}</div>
           </div>
-          <div className={`p-4 rounded-2xl border ${cardBg}`}>
-            <div className="flex items-center justify-between">
-              <span className={`text-[11px] font-semibold uppercase ${mutedText}`}>DB Pool</span>
-              <HardDrive className="w-4 h-4 text-[#2855B8]" />
+          <div className={`p-4 rounded-2xl border min-w-0 overflow-hidden flex flex-col justify-between h-full ${cardBg}`}>
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <span className={`text-[11px] font-semibold uppercase truncate ${mutedText}`}>DB Pool</span>
+              <HardDrive className="w-4 h-4 text-[#2855B8] shrink-0" />
             </div>
-            <div className={`text-sm font-bold mt-2 font-mono ${headText}`}>
+            <div className={`text-sm font-bold mt-2 font-mono tabular-nums truncate ${headText}`}>
               size {health.pool_metrics.pool_size ?? 0} • out {health.pool_metrics.checked_out ?? 0}
             </div>
           </div>
-          <div className={`p-4 rounded-2xl border ${cardBg}`}>
-            <div className="flex items-center justify-between">
-              <span className={`text-[11px] font-semibold uppercase ${mutedText}`}>Cache Entries</span>
-              <Cpu className="w-4 h-4 text-cyan-500" />
+          <div className={`p-4 rounded-2xl border min-w-0 overflow-hidden flex flex-col justify-between h-full ${cardBg}`}>
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <span className={`text-[11px] font-semibold uppercase truncate ${mutedText}`}>Cache Entries</span>
+              <Cpu className="w-4 h-4 text-cyan-500 shrink-0" />
             </div>
-            <div className={`text-sm font-bold mt-2 font-mono ${headText}`}>
+            <div className={`text-sm font-bold mt-2 font-mono tabular-nums truncate ${headText}`}>
               {health.cache_metrics.entries ?? health.cache_metrics.size ?? 0} cached
             </div>
           </div>
-          <div className={`p-4 rounded-2xl border ${cardBg}`}>
+          <div className={`p-4 rounded-2xl border min-w-0 overflow-hidden flex flex-col justify-between h-full ${cardBg}`}>
             <div className="flex items-center justify-between">
               <span className={`text-[11px] font-semibold uppercase ${mutedText}`}>AI Provider</span>
               <Bot className="w-4 h-4 text-violet-500" />

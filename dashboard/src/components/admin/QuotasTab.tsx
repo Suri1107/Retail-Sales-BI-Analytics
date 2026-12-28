@@ -16,6 +16,7 @@ export const QuotasTab: React.FC<QuotasTabProps> = ({ darkTheme, onSelectUser })
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [actionErr, setActionErr] = useState<string | null>(null);
 
   const cardBg = darkTheme ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-[#E5E9F2] text-slate-800';
   const subBg = darkTheme ? 'bg-slate-800/70 border-slate-700 text-slate-200' : 'bg-[#F8FAFC] border-[#E2E8F0] text-slate-700';
@@ -54,6 +55,7 @@ export const QuotasTab: React.FC<QuotasTabProps> = ({ darkTheme, onSelectUser })
     if (!d) return;
     setSavingId(uid);
     setMsg(null);
+    setActionErr(null);
     try {
       const nextSuspended = overrideSuspended !== undefined ? overrideSuspended : d.is_suspended;
       await adminOpsApi.updateQuota(uid, {
@@ -65,6 +67,8 @@ export const QuotasTab: React.FC<QuotasTabProps> = ({ darkTheme, onSelectUser })
       });
       setMsg(`Updated quota for ${d.email || uid}.`);
       await load();
+    } catch (err: any) {
+      setActionErr(err?.response?.data?.detail || err?.message || 'Failed to update workspace quota.');
     } finally {
       setSavingId(null);
     }
@@ -75,13 +79,14 @@ export const QuotasTab: React.FC<QuotasTabProps> = ({ darkTheme, onSelectUser })
 
   return (
     <div className="space-y-4">
-      <div className={`p-4 rounded-2xl border flex items-center justify-between ${cardBg}`}>
-        <div className="flex items-center gap-2">
-          <ShieldAlert className="w-4 h-4 text-[#2855B8]" />
-          <span className={`text-sm font-bold ${headText}`}>Per-User Workspace Quotas &amp; Suspension</span>
+      <div className={`p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-2 ${cardBg}`}>
+        <div className="flex items-center gap-2 min-w-0">
+          <ShieldAlert className="w-4 h-4 text-[#2855B8] shrink-0" />
+          <span className={`text-sm font-bold truncate ${headText}`}>Per-User Workspace Quotas &amp; Suspension</span>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {msg && <span className="text-xs text-emerald-500 font-medium">{msg}</span>}
+          {actionErr && <span className="text-xs text-rose-500 font-medium">{actionErr}</span>}
           <button onClick={load} className={`p-1.5 rounded-lg border cursor-pointer ${subBg}`} title="Refresh">
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
