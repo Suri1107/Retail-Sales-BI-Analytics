@@ -189,3 +189,29 @@ class ScheduledDigestRunResponse(BaseModel):
     report_path: str
     bytes_written: int
     summary: Dict[str, Any] = Field(default_factory=dict)
+
+
+class DataLineageNode(BaseModel):
+    id: str
+    title: str
+    column: int
+    status: Literal["HEALTHY", "WARNING", "READY"] = "HEALTHY"
+    metric_label: str
+    secondary_metric: str = ""
+    row_count: Optional[int] = None
+    tables_views: List[str] = Field(default_factory=list)
+    description: str
+    adr_ref: Optional[str] = None
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+
+
+class DataLineageEdge(BaseModel):
+    source: str
+    target: str
+    label: str = ""
+
+
+class DataLineageResponse(BaseModel):
+    nodes: List[DataLineageNode] = Field(default_factory=list)
+    edges: List[DataLineageEdge] = Field(default_factory=list)
+    generated_at: str

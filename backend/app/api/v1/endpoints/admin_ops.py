@@ -23,6 +23,7 @@ from backend.app.schemas.admin_ops import (
     CreateAdminAlertRequest,
     CreateAnnouncementRequest,
     CreateScheduledDigestRequest,
+    DataLineageResponse,
     ScheduledDigestItem,
     ScheduledDigestListResponse,
     ScheduledDigestRunResponse,
@@ -37,6 +38,7 @@ from backend.app.services.admin_ops_service import (
     create_announcement,
     create_digest,
     get_active_announcements,
+    get_data_lineage,
     list_alerts,
     list_announcements,
     list_api_metrics,
@@ -266,3 +268,11 @@ async def post_run_scheduled_digest(
         bytes_written=res["bytes_written"],
         summary=res["summary"],
     )
+
+
+@router.get("/lineage", response_model=DataLineageResponse, summary="Live Medallion & Lakehouse Data Lineage Graph")
+async def get_admin_data_lineage(
+    db: AsyncSession = Depends(get_db_session),
+):
+    payload = await get_data_lineage(db)
+    return DataLineageResponse(**payload)

@@ -528,6 +528,11 @@ export const adminOpsApi = {
     );
     return res.data;
   },
+
+  async getDataLineage(): Promise<DataLineageResponse> {
+    const res = await apiClient.get<DataLineageResponse>('/admin/ops/lineage');
+    return res.data;
+  },
 };
 
 // -----------------------------------------------------------------------------
@@ -571,4 +576,36 @@ export interface ScheduledDigestRunResponse {
   report_path: string;
   bytes_written: number;
   summary: Record<string, unknown>;
+}
+
+// -----------------------------------------------------------------------------
+// Live Data Lineage Types (Milestone 25)
+// -----------------------------------------------------------------------------
+
+export type LineageNodeStatus = 'HEALTHY' | 'WARNING' | 'READY';
+
+export interface LineageNode {
+  id: string;
+  title: string;
+  column: number;
+  status: LineageNodeStatus | string;
+  metric_label: string;
+  secondary_metric: string;
+  row_count: number | null;
+  tables_views: string[];
+  description: string;
+  adr_ref: string | null;
+  metadata: Record<string, unknown>;
+}
+
+export interface LineageEdge {
+  source: string;
+  target: string;
+  label: string;
+}
+
+export interface DataLineageResponse {
+  nodes: LineageNode[];
+  edges: LineageEdge[];
+  generated_at: string;
 }

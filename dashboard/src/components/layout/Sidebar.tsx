@@ -28,6 +28,7 @@ import {
   Sliders,
   Megaphone,
   CalendarClock,
+  GitBranch,
 } from 'lucide-react';
 import { SubTabType, SectionType } from '../../types';
 import { useAuth } from '../../context/AuthContext';
@@ -65,6 +66,7 @@ const ADMIN_NAV_GROUPS: {
       { id: 'dataset-vault', label: 'Dataset Vault', icon: Database },
       { id: 'bi-output-replay', label: 'BI Output Replay', icon: FileBarChart2 },
       { id: 'data-quality-alerts', label: 'Data Quality & Alerts', icon: AlertTriangle },
+      { id: 'data-lineage', label: 'Data Lineage', icon: GitBranch },
     ],
   },
   {

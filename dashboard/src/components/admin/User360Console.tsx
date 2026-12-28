@@ -44,6 +44,7 @@ const ApiMetricsTab = lazy(() => import('./ApiMetricsTab').then((m) => ({ defaul
 const QuotasTab = lazy(() => import('./QuotasTab').then((m) => ({ default: m.QuotasTab })));
 const AnnouncementsTab = lazy(() => import('./AnnouncementsTab').then((m) => ({ default: m.AnnouncementsTab })));
 const ScheduledDigestsTab = lazy(() => import('./ScheduledDigestsTab').then((m) => ({ default: m.ScheduledDigestsTab })));
+const DataLineageTab = lazy(() => import('./DataLineageTab').then((m) => ({ default: m.DataLineageTab })));
 
 export type User360TabId =
   | 'command-center'
@@ -58,7 +59,8 @@ export type User360TabId =
   | 'alerts-center'
   | 'quotas-access'
   | 'announcements'
-  | 'scheduled-digests';
+  | 'scheduled-digests'
+  | 'data-lineage';
 
 export type AdminConsoleTabId = User360TabId | 'platform-modules';
 
@@ -114,6 +116,10 @@ const TAB_META: Record<User360TabId, { title: string; subtitle: string }> = {
   'scheduled-digests': {
     title: 'Scheduled Digests',
     subtitle: 'Configure automated EXECUTIVE_BI and ADMIN_OPS report digests and run on demand',
+  },
+  'data-lineage': {
+    title: 'Data Lineage',
+    subtitle: 'Interactive end-to-end medallion, telemetry, ML, and Parquet lakehouse pipeline graph',
   },
 };
 
@@ -470,6 +476,7 @@ export const User360Console: React.FC<User360ConsoleProps> = ({ darkTheme, activ
               )}
               {activeTab === 'announcements' && <AnnouncementsTab darkTheme={darkTheme} />}
               {activeTab === 'scheduled-digests' && <ScheduledDigestsTab darkTheme={darkTheme} />}
+              {activeTab === 'data-lineage' && <DataLineageTab darkTheme={darkTheme} />}
             </Suspense>
           </motion.div>
         </AnimatePresence>

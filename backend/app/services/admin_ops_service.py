@@ -1025,3 +1025,230 @@ async def run_digest_now(
         "bytes_written": len(payload_bytes),
         "summary": summary,
     }
+
+
+# ------------------------------------------------------------------------------
+# 6. Live Data Lineage Graph (Milestone 25)
+# ------------------------------------------------------------------------------
+async def get_data_lineage(
+    db: AsyncSession,
+    lakehouse_root: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Compute fail-safe live medallion + telemetry + lakehouse lineage graph."""
+    snapshot_count = 0
+    total_raw_rows = 0
+    total_silver_rows = 0
+    total_quarantined_rows = 0
+    upload_registry_count = 0
+    active_models_count = 0
+    total_sessions = 0
+    total_tab_opens = 0
+    lakehouse_file_count = 0
+
+    try:
+        sres = await db.execute(
+            text(
+                """
+                SELECT
+                    COUNT(*) AS snapshot_count,
+                    COALESCE(SUM(raw_row_count), 0) AS total_raw_rows,
+                    COALESCE(SUM(silver_row_count), 0) AS total_silver_rows,
+                    COALESCE(SUM(quarantine_row_count), 0) AS total_quarantined_rows
+                FROM user_dataset_output_snapshots;
+                """
+            )
+        )
+        srow = sres.mappings().first() or {}
+        snapshot_count = int(srow.get("snapshot_count") or 0)
+        total_raw_rows = int(srow.get("total_raw_rows") or 0)
+        total_silver_rows = int(srow.get("total_silver_rows") or 0)
+        total_quarantined_rows = int(srow.get("total_quarantined_rows") or 0)
+    except Exception as exc:
+        app_logger.warning("Lineage snapshot query skipped (%s): %s", type(exc).__name__, exc)
+
+    try:
+        ures = await db.execute(text("SELECT COUNT(*) AS upload_count FROM tenant_dataset_upload_registry;"))
+        urow = ures.mappings().first() or {}
+        upload_registry_count = int(urow.get("upload_count") or 0)
+    except Exception as exc:
+        app_logger.warning("Lineage upload registry query skipped (%s): %s", type(exc).__name__, exc)
+
+    try:
+        mres = await db.execute(text("SELECT COUNT(*) AS active_models FROM ml_model_registry WHERE is_active = 1;"))
+        mrow = mres.mappings().first() or {}
+        active_models_count = int(mrow.get("active_models") or 0)
+    except Exception as exc:
+        app_logger.warning("Lineage ML registry query skipped (%s): %s", type(exc).__name__, exc)
+
+    try:
+        tres = await db.execute(text("SELECT COUNT(*) AS total_sessions FROM user_auth_sessions;"))
+        trow = tres.mappings().first() or {}
+        total_sessions = int(trow.get("total_sessions") or 0)
+    except Exception as exc:
+        app_logger.warning("Lineage sessions query skipped (%s): %s", type(exc).__name__, exc)
+
+    try:
+        ares = await db.execute(text("SELECT COALESCE(SUM(open_count), 0) AS total_opens FROM user_tab_activity_daily;"))
+        arow = ares.mappings().first() or {}
+        total_tab_opens = int(arow.get("total_opens") or 0)
+    except Exception as exc:
+        app_logger.warning("Lineage tab activity query skipped (%s): %s", type(exc).__name__, exc)
+
+    try:
+        lh_dir = (lakehouse_root or (settings.STORAGE_ROOT / "lakehouse")).resolve()
+        if lh_dir.exists() and lh_dir.is_dir():
+            lakehouse_file_count = sum(1 for p in lh_dir.rglob("*") if p.is_file())
+    except Exception as exc:
+        app_logger.warning("Lineage lakehouse scan skipped (%s): %s", type(exc).__name__, exc)
+
+    contract_name = "retail_transactions_v1.json"
+    contract_fields = 11
+    try:
+        cpath = Path("data_engineering/contracts/retail_transactions_v1.json")
+        if cpath.exists():
+            cdata = json.loads(cpath.read_text(encoding="utf-8"))
+            contract_name = str(cdata.get("contract_name") or contract_name)
+    except Exception:
+        pass
+
+    dataset_count = max(snapshot_count, upload_registry_count)
+    denom = total_silver_rows + total_quarantined_rows
+    quarantine_rate_pct = round((total_quarantined_rows / denom) * 100.0, 4) if denom > 0 else 0.0
+    quarantine_status = "WARNING" if quarantine_rate_pct > 2.0 else "HEALTHY"
+
+    nodes: List[Dict[str, Any]] = [
+        {
+            "id": "sources",
+            "title": "Dataset Sources",
+            "column": 1,
+            "status": "HEALTHY" if dataset_count > 0 else "READY",
+            "metric_label": f"{total_raw_rows:,} raw rows",
+            "secondary_metric": f"{dataset_count:,} uploaded datasets",
+            "row_count": total_raw_rows,
+            "tables_views": ["tenant_dataset_upload_registry", "retail_transactions"],
+            "description": "Raw CSV/XLSX customer uploads and Bronze ingestion registry with immutable archival.",
+            "adr_ref": "ADR-003-sha256-quarantine-isolation.md",
+            "metadata": {"dataset_count": dataset_count, "upload_registry_count": upload_registry_count},
+        },
+        {
+            "id": "telemetry",
+            "title": "Live Telemetry",
+            "column": 1,
+            "status": "HEALTHY" if (total_sessions > 0 or total_tab_opens > 0) else "READY",
+            "metric_label": f"{total_sessions:,} sessions",
+            "secondary_metric": f"{total_tab_opens:,} tab opens",
+            "row_count": total_sessions + total_tab_opens,
+            "tables_views": ["user_auth_sessions", "user_tab_activity_daily"],
+            "description": "Non-blocking authentication session tracking and daily user tab-open telemetry.",
+            "adr_ref": "ADR-002-fail-closed-db-rls.md",
+            "metadata": {"total_sessions": total_sessions, "total_tab_opens": total_tab_opens},
+        },
+        {
+            "id": "contracts",
+            "title": "Contracts & SHA-256",
+            "column": 2,
+            "status": "HEALTHY",
+            "metric_label": "11-field SHA-256",
+            "secondary_metric": contract_name,
+            "row_count": contract_fields,
+            "tables_views": ["data_engineering/contracts/retail_transactions_v1.json", "staging_retail_transactions"],
+            "description": "Declarative schema drift, null-rate, and numeric bounds contract plus 11-field SHA-256 deduplication.",
+            "adr_ref": "ADR-003-sha256-quarantine-isolation.md",
+            "metadata": {"contract_file": "retail_transactions_v1.json", "fingerprint_fields": 11},
+        },
+        {
+            "id": "silver",
+            "title": "Silver Validated",
+            "column": 2,
+            "status": "HEALTHY" if total_silver_rows > 0 else "READY",
+            "metric_label": f"{total_silver_rows:,} valid rows",
+            "secondary_metric": "Tenant RLS enforced",
+            "row_count": total_silver_rows,
+            "tables_views": ["silver_retail_transactions", "fn_get_effective_tenant()"],
+            "description": "Cleansed, deduplicated transactional records isolated per tenant via fail-closed MySQL RLS.",
+            "adr_ref": "ADR-002-fail-closed-db-rls.md",
+            "metadata": {"silver_row_count": total_silver_rows},
+        },
+        {
+            "id": "quarantine",
+            "title": "Quarantine Vault",
+            "column": 2,
+            "status": quarantine_status,
+            "metric_label": f"{total_quarantined_rows:,} quarantined",
+            "secondary_metric": f"{quarantine_rate_pct:.2f}% anomaly rate",
+            "row_count": total_quarantined_rows,
+            "tables_views": ["quarantine_retail_transactions"],
+            "description": "Isolated invalid, negative-price, or malformed rows prevented from polluting Gold analytics.",
+            "adr_ref": "ADR-003-sha256-quarantine-isolation.md",
+            "metadata": {"quarantine_rate_pct": quarantine_rate_pct},
+        },
+        {
+            "id": "gold",
+            "title": "Gold Pre-Aggregations",
+            "column": 3,
+            "status": "HEALTHY",
+            "metric_label": "10 views + gold_agg_*",
+            "secondary_metric": "66–70s -> 11.8–638.7 ms",
+            "row_count": 10,
+            "tables_views": ["v_gold_* (10 baseline views)", "gold_agg_* pre-agg tables", "sp_refresh_tenant_affinity_chunk"],
+            "description": "Indexed pre-aggregation tables switched via Migration 010b with decoupled chunked SKU affinity.",
+            "adr_ref": "ADR-001-gold-preaggregation-tables.md",
+            "metadata": {"latency_improvement": "66–70s -> 11.8–638.7 ms"},
+        },
+        {
+            "id": "bi_snapshots",
+            "title": "BI Snapshots",
+            "column": 4,
+            "status": "HEALTHY" if snapshot_count > 0 else "READY",
+            "metric_label": f"{snapshot_count:,} snapshots",
+            "secondary_metric": "KPIs, schema & charts",
+            "row_count": snapshot_count,
+            "tables_views": ["user_dataset_output_snapshots"],
+            "description": "Deduplicated per-user dataset BI output snapshots storing KPIs, monthly series, and 25-row previews.",
+            "adr_ref": "ADR-001-gold-preaggregation-tables.md",
+            "metadata": {"snapshot_count": snapshot_count},
+        },
+        {
+            "id": "ml_models",
+            "title": "ML Model Registry",
+            "column": 4,
+            "status": "HEALTHY" if active_models_count > 0 else "READY",
+            "metric_label": f"{active_models_count:,} active models",
+            "secondary_metric": "Propensity, RFM & CF",
+            "row_count": active_models_count,
+            "tables_views": ["ml_model_registry", "ml_prediction_history"],
+            "description": "Versioned scikit-learn & heuristic models with SHA-256 artifact checksums and active gating.",
+            "adr_ref": "ADR-004-chunked-resumable-affinity.md",
+            "metadata": {"active_models_count": active_models_count},
+        },
+        {
+            "id": "lakehouse",
+            "title": "Parquet Lakehouse",
+            "column": 4,
+            "status": "HEALTHY" if lakehouse_file_count > 0 else "READY",
+            "metric_label": f"{lakehouse_file_count:,} exported files",
+            "secondary_metric": "Hive Parquet + DuckDB",
+            "row_count": lakehouse_file_count,
+            "tables_views": ["storage/lakehouse/", "data_engineering/parquet_exporter.py"],
+            "description": "Hive-partitioned Parquet/JSONL analytical exports queryable zero-copy via DuckDB.",
+            "adr_ref": "ADR-005-hive-parquet-duckdb-lakehouse.md",
+            "metadata": {"exported_files": lakehouse_file_count},
+        },
+    ]
+
+    edges: List[Dict[str, str]] = [
+        {"source": "sources", "target": "contracts", "label": "Ingest & Validate"},
+        {"source": "telemetry", "target": "bi_snapshots", "label": "Usage Telemetry"},
+        {"source": "contracts", "target": "silver", "label": "Valid Records"},
+        {"source": "contracts", "target": "quarantine", "label": "Quarantined"},
+        {"source": "silver", "target": "gold", "label": "Pre-Aggregate"},
+        {"source": "silver", "target": "lakehouse", "label": "Hive Export"},
+        {"source": "gold", "target": "bi_snapshots", "label": "Serve BI"},
+        {"source": "gold", "target": "ml_models", "label": "Train & Score"},
+    ]
+
+    return {
+        "nodes": nodes,
+        "edges": edges,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+    }
