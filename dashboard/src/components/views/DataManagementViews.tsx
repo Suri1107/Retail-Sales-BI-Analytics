@@ -15,6 +15,7 @@ import {
   Check,
   Download,
   HardDrive,
+  Loader2,
 } from 'lucide-react';
 import {
   ActiveVersionResponse,
@@ -58,6 +59,9 @@ export const DataManagementViews: React.FC<DataManagementViewsProps> = ({ viewTy
 
   const [isActivating, setIsActivating] = useState<boolean>(false);
   const [activateResult, setActivateResult] = useState<DatasetActivateResponse | null>(null);
+
+  const [processingUploadId, setProcessingUploadId] = useState<string | null>(null);
+  const [activatingUploadId, setActivatingUploadId] = useState<string | null>(null);
 
   const [pipelineError, setPipelineError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -219,6 +223,40 @@ export const DataManagementViews: React.FC<DataManagementViewsProps> = ({ viewTy
       setPipelineError(err.response?.data?.detail || err.message || 'Activation failed.');
     } finally {
       setIsActivating(false);
+    }
+  };
+
+  const handleRowProcess = async (m: ManifestItem) => {
+    setProcessingUploadId(m.upload_id);
+    setPipelineError(null);
+    setSuccessMessage(null);
+    try {
+      const resp = await apiService.processDataset(m.upload_id, m.fencing_token, m.dataset_id);
+      setSuccessMessage(
+        `Processed ${m.upload_id}: Staged ${resp.staged_record_count.toLocaleString()}, Valid ${resp.valid_work_record_count.toLocaleString()}, Quarantined ${resp.quarantine_record_count.toLocaleString()}.`
+      );
+      await fetchDataManagementData();
+    } catch (err: any) {
+      setPipelineError(err.response?.data?.detail || err.message || 'Pipeline processing failed.');
+    } finally {
+      setProcessingUploadId(null);
+    }
+  };
+
+  const handleRowActivate = async (m: ManifestItem) => {
+    setActivatingUploadId(m.upload_id);
+    setPipelineError(null);
+    setSuccessMessage(null);
+    try {
+      const resp = await apiService.activateDataset(m.upload_id, m.fencing_token, m.dataset_id);
+      setSuccessMessage(
+        `Dataset ${resp.active_upload_id} (Token #${resp.active_fencing_token}) is now the Active Pointer!`
+      );
+      await fetchDataManagementData();
+    } catch (err: any) {
+      setPipelineError(err.response?.data?.detail || err.message || 'Activation failed.');
+    } finally {
+      setActivatingUploadId(null);
     }
   };
 
@@ -641,13 +679,53 @@ export const DataManagementViews: React.FC<DataManagementViewsProps> = ({ viewTy
                             <CheckCircle2 className="w-3 h-3" /> Active Pointer
                           </span>
                         ) : m.status === 'INITIALIZING' || m.status === 'PENDING' ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
-                            Pending Process
-                          </span>
+                          <div className="flex items-center justify-center gap-2 flex-wrap">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
+                              Pending Process
+                            </span>
+                            <button
+                              type="button"
+                              disabled={processingUploadId === m.upload_id || activatingUploadId !== null}
+                              onClick={() => handleRowProcess(m)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#2855B8] hover:bg-[#1E4496] text-white text-[11px] font-semibold shadow-xs cursor-pointer disabled:opacity-50"
+                            >
+                              {processingUploadId === m.upload_id ? (
+                                <>
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                  <span>Processing...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Play className="w-3 h-3" />
+                                  <span>Process</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
                         ) : m.status === 'PREPARED' || m.status === 'READY' || m.status === 'STAGED' ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2855B8] bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">
-                            Ready / Activate
-                          </span>
+                          <div className="flex items-center justify-center gap-2 flex-wrap">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2855B8] bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">
+                              Ready / Activate
+                            </span>
+                            <button
+                              type="button"
+                              disabled={activatingUploadId === m.upload_id || processingUploadId !== null}
+                              onClick={() => handleRowActivate(m)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold shadow-xs cursor-pointer disabled:opacity-50"
+                            >
+                              {activatingUploadId === m.upload_id ? (
+                                <>
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                  <span>Activating...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  <span>Activate</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
                         ) : (
                           <span className="text-[11px] text-slate-400 font-mono">Archive</span>
                         )}
