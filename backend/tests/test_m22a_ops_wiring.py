@@ -12,7 +12,7 @@ from backend.app.api.deps import get_current_active_user, get_tenant_db_session
 from backend.app.core.security import create_access_token, decode_access_token
 from backend.app.main import app
 from backend.app.schemas.admin_user360 import AdminDatasetOutputSnapshotResponse
-from backend.app.schemas.dataset import DatasetProcessResponse
+from backend.app.schemas.dataset import DatasetProcessResponse, DatasetUploadResponse
 from backend.app.services.admin_ops_service import enforce_workspace_quota, record_user_action
 
 
@@ -120,3 +120,64 @@ async def test_record_user_action_non_blocking_on_db_error():
     broken_db.execute.side_effect = RuntimeError("DB down")
     res = await record_user_action(broken_db, "USR_1", "TENANT_DEFAULT", "EXPORT_CSV", target_ref="test.csv")
     assert res is None
+
+
+def test_upload_reapplies_tenant_context_after_quota_check_before_sp_init():
+    user = decode_access_token(
+        create_access_token("USR_OP", "WS_OP_CTX", "OPERATOR", "op@example.com")
+    )
+    mock_db = AsyncMock()
+    call_order: list[str] = []
+
+    async def _track_execute(stmt, params=None):
+        sql_str = str(stmt)
+        if "sp_set_app_tenant_context" in sql_str:
+            call_order.append(f"set_ctx:{(params or {}).get('tid')}")
+        return _mock_first_row(None)
+
+    mock_db.execute.side_effect = _track_execute
+
+    async def _override_db():
+        yield mock_db
+
+    async def _fake_quota(*args, **kwargs):
+        call_order.append("enforce_quota")
+
+    fake_upload_res = DatasetUploadResponse(
+        tenant_id="WS_OP_CTX",
+        dataset_id="ONLINE_RETAIL",
+        upload_id="UPL_CTX_1",
+        fencing_token=1,
+        file_name="test.csv",
+        file_format="CSV",
+        file_size_bytes=128,
+        rows_staged_raw=5,
+        status="UPLOADED",
+        message="Uploaded successfully",
+    )
+
+    async def _fake_upload(*args, **kwargs):
+        call_order.append("upload_and_register_file")
+        return fake_upload_res
+
+    app.dependency_overrides[get_current_active_user] = lambda: user
+    app.dependency_overrides[get_tenant_db_session] = _override_db
+
+    with (
+        patch("backend.app.api.v1.endpoints.datasets.enforce_workspace_quota", side_effect=_fake_quota),
+        patch("backend.app.api.v1.endpoints.datasets.DatasetService.upload_and_register_file", side_effect=_fake_upload),
+        patch("backend.app.api.v1.endpoints.datasets.record_user_action", new=AsyncMock(return_value=None)),
+        patch("backend.app.api.v1.endpoints.datasets.capture_dataset_snapshot_from_db", new=AsyncMock(return_value="SNP_1")),
+    ):
+        try:
+            with TestClient(app) as client:
+                resp = client.post(
+                    "/api/v1/datasets/upload",
+                    files={"file": ("test.csv", b"InvoiceNo,StockCode\n1001,SKU1\n", "text/csv")},
+                    data={"dataset_id": "ONLINE_RETAIL"},
+                )
+                assert resp.status_code == 201, resp.text
+        finally:
+            app.dependency_overrides.clear()
+
+    assert call_order == ["enforce_quota", "set_ctx:WS_OP_CTX", "upload_and_register_file"]

@@ -3,6 +3,7 @@
 from typing import Optional
 from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 from fastapi.responses import FileResponse
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.api.deps import (
@@ -31,6 +32,11 @@ from backend.app.services.admin_ops_service import (
 )
 
 router = APIRouter()
+
+
+async def _ensure_tenant_context(db: AsyncSession, tenant_id: str) -> None:
+    """Re-applies MySQL session tenant context on the active connection before governed SP calls."""
+    await db.execute(text("CALL sp_set_app_tenant_context(:tid);"), {"tid": tenant_id})
 
 
 @router.get("/active", response_model=ActiveVersionResponse, summary="Get Active Dataset Version Pointer")
@@ -102,6 +108,7 @@ async def upload_dataset_file(
         check_upload=True,
         incoming_file_bytes=getattr(file, "size", 0) or 0,
     )
+    await _ensure_tenant_context(db, current_user.tenant_id)
     res = await DatasetService.upload_and_register_file(
         db=db,
         file=file,
@@ -146,6 +153,7 @@ async def process_dataset_pipeline(
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
     """Executes 3-stage Medallion staging, work transformation, and reconciliation."""
+    await _ensure_tenant_context(db, current_user.tenant_id)
     res = await DatasetService.process_dataset(
         db=db,
         tenant_id=current_user.tenant_id,
@@ -202,6 +210,7 @@ async def activate_dataset_version(
     db: AsyncSession = Depends(get_tenant_db_session),
 ):
     """Commits validated work transactions to immutable Silver and swaps active pointer."""
+    await _ensure_tenant_context(db, current_user.tenant_id)
     res = await DatasetService.activate_dataset(
         db=db,
         tenant_id=current_user.tenant_id,

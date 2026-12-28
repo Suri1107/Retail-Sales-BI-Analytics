@@ -398,6 +398,7 @@ async def get_or_init_quota(
     db: AsyncSession,
     user_id: str,
     tenant_id: str,
+    commit_on_init: bool = True,
 ) -> Dict[str, Any]:
     res = await db.execute(
         text(
@@ -439,7 +440,8 @@ async def get_or_init_quota(
         ),
         {"uid": user_id, "tid": tenant_id},
     )
-    await db.commit()
+    if commit_on_init:
+        await db.commit()
     return {
         "user_id": user_id,
         "email": None,
@@ -467,7 +469,7 @@ async def enforce_workspace_quota(
     Raises HTTP 403 if suspended or quota exceeded; logs warning and allows on transient DB errors.
     """
     try:
-        quota = await get_or_init_quota(db, user_id, tenant_id)
+        quota = await get_or_init_quota(db, user_id, tenant_id, commit_on_init=False)
     except Exception as exc:
         app_logger.warning("Workspace quota lookup skipped (%s): %s", type(exc).__name__, exc)
         return
@@ -519,6 +521,10 @@ async def enforce_workspace_quota(
                 user_id=user_id,
                 tenant_id=tenant_id,
             )
+            try:
+                await db.execute(text("CALL sp_set_app_tenant_context(:tid);"), {"tid": tenant_id})
+            except Exception:
+                pass
 
 
 async def list_quotas(db: AsyncSession) -> List[Dict[str, Any]]:
