@@ -10,14 +10,17 @@ import {
   CheckCircle2,
   Loader2,
   ShieldCheck,
-  LogIn,
   Building,
   ArrowLeft,
   ShieldAlert,
   KeyRound,
   ChevronRight,
+  Database,
+  BarChart3,
+  FileSearch,
 } from 'lucide-react';
 import { AuthModalMode, useAuth } from '../../context/AuthContext';
+import { PortalRole } from '../../types';
 import { useSound } from '../../context/SoundContext';
 import { apiService } from '../../services/api';
 
@@ -27,6 +30,55 @@ interface LoginModalProps {
 }
 
 const PASSWORD_POLICY_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{}|;:,.<>?]).{12,}$/;
+
+const ROLE_PORTAL_META: {
+  role: PortalRole;
+  title: string;
+  signupTitle: string;
+  desc: string;
+  signupNote?: string;
+  icon: React.ComponentType<{ className?: string }>;
+  accentBox: string;
+  cardBorder: string;
+}[] = [
+  {
+    role: 'ADMIN',
+    title: 'Sign in as Admin',
+    signupTitle: 'Admin',
+    desc: 'Platform Owner console (MFA & server-side RBAC)',
+    signupNote: 'Requires root admin or active Admin Access Grant',
+    icon: ShieldAlert,
+    accentBox: 'bg-amber-600 text-white',
+    cardBorder: 'border-amber-200/80 bg-amber-50/40 hover:bg-amber-50 hover:border-amber-300',
+  },
+  {
+    role: 'OPERATOR',
+    title: 'Sign in as Operator',
+    signupTitle: 'Operator',
+    desc: 'Upload datasets, run pipelines & manage workspace',
+    icon: Database,
+    accentBox: 'bg-[#152747] text-white',
+    cardBorder: 'border-[#E2E8F0] bg-[#F8FAFC] hover:bg-blue-50/70 hover:border-[#2855B8]/40',
+  },
+  {
+    role: 'ANALYST',
+    title: 'Sign in as Analyst',
+    signupTitle: 'Analyst',
+    desc: 'BI analytics, KPIs, ML predictions & exports',
+    icon: BarChart3,
+    accentBox: 'bg-[#2855B8] text-white',
+    cardBorder: 'border-[#E2E8F0] bg-[#F8FAFC] hover:bg-blue-50/70 hover:border-[#2855B8]/40',
+  },
+  {
+    role: 'AUDITOR',
+    title: 'Sign in as Auditor',
+    signupTitle: 'Auditor',
+    desc: 'Read-only compliance, reconciliation & audit lineage',
+    icon: FileSearch,
+    accentBox: 'bg-emerald-700 text-white',
+    cardBorder: 'border-[#E2E8F0] bg-[#F8FAFC] hover:bg-emerald-50/60 hover:border-emerald-300',
+  },
+];
 
 export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
   const {
@@ -51,6 +103,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
   const [adminPassword, setAdminPassword] = useState('');
   const [mfaCode, setMfaCode] = useState('');
   const [mfaRequired, setMfaRequired] = useState(false);
+
+  // Selected role portals for Login & Create Account
+  const [selectedLoginRole, setSelectedLoginRole] = useState<Exclude<PortalRole, 'ADMIN'>>('OPERATOR');
+  const [selectedSignupRole, setSelectedSignupRole] = useState<PortalRole>('OPERATOR');
 
   // Create Account fields
   const [fullName, setFullName] = useState('');
@@ -88,7 +144,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
     if (!email.trim() || !password) return;
 
     setIsSubmitting(true);
-    const success = await login(email, password);
+    const success = await login(email, password, selectedLoginRole);
     setIsSubmitting(false);
 
     if (success) {
@@ -150,21 +206,35 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
     }
 
     setIsSubmitting(true);
-    const result = await signup(trimmedName, trimmedEmail, regPassword, confirmPassword, 'PRIVATE_WORKSPACE');
+    const result = await signup(
+      trimmedName,
+      trimmedEmail,
+      regPassword,
+      confirmPassword,
+      'PRIVATE_WORKSPACE',
+      selectedSignupRole
+    );
     setIsSubmitting(false);
 
     if (result.ok) {
       playSound('success');
-      setEmail(result.email || trimmedEmail);
-      setPassword('');
+      const createdRole = (result.role || selectedSignupRole) as PortalRole;
+      if (createdRole === 'ADMIN') {
+        setAdminEmail(result.email || trimmedEmail);
+        setAdminPassword('');
+      } else {
+        setSelectedLoginRole(createdRole);
+        setEmail(result.email || trimmedEmail);
+        setPassword('');
+      }
       setFullName('');
       setRegEmail('');
       setRegPassword('');
       setConfirmPassword('');
       setSuccessMsg(
-        `Private workspace ${result.tenantId || ''} created (${result.role || 'OPERATOR'} owner). Please sign in below to upload your dataset.`
+        `Private workspace ${result.tenantId || ''} created (${createdRole} role). Please sign in below.`
       );
-      setAuthModalMode('login');
+      setAuthModalMode(createdRole === 'ADMIN' ? 'admin' : 'login');
     }
   };
 
@@ -195,14 +265,14 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={shouldReduceMotion ? undefined : { scale: 0.96, opacity: 0, y: 10 }}
             transition={{ type: 'spring', stiffness: 320, damping: 25 }}
-            className="relative w-full max-w-md z-10 my-auto"
+            className={`relative w-full ${isMenu || authModalMode === 'register-role' ? 'max-w-lg' : 'max-w-md'} z-10 my-auto`}
           >
             <div className="bg-white rounded-2xl p-6 sm:p-7 border border-[#E5E9F2] shadow-2xl relative">
-              {/* Back button when inside a form */}
+              {/* Back button when inside a form or role picker */}
               {!isMenu && (
                 <button
                   type="button"
-                  onClick={() => switchMode('menu')}
+                  onClick={() => switchMode(authModalMode === 'register' ? 'register-role' : 'menu')}
                   className="absolute top-4 left-4 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
@@ -241,48 +311,111 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
                       </p>
                     </div>
 
-                    <div className="space-y-3">
-                      <motion.button
-                        type="button"
-                        whileHover={shouldReduceMotion ? undefined : { y: -2 }}
-                        whileTap={shouldReduceMotion ? undefined : { scale: 0.99 }}
-                        onClick={() => switchMode('login')}
-                        className="w-full p-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-blue-50/70 hover:border-[#2855B8]/40 text-left transition-all flex items-center justify-between group cursor-pointer"
-                      >
-                        <div className="flex items-center gap-3.5">
-                          <div className="w-10 h-10 rounded-xl bg-[#152747] text-white flex items-center justify-center shadow-sm">
-                            <LogIn className="w-4 h-4" />
-                          </div>
-                          <div>
-                            <div className="text-sm font-bold text-slate-900">Sign in as User</div>
-                            <div className="text-[11px] text-slate-500">
-                              Access your private customer workspace &amp; BI analytics
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {ROLE_PORTAL_META.map((portal) => {
+                        const Icon = portal.icon;
+                        return (
+                          <motion.button
+                            key={portal.role}
+                            type="button"
+                            whileHover={shouldReduceMotion ? undefined : { y: -2 }}
+                            whileTap={shouldReduceMotion ? undefined : { scale: 0.99 }}
+                            onClick={() => {
+                              if (portal.role === 'ADMIN') {
+                                switchMode('admin');
+                              } else {
+                                setSelectedLoginRole(portal.role);
+                                switchMode('login');
+                              }
+                            }}
+                            className={`w-full p-3.5 rounded-xl border text-left transition-all flex items-start justify-between gap-2 group cursor-pointer min-w-0 ${portal.cardBorder}`}
+                          >
+                            <div className="flex items-start gap-3 min-w-0">
+                              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shadow-sm shrink-0 ${portal.accentBox}`}>
+                                <Icon className="w-4 h-4" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-slate-900 truncate">{portal.title}</div>
+                                <div className="text-[11px] text-slate-500 leading-snug mt-0.5">
+                                  {portal.desc}
+                                </div>
+                              </div>
                             </div>
-                          </div>
-                        </div>
-                        <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#2855B8] group-hover:translate-x-0.5 transition-all" />
-                      </motion.button>
+                            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 mt-1 group-hover:text-slate-700 group-hover:translate-x-0.5 transition-all" />
+                          </motion.button>
+                        );
+                      })}
+                    </div>
 
-                      <motion.button
+                    <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-center">
+                      <button
                         type="button"
-                        whileHover={shouldReduceMotion ? undefined : { y: -2 }}
-                        whileTap={shouldReduceMotion ? undefined : { scale: 0.99 }}
-                        onClick={() => switchMode('admin')}
-                        className="w-full p-4 rounded-xl border border-amber-200/80 bg-amber-50/40 hover:bg-amber-50 hover:border-amber-300 text-left transition-all flex items-center justify-between group cursor-pointer"
+                        onClick={() => switchMode('register-role')}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-[#2855B8] hover:text-[#1E4496] hover:bg-blue-50/70 transition-colors cursor-pointer"
                       >
-                        <div className="flex items-center gap-3.5">
-                          <div className="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center shadow-sm">
-                            <ShieldAlert className="w-4 h-4" />
-                          </div>
-                          <div>
-                            <div className="text-sm font-bold text-slate-900">Sign in as Admin</div>
-                            <div className="text-[11px] text-slate-500">
-                              Platform Owner console (MFA &amp; server-side RBAC)
+                        <UserPlus className="w-3.5 h-3.5" />
+                        <span>Don&apos;t have an account? Create Account</span>
+                      </button>
+                    </div>
+                  </motion.div>
+                ) : authModalMode === 'register-role' ? (
+                  <motion.div
+                    key="auth-register-role"
+                    initial={shouldReduceMotion ? false : { opacity: 0, x: 14 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={shouldReduceMotion ? undefined : { opacity: 0, x: -14 }}
+                    transition={{ duration: 0.22 }}
+                    className="pt-5"
+                  >
+                    <div className="text-center mb-5">
+                      <div className="w-11 h-11 rounded-xl bg-blue-50 border border-blue-100 text-[#2855B8] mx-auto mb-2.5 flex items-center justify-center">
+                        <UserPlus className="w-5 h-5" />
+                      </div>
+                      <h2 className="text-lg font-bold text-slate-900 tracking-tight">
+                        Create Account — Choose Role
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-1">
+                        Select the role for your new isolated workspace account
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {ROLE_PORTAL_META.map((portal) => {
+                        const Icon = portal.icon;
+                        return (
+                          <motion.button
+                            key={portal.role}
+                            type="button"
+                            whileHover={shouldReduceMotion ? undefined : { y: -2 }}
+                            whileTap={shouldReduceMotion ? undefined : { scale: 0.99 }}
+                            onClick={() => {
+                              setSelectedSignupRole(portal.role);
+                              switchMode('register');
+                            }}
+                            className={`w-full p-3.5 rounded-xl border text-left transition-all flex items-start justify-between gap-2 group cursor-pointer min-w-0 ${portal.cardBorder}`}
+                          >
+                            <div className="flex items-start gap-3 min-w-0">
+                              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shadow-sm shrink-0 ${portal.accentBox}`}>
+                                <Icon className="w-4 h-4" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-slate-900 truncate">
+                                  {portal.signupTitle}
+                                </div>
+                                <div className="text-[11px] text-slate-500 leading-snug mt-0.5">
+                                  {portal.desc}
+                                </div>
+                                {portal.signupNote && (
+                                  <div className="text-[10px] font-semibold text-amber-700 mt-1">
+                                    {portal.signupNote}
+                                  </div>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        </div>
-                        <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-amber-700 group-hover:translate-x-0.5 transition-all" />
-                      </motion.button>
+                            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 mt-1 group-hover:text-slate-700 group-hover:translate-x-0.5 transition-all" />
+                          </motion.button>
+                        );
+                      })}
                     </div>
                   </motion.div>
                 ) : (
@@ -316,18 +449,22 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
                         {authModalMode === 'admin'
                           ? 'Platform Owner Authentication'
                           : authModalMode === 'register'
-                          ? 'Create Analytics Account'
-                          : 'Sign in as User'}
+                          ? `Create ${selectedSignupRole} Account`
+                          : `Sign in as ${selectedLoginRole.charAt(0) + selectedLoginRole.slice(1).toLowerCase()}`}
                       </h2>
                       <p className="text-xs text-slate-500 mt-1">
                         {authModalMode === 'admin' ? (
                           'Restricted exclusively to authorized Platform Owner accounts'
                         ) : authModalMode === 'register' ? (
-                          'An isolated private workspace will be provisioned for your account'
+                          <>
+                            Provisioning isolated workspace with{' '}
+                            <span className="font-mono font-semibold text-[#2855B8]">{selectedSignupRole}</span>{' '}
+                            role
+                          </>
                         ) : (
                           <>
-                            Access tenant-scoped analytics for{' '}
-                            <span className="font-mono font-semibold text-[#2855B8]">{tenantId}</span>
+                            <span className="font-mono font-semibold text-[#2855B8]">{selectedLoginRole}</span>{' '}
+                            portal for tenant <span className="font-mono font-semibold text-slate-700">{tenantId}</span>
                           </>
                         )}
                       </p>

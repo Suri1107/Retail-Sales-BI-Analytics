@@ -19,12 +19,15 @@ export interface TokenResponse {
   mfa_verified?: boolean;
 }
 
+export type PortalRole = 'ADMIN' | 'OPERATOR' | 'ANALYST' | 'AUDITOR';
+
 export interface PublicSignupRequest {
   full_name: string;
   email: string;
   password: string;
   confirm_password: string;
   tenant_id: string;
+  requested_role?: PortalRole;
 }
 
 export interface TenantDirectoryItem {

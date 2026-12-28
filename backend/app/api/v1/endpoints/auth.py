@@ -3,7 +3,7 @@
 import json
 import uuid
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import text
@@ -158,6 +158,7 @@ async def list_active_tenants(
 async def login_for_access_token(
     request: Request,
     form_data: OAuth2PasswordRequestForm = Depends(),
+    expected_role: Optional[str] = Form(default=None),
     db: AsyncSession = Depends(get_db_session),
 ):
     """
@@ -276,6 +277,15 @@ async def login_for_access_token(
         )
 
     login_rate_limiter.reset(rl_key)
+
+    if expected_role:
+        expected_upper = expected_role.strip().upper()
+        actual_upper = str(user["user_role"] or "").strip().upper()
+        if expected_upper in ("ADMIN", "OPERATOR", "ANALYST", "AUDITOR") and actual_upper != expected_upper:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"This account is registered as {actual_upper}, not {expected_upper}. Please use the {actual_upper} sign-in portal.",
+            )
 
     # Persist successful login timestamp, login history, activity log, and session telemetry
     session_id: Optional[str] = None
@@ -420,6 +430,15 @@ async def login_platform_admin(
         )
 
     login_rate_limiter.reset(rl_key)
+
+    if expected_role:
+        expected_upper = expected_role.strip().upper()
+        actual_upper = str(user["user_role"] or "").strip().upper()
+        if expected_upper in ("ADMIN", "OPERATOR", "ANALYST", "AUDITOR") and actual_upper != expected_upper:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"This account is registered as {actual_upper}, not {expected_upper}. Please use the {actual_upper} sign-in portal.",
+            )
     admin_sid: Optional[str] = None
     try:
         await db.execute(
@@ -546,9 +565,30 @@ async def signup_new_account(
     requested_tenant = (payload.tenant_id or "").strip()
     provision_private_workspace = requested_tenant == "" or requested_tenant.upper() == "PRIVATE_WORKSPACE"
 
+    requested_role = (payload.requested_role or "").strip().upper()
+    if requested_role == "ADMIN":
+        allowed_admin = is_root_admin(email)
+        if not allowed_admin:
+            try:
+                grant_allowed, _atype, _grant = await has_active_admin_access(db, email)
+                allowed_admin = bool(grant_allowed)
+            except Exception:
+                allowed_admin = False
+        if not allowed_admin:
+            signup_rate_limiter.record_failure(rl_key)
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Admin account creation requires root admin email or an active Admin Access Grant.",
+            )
+        resolved_role = "ADMIN"
+    elif requested_role in ("OPERATOR", "ANALYST", "AUDITOR"):
+        resolved_role = requested_role
+    else:
+        resolved_role = WORKSPACE_OWNER_ROLE if provision_private_workspace else SELF_SIGNUP_DEFAULT_ROLE
+
     if provision_private_workspace:
         tenant_id = f"{PRIVATE_WORKSPACE_PREFIX}{uuid.uuid4().hex[:12].upper()}"
-        safe_role = WORKSPACE_OWNER_ROLE  # Private workspace owner without global ADMIN privileges
+        safe_role = resolved_role
         await db.execute(
             text(
                 """
@@ -592,7 +632,7 @@ async def signup_new_account(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Selected tenant is invalid or inactive.",
             )
-        safe_role = SELF_SIGNUP_DEFAULT_ROLE  # Strictly non-ADMIN default role
+        safe_role = resolved_role
 
     pw_hash = hash_password(payload.password)
 

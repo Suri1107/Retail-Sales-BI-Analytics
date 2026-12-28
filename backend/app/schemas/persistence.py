@@ -15,7 +15,7 @@ class UserRegisterRequest(BaseModel):
 
 
 class PublicSignupRequest(BaseModel):
-    """Self-service registration schema: forbids client-supplied role assignment."""
+    """Self-service registration schema with explicit safe role enforcement."""
     model_config = ConfigDict(extra="forbid")
 
     full_name: str = Field(..., min_length=2, max_length=255)
@@ -23,6 +23,7 @@ class PublicSignupRequest(BaseModel):
     password: str = Field(..., min_length=12, max_length=128)
     confirm_password: str = Field(..., min_length=12, max_length=128)
     tenant_id: Optional[str] = Field(default=None, max_length=64)
+    requested_role: Optional[Literal["ADMIN", "OPERATOR", "ANALYST", "AUDITOR"]] = None
 
     @model_validator(mode="after")
     def verify_passwords_match(self) -> "PublicSignupRequest":

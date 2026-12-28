@@ -123,7 +123,9 @@ apiClient.interceptors.response.use(
 
 export const apiService = {
   // Auth
-  async login(credentials: FormData | URLSearchParams | { username: string; password: string }): Promise<TokenResponse> {
+  async login(
+    credentials: FormData | URLSearchParams | { username: string; password: string; expected_role?: string }
+  ): Promise<TokenResponse> {
     let payload: URLSearchParams;
     if (credentials instanceof URLSearchParams) {
       payload = credentials;
@@ -134,6 +136,9 @@ export const apiService = {
       payload = new URLSearchParams();
       payload.append('username', credentials.username);
       payload.append('password', credentials.password);
+      if ('expected_role' in credentials && credentials.expected_role) {
+        payload.append('expected_role', credentials.expected_role);
+      }
     }
 
     const response = await apiClient.post<TokenResponse>('/auth/login', payload.toString(), {

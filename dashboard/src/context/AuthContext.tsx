@@ -1,8 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { TenantDirectoryItem, User } from '../types';
+import { PortalRole, TenantDirectoryItem, User } from '../types';
 import { apiService, clearClientAnalyticsCache } from '../services/api';
 
-export type AuthModalMode = 'menu' | 'login' | 'register' | 'admin';
+export type AuthModalMode = 'menu' | 'login' | 'register' | 'register-role' | 'admin';
 
 const DEFAULT_TENANTS: TenantDirectoryItem[] = [
   { tenant_id: 'TENANT_DEFAULT', tenant_name: 'Primary Commercial Retail Tenant', region: 'Global', is_active: true },
@@ -26,14 +26,15 @@ interface AuthContextType {
   openLoginModal: (mode?: AuthModalMode) => void;
   closeLoginModal: () => void;
   setAuthModalMode: (mode: AuthModalMode) => void;
-  login: (email: string, password: string) => Promise<boolean>;
+  login: (email: string, password: string, expectedRole?: PortalRole) => Promise<boolean>;
   adminLogin: (email: string, password: string, mfaCode?: string) => Promise<boolean>;
   signup: (
     fullName: string,
     email: string,
     password: string,
     confirmPassword: string,
-    selectedTenantId?: string
+    selectedTenantId?: string,
+    requestedRole?: PortalRole
   ) => Promise<{ ok: boolean; email?: string; role?: string; tenantId?: string }>;
   logout: () => void;
   setTenantId: (tenant: string) => void;
@@ -184,13 +185,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     };
   }, [token]);
 
-  const login = async (email: string, password: string): Promise<boolean> => {
+  const login = async (email: string, password: string, expectedRole?: PortalRole): Promise<boolean> => {
     setIsLoading(true);
     setError(null);
     try {
       const resp = await apiService.login({
         username: email.trim(),
         password,
+        expected_role: expectedRole,
       });
 
       setToken(resp.access_token);
@@ -256,7 +258,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     email: string,
     password: string,
     confirmPassword: string,
-    selectedTenantId?: string
+    selectedTenantId?: string,
+    requestedRole?: PortalRole
   ): Promise<{ ok: boolean; email?: string; role?: string; tenantId?: string }> => {
     setError(null);
     const targetTenant = (selectedTenantId || 'PRIVATE_WORKSPACE').trim();
@@ -267,6 +270,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         password,
         confirm_password: confirmPassword,
         tenant_id: targetTenant,
+        requested_role: requestedRole,
       });
       setTenantId(created.tenant_id);
       return { ok: true, email: created.email, role: created.role, tenantId: created.tenant_id };
