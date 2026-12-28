@@ -637,8 +637,16 @@ export const DataManagementViews: React.FC<DataManagementViewsProps> = ({ viewTy
                       </td>
                       <td className="py-3 px-4 text-center">
                         {isCurrentActive ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 bg-emerald-100/60 px-2 py-0.5 rounded-md">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 bg-emerald-100/60 px-2 py-0.5 rounded-md border border-emerald-200">
                             <CheckCircle2 className="w-3 h-3" /> Active Pointer
+                          </span>
+                        ) : m.status === 'INITIALIZING' || m.status === 'PENDING' ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
+                            Pending Process
+                          </span>
+                        ) : m.status === 'PREPARED' || m.status === 'READY' || m.status === 'STAGED' ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2855B8] bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">
+                            Ready / Activate
                           </span>
                         ) : (
                           <span className="text-[11px] text-slate-400 font-mono">Archive</span>

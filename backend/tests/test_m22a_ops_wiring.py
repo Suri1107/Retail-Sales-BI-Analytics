@@ -181,3 +181,35 @@ def test_upload_reapplies_tenant_context_after_quota_check_before_sp_init():
             app.dependency_overrides.clear()
 
     assert call_order == ["enforce_quota", "set_ctx:WS_OP_CTX", "upload_and_register_file"]
+
+
+@pytest.mark.asyncio
+async def test_process_dataset_sets_extended_execution_timeout():
+    from backend.app.services.dataset_service import DatasetService
+
+    mock_db = AsyncMock()
+    executed_sql: list[str] = []
+
+    async def _track(stmt, params=None):
+        executed_sql.append(str(stmt))
+        return _mock_first_row(
+            {
+                "tenant_id": "WS_1",
+                "dataset_id": "ONLINE_RETAIL",
+                "upload_id": "UPL_1",
+                "fencing_token": 1,
+                "status": "PREPARED",
+                "staged_record_count": 120000,
+                "valid_work_record_count": 119990,
+                "quarantine_record_count": 10,
+                "stage1_reconciled": 1,
+                "stage2_reconciled": 1,
+                "stage3_reconciled": 1,
+                "reconciliation_notes": "OK",
+            }
+        )
+
+    mock_db.execute.side_effect = _track
+    res = await DatasetService.process_dataset(mock_db, "WS_1", "ONLINE_RETAIL", "UPL_1", 1)
+    assert res.staged_record_count == 120000
+    assert any("max_execution_time = 600000" in s for s in executed_sql)

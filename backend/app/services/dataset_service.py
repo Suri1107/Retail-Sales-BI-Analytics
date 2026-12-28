@@ -437,6 +437,7 @@ class DatasetService:
         }
 
         try:
+            await db.execute(text("SET SESSION max_execution_time = 600000;"))
             await db.execute(text("CALL sp_stage_raw_transactions(:tenant_id, :dataset_id, :upload_id, :fencing_token);"), params)
             await db.execute(text("CALL sp_transform_to_work(:tenant_id, :dataset_id, :upload_id, :fencing_token);"), params)
             await db.execute(text("CALL sp_validate_and_prepare_manifest(:tenant_id, :dataset_id, :upload_id, :fencing_token, FALSE);"), params)
@@ -581,11 +582,11 @@ class DatasetService:
         batch_size: int = 500,
     ) -> None:
         """Resumable background affinity chunk worker executed post-activation."""
-        from app.core.database import AsyncSessionLocal
+        from backend.app.core.database import async_session_factory
 
         logger = logging.getLogger(__name__)
         try:
-            async with AsyncSessionLocal() as bg_db:
+            async with async_session_factory() as bg_db:
                 await bg_db.execute(text("SET SESSION max_execution_time = 120000;"))
                 await bg_db.execute(text("CALL sp_set_app_tenant_context(:tenant_id);"), {"tenant_id": tenant_id})
                 try:
