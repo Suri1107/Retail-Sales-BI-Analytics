@@ -22,6 +22,7 @@ import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { useAuth } from '../../context/AuthContext';
 import { useCurrency } from '../../context/CurrencyContext';
+import { ProductThumbnail } from '../products/ProductThumbnail';
 
 interface ProductViewsProps {
   viewType: 'products-catalog' | 'products-inventory';
@@ -282,10 +283,10 @@ export const ProductViews: React.FC<ProductViewsProps> = ({ viewType, refreshTri
             <p className="text-xs text-slate-500 mb-4">
               Net revenue distribution across highest-contributing catalog items (click any table row to inspect)
             </p>
-            <div className="h-64 w-full">
+            <div className="h-72 w-full">
               <AnimatedChartContainer>
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={top10Catalog} layout="vertical" margin={{ top: 5, right: 25, left: 30, bottom: 5 }}>
+                  <BarChart data={top10Catalog} layout="vertical" margin={{ top: 8, right: 24, left: 0, bottom: 8 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" horizontal={false} />
                     <XAxis
                       type="number"
@@ -293,7 +294,34 @@ export const ProductViews: React.FC<ProductViewsProps> = ({ viewType, refreshTri
                       fontSize={11}
                       tickFormatter={(v) => formatCompactCurrency(Number(v))}
                     />
-                    <YAxis type="category" dataKey="stock_code" stroke="#64748B" fontSize={11} width={75} />
+                    <YAxis
+                      type="category"
+                      dataKey="stock_code"
+                      stroke="#64748B"
+                      fontSize={11}
+                      tickLine={false}
+                      axisLine={false}
+                      width={240}
+                      tick={(props: any) => {
+                        const { x, y, payload, index } = props;
+                        const row = top10Catalog[index];
+                        const raw = row?.description ? `${row.description}` : payload?.value || '';
+                        const label = raw.length > 32 ? `${raw.slice(0, 32)}…` : raw;
+                        return (
+                          <text
+                            x={Math.max(4, (x ?? 240) - 234)}
+                            y={y}
+                            dy={4}
+                            textAnchor="start"
+                            fill="#475569"
+                            fontSize={11.5}
+                            fontWeight={600}
+                          >
+                            {label}
+                          </text>
+                        );
+                      }}
+                    />
                     <Tooltip
                       formatter={(val: any) => [formatCurrency(Number(val)), 'Net Revenue']}
                       contentStyle={{ backgroundColor: '#fff', border: '1px solid #E2E8F0', borderRadius: '10px' }}
@@ -390,7 +418,14 @@ export const ProductViews: React.FC<ProductViewsProps> = ({ viewType, refreshTri
                       className="hover:bg-blue-50/40 cursor-pointer transition-colors"
                     >
                       <td className="py-2.5 px-4 font-mono font-bold text-[#2855B8]">{p.stock_code}</td>
-                      <td className="py-2.5 px-4 text-slate-800 max-w-sm truncate">{p.description || 'No description'}</td>
+                      <td className="py-2.5 px-4 text-slate-800 max-w-sm">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <ProductThumbnail stockCode={p.stock_code} description={p.description} size="sm" />
+                          <span className="truncate font-medium" title={p.description || 'No description'}>
+                            {p.description || 'No description'}
+                          </span>
+                        </div>
+                      </td>
                       <td className="py-2.5 px-4 text-right font-mono text-violet-700 font-semibold">
                         {formatCurrency(p.average_selling_price)}
                       </td>
@@ -538,7 +573,14 @@ export const ProductViews: React.FC<ProductViewsProps> = ({ viewType, refreshTri
                     <tr key={`${p.stock_code}-${p.description}`} className="hover:bg-slate-50 transition-colors">
                       <td className="py-2.5 px-4 font-mono text-slate-500">#{p.rank}</td>
                       <td className="py-2.5 px-4 font-mono font-bold text-[#2855B8]">{p.stock_code}</td>
-                      <td className="py-2.5 px-4 text-slate-800 max-w-sm truncate">{p.description || 'No description'}</td>
+                      <td className="py-2.5 px-4 text-slate-800 max-w-sm">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <ProductThumbnail stockCode={p.stock_code} description={p.description} size="sm" />
+                          <span className="truncate font-medium" title={p.description || 'No description'}>
+                            {p.description || 'No description'}
+                          </span>
+                        </div>
+                      </td>
                       <td className="py-2.5 px-4 text-center">
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${

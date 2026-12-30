@@ -210,6 +210,9 @@ export const GeographyTab: React.FC<GeographyTabProps> = ({ refreshTrigger }) =>
         </AnimatedCard>
       </div>
 
+      {/* Interactive Global Sales Choropleth Map (First!) */}
+      <GlobalSalesMap countries={countries} />
+
       {/* Top 10 Countries Bar Chart */}
       <AnimatedCard hoverEffect={false} className="p-5 bg-white">
         <div className="flex items-center justify-between mb-4">
@@ -338,9 +341,6 @@ export const GeographyTab: React.FC<GeographyTabProps> = ({ refreshTrigger }) =>
           </table>
         </div>
       </AnimatedCard>
-
-      {/* Interactive Global Sales Choropleth Map */}
-      <GlobalSalesMap countries={countries} />
     </AnimatedPage>
   );
 };

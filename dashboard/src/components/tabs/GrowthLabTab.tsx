@@ -33,6 +33,7 @@ import { AnimatedPage, AnimatedCard, AnimatedProgressBar } from '../common/Motio
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
+import { ProductThumbnail } from '../products/ProductThumbnail';
 
 interface GrowthLabTabProps {
   refreshTrigger: number;
@@ -496,20 +497,25 @@ export const GrowthLabTab: React.FC<GrowthLabTabProps> = ({ refreshTrigger }) =>
                         : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700 opacity-60'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[11px] font-bold text-[#2855B8] dark:text-blue-400 truncate">
-                        {c.stock_code}
-                      </span>
-                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 tabular-nums">
-                        Score {(c.affinity_score * 100).toFixed(0)}%
-                      </span>
-                    </div>
-                    <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate mt-1" title={c.description}>
-                      {c.description || 'Companion SKU'}
-                    </div>
-                    <div className="flex items-center justify-between mt-2 text-[11px] text-slate-500 dark:text-slate-400">
-                      <span className="tabular-nums">{formatCurrency(estPrice)}</span>
-                      <span className="font-semibold">{included ? '✓ In Bundle' : '+ Add'}</span>
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <ProductThumbnail stockCode={c.stock_code} description={c.description} size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] font-bold text-[#2855B8] dark:text-blue-400 truncate">
+                            {c.stock_code}
+                          </span>
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 tabular-nums shrink-0">
+                            Score {(c.affinity_score * 100).toFixed(0)}%
+                          </span>
+                        </div>
+                        <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate mt-1" title={c.description}>
+                          {c.description || 'Companion SKU'}
+                        </div>
+                        <div className="flex items-center justify-between mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                          <span className="tabular-nums">{formatCurrency(estPrice)}</span>
+                          <span className="font-semibold">{included ? '✓ In Bundle' : '+ Add'}</span>
+                        </div>
+                      </div>
                     </div>
                   </button>
                 );
@@ -520,7 +526,15 @@ export const GrowthLabTab: React.FC<GrowthLabTabProps> = ({ refreshTrigger }) =>
           {/* Bundle Price Summary */}
           <div className="p-4 rounded-xl bg-[#F8FAFC] dark:bg-slate-800/70 border border-[#E2E8F0] dark:border-slate-700 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <Package className="w-5 h-5 text-[#2855B8] dark:text-blue-400" />
+              {bundleSummary.primary ? (
+                <ProductThumbnail
+                  stockCode={bundleSummary.primary.stock_code}
+                  description={bundleSummary.primary.description}
+                  size="md"
+                />
+              ) : (
+                <Package className="w-5 h-5 text-[#2855B8] dark:text-blue-400" />
+              )}
               <div>
                 <div className="text-xs font-bold text-slate-900 dark:text-white">
                   Suggested Bundle Price ({1 + bundleSummary.activeCount} items)

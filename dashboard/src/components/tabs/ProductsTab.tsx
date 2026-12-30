@@ -7,6 +7,7 @@ import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { AnimatedPage, AnimatedCard, AnimatedChartContainer } from '../common/MotionPrimitives';
 import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
+import { ProductThumbnail } from '../products/ProductThumbnail';
 import { useAuth } from '../../context/AuthContext';
 import { useCurrency } from '../../context/CurrencyContext';
 import {
@@ -147,22 +148,37 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({ refreshTrigger }) => {
       {/* Top 10 Product Horizontal Bar Chart */}
       <AnimatedCard hoverEffect={false} className="p-5 bg-white">
         <h3 className="text-sm font-bold text-slate-900 mb-4">Top 10 SKUs by Net Commercial Revenue</h3>
-        <div className="h-64 w-full">
+        <div className="h-72 w-full">
           <AnimatedChartContainer chartKey={sortBy}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={top10} layout="vertical" margin={{ top: 5, right: 30, left: 120, bottom: 5 }}>
+              <BarChart data={top10} layout="vertical" margin={{ top: 8, right: 24, left: 0, bottom: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" horizontal={false} />
                 <XAxis type="number" stroke="#94A3B8" fontSize={11} tickLine={false} tickFormatter={(val) => formatCompactCurrency(Number(val))} />
                 <YAxis
                   dataKey="stockCode"
                   type="category"
                   stroke="#64748B"
-                  fontSize={11}
+                  fontSize={12}
                   tickLine={false}
-                  width={110}
-                  tickFormatter={(val, idx) => {
-                    const desc = top10[idx]?.name;
-                    return desc ? (desc.length > 16 ? desc.slice(0, 16) + '...' : desc) : val;
+                  axisLine={false}
+                  width={240}
+                  tick={(props: any) => {
+                    const { x, y, payload, index } = props;
+                    const desc = top10[index]?.name || payload?.value || '';
+                    const label = desc.length > 32 ? `${desc.slice(0, 32)}…` : desc;
+                    return (
+                      <text
+                        x={Math.max(4, (x ?? 240) - 234)}
+                        y={y}
+                        dy={4}
+                        textAnchor="start"
+                        fill="#475569"
+                        fontSize={11.5}
+                        fontWeight={600}
+                      >
+                        {label}
+                      </text>
+                    );
                   }}
                 />
                 <Tooltip
@@ -213,7 +229,14 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({ refreshTrigger }) => {
               {filteredProducts.slice(0, 30).map((p) => (
                 <tr key={p.stock_code} className="hover:bg-slate-50 transition-colors">
                   <td className="py-2.5 px-4 font-mono font-bold text-[#2855B8]">{p.stock_code}</td>
-                  <td className="py-2.5 px-4 text-slate-800 max-w-xs truncate">{p.description || 'No description'}</td>
+                  <td className="py-2.5 px-4 text-slate-800 max-w-xs">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <ProductThumbnail stockCode={p.stock_code} description={p.description} size="sm" />
+                      <span className="truncate font-medium" title={p.description || 'No description'}>
+                        {p.description || 'No description'}
+                      </span>
+                    </div>
+                  </td>
                   <td className="py-2.5 px-4 text-right font-mono text-slate-700">{p.total_quantity_sold.toLocaleString()}</td>
                   <td className="py-2.5 px-4 text-right font-mono text-slate-600">{formatCurrency(p.gross_revenue)}</td>
                   <td className="py-2.5 px-4 text-right font-mono text-[#EF4444]">{p.refund_value > 0 ? `-${formatCurrency(p.refund_value)}` : formatCurrency(0)}</td>

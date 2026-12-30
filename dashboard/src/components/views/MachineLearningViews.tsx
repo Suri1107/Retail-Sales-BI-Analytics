@@ -41,6 +41,7 @@ import {
   MLTrainRequest,
   SubTabType,
 } from '../../types';
+import { ProductThumbnail } from '../products/ProductThumbnail';
 import { apiService } from '../../services/api';
 import { AnimatedCounter } from '../common/AnimatedCounter';
 import {
@@ -1064,8 +1065,11 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
                     </span>
                   </div>
 
-                  <div className="text-sm font-semibold text-slate-800 line-clamp-2 min-h-[40px]">
-                    {rec.description || 'Commercial catalog item'}
+                  <div className="flex items-start gap-3">
+                    <ProductThumbnail stockCode={rec.stock_code} description={rec.description} size="md" />
+                    <div className="text-sm font-semibold text-slate-800 line-clamp-2 min-h-[40px]">
+                      {rec.description || 'Commercial catalog item'}
+                    </div>
                   </div>
 
                   <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
