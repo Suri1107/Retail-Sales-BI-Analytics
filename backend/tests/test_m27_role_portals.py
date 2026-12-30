@@ -149,3 +149,42 @@ def test_login_mismatched_expected_role_returns_403():
             assert "registered as ANALYST" in resp.json()["detail"]
     finally:
         app.dependency_overrides.clear()
+
+
+def test_admin_login_succeeds_without_expected_role_name_error():
+    pw_hash = hash_password("StrongPassword!123")
+    mock_db = AsyncMock()
+    mock_db.execute.return_value = _make_mapping_result(
+        first_row={
+            "user_id": "USR_OWNER",
+            "tenant_id": "TENANT_DEFAULT",
+            "email": "surajkrishnagowda1107@gmail.com",
+            "password_hash": pw_hash,
+            "full_name": "Root Owner",
+            "user_role": "ADMIN",
+            "is_active": True,
+            "tenant_is_active": True,
+        }
+    )
+
+    async def _override_db():
+        yield mock_db
+
+    app.dependency_overrides[get_db_session] = _override_db
+    try:
+        with (
+            patch("backend.app.api.v1.endpoints.auth.has_active_admin_access", new=AsyncMock(return_value=(True, "ROOT_ADMIN", None))),
+            patch("backend.app.api.v1.endpoints.auth.settings.ADMIN_MFA_REQUIRED", False),
+            patch("backend.app.api.v1.endpoints.auth.settings.ADMIN_MFA_SECRET", ""),
+        ):
+            with TestClient(app) as client:
+                resp = client.post(
+                    "/api/v1/auth/admin/login",
+                    json={"email": "surajkrishnagowda1107@gmail.com", "password": "StrongPassword!123"},
+                )
+                assert resp.status_code == 200, resp.text
+                data = resp.json()
+                assert data["is_platform_owner"] is True
+                assert data["role"] == "ADMIN"
+    finally:
+        app.dependency_overrides.clear()

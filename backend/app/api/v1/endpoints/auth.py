@@ -431,14 +431,6 @@ async def login_platform_admin(
 
     login_rate_limiter.reset(rl_key)
 
-    if expected_role:
-        expected_upper = expected_role.strip().upper()
-        actual_upper = str(user["user_role"] or "").strip().upper()
-        if expected_upper in ("ADMIN", "OPERATOR", "ANALYST", "AUDITOR") and actual_upper != expected_upper:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"This account is registered as {actual_upper}, not {expected_upper}. Please use the {actual_upper} sign-in portal.",
-            )
     admin_sid: Optional[str] = None
     try:
         await db.execute(
