@@ -15,10 +15,16 @@ import {
   Menu,
   Globe2,
   MapPin,
+  Sun,
+  Moon,
+  Search,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { AuthModalMode, useAuth } from '../../context/AuthContext';
 import { useCurrency } from '../../context/CurrencyContext';
 import { useSound } from '../../context/SoundContext';
+import { useTheme } from '../../context/ThemeContext';
 import { GlobalRegion } from '../../utils/geographyCurrency';
 
 interface HeaderProps {
@@ -27,6 +33,9 @@ interface HeaderProps {
   onOpenLoginModal: (mode?: AuthModalMode) => void;
   onOpenMobileMenu?: () => void;
   isAdminMode?: boolean;
+  onOpenCommandPalette?: () => void;
+  isPresentationMode?: boolean;
+  onTogglePresentationMode?: () => void;
 }
 
 const formatRateTimestamp = (iso: string): string => {
@@ -46,6 +55,9 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenLoginModal,
   onOpenMobileMenu,
   isAdminMode = false,
+  onOpenCommandPalette,
+  isPresentationMode = false,
+  onTogglePresentationMode,
 }) => {
   const { isAuthenticated, user, tenantId, availableTenants, logout, setTenantId } = useAuth();
   const {
@@ -64,12 +76,13 @@ export const Header: React.FC<HeaderProps> = ({
     refreshRates,
   } = useCurrency();
   const { soundEnabled, toggleSound, playSound } = useSound();
+  const { isDark, toggleTheme } = useTheme();
   const shouldReduceMotion = useReducedMotion();
 
   const [openMenu, setOpenMenu] = useState<'notifications' | 'help' | null>(null);
 
   return (
-    <header className="min-h-16 py-2 px-3 sm:px-5 bg-white border-b border-[#E5E9F2] flex flex-wrap items-center justify-between gap-2 sticky top-0 z-20 shadow-sm">
+    <header className="min-h-16 py-2 px-3 sm:px-5 bg-white dark:bg-[#0F172A] border-b border-[#E5E9F2] dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-20 shadow-sm transition-colors">
       {/* Left: Mobile Menu + Tenant Context + Region -> Country + Currency Badge */}
       <div className="flex flex-wrap items-center gap-2 min-w-0">
         {onOpenMobileMenu && (
@@ -208,7 +221,56 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Right Controls */}
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-2">
+        {/* Command Palette Trigger (Ctrl+K / Cmd+K) */}
+        {onOpenCommandPalette && (
+          <button
+            type="button"
+            onClick={() => {
+              playSound('click');
+              onOpenCommandPalette();
+            }}
+            title="Quick Jump Command Palette (Ctrl+K / Cmd+K)"
+            className="hidden sm:flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs text-slate-500 dark:text-slate-300 transition-colors cursor-pointer"
+          >
+            <Search className="w-3.5 h-3.5" />
+            <span className="hidden lg:inline">Search...</span>
+            <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-mono text-slate-500 dark:text-slate-400">
+              ⌘K
+            </kbd>
+          </button>
+        )}
+
+        {/* Dark / Light Theme Switcher */}
+        <button
+          type="button"
+          onClick={() => {
+            playSound('click');
+            toggleTheme();
+          }}
+          aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+          title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+          className="p-2 rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/80 text-slate-600 dark:text-amber-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+        >
+          {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+        </button>
+
+        {/* Boardroom / Presentation Mode Toggle */}
+        {onTogglePresentationMode && (
+          <button
+            type="button"
+            onClick={() => {
+              playSound('click');
+              onTogglePresentationMode();
+            }}
+            aria-label={isPresentationMode ? 'Exit Presentation Mode' : 'Enter Presentation Mode'}
+            title={isPresentationMode ? 'Exit Presentation Mode (Esc)' : 'Boardroom / Presentation Mode'}
+            className="hidden md:inline-flex p-2 rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            {isPresentationMode ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          </button>
+        )}
+
         {/* Subtle Sound Toggle */}
         <button
           onClick={toggleSound}
