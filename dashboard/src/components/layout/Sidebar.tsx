@@ -105,6 +105,7 @@ const navSections: NavSection[] = [
       { id: 'geography', label: 'Geography' },
       { id: 'cancellations', label: 'Cancellations & Churn' },
       { id: 'data-quality', label: 'Data Quality Audit' },
+      { id: 'growth-lab', label: 'Growth Lab' },
     ],
   },
   {

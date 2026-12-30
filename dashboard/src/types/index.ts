@@ -188,7 +188,8 @@ export type DashboardTab =
   | 'customers' 
   | 'geography' 
   | 'cancellations' 
-  | 'data-quality';
+  | 'data-quality'
+  | 'growth-lab';
 
 export type SectionType = 
   | 'dashboard'

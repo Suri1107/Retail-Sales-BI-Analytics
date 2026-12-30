@@ -56,6 +56,7 @@ const BI_TAB_COMMANDS: { id: SubTabType; label: string; keywords: string; icon: 
   { id: 'geography', label: 'Geography & Global Map', keywords: 'world map countries revenue', icon: Globe2 },
   { id: 'cancellations', label: 'Cancellations & Churn', keywords: 'returns refunds credit notes', icon: Activity },
   { id: 'data-quality', label: 'Data Quality Audit', keywords: 'quarantine anomalies completeness', icon: Database },
+  { id: 'growth-lab', label: 'Growth Lab (Simulator & Bundles)', keywords: 'what if pricing simulator bundle goals tracker', icon: Sparkles },
   { id: 'sales-orders', label: 'Commercial Orders', keywords: 'invoices ledger transactions', icon: FileText },
   { id: 'sales-revenue', label: 'Revenue Reconciliation', keywords: 'gross net deductions waterfall', icon: FileText },
   { id: 'products-catalog', label: 'Merchandising Catalog', keywords: 'sku pricing directory', icon: Package },

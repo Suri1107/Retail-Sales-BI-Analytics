@@ -25,6 +25,7 @@ const CustomersTab = lazy(() => import('./components/tabs/CustomersTab').then((m
 const GeographyTab = lazy(() => import('./components/tabs/GeographyTab').then((m) => ({ default: m.GeographyTab })));
 const CancellationsTab = lazy(() => import('./components/tabs/CancellationsTab').then((m) => ({ default: m.CancellationsTab })));
 const DataQualityTab = lazy(() => import('./components/tabs/DataQualityTab').then((m) => ({ default: m.DataQualityTab })));
+const GrowthLabTab = lazy(() => import('./components/tabs/GrowthLabTab').then((m) => ({ default: m.GrowthLabTab })));
 const SalesViews = lazy(() => import('./components/views/SalesViews').then((m) => ({ default: m.SalesViews })));
 const ProductViews = lazy(() => import('./components/views/ProductViews').then((m) => ({ default: m.ProductViews })));
 const CustomerViews = lazy(() => import('./components/views/CustomerViews').then((m) => ({ default: m.CustomerViews })));
@@ -124,6 +125,8 @@ const DashboardContent: React.FC = () => {
         return <CancellationsTab refreshTrigger={refreshTrigger} />;
       case 'data-quality':
         return <DataQualityTab refreshTrigger={refreshTrigger} />;
+      case 'growth-lab':
+        return <GrowthLabTab refreshTrigger={refreshTrigger} />;
 
       // 2. Sales Subtabs
       case 'sales-orders':

@@ -18,6 +18,7 @@ export function prefetchBiTab(tab: SubTabType): void {
   if (tab === 'geography') return runOnce('bi:geography', () => import('../components/tabs/GeographyTab'));
   if (tab === 'cancellations') return runOnce('bi:cancellations', () => import('../components/tabs/CancellationsTab'));
   if (tab === 'data-quality') return runOnce('bi:data-quality', () => import('../components/tabs/DataQualityTab'));
+  if (tab === 'growth-lab') return runOnce('bi:growth-lab', () => import('../components/tabs/GrowthLabTab'));
   if (tab.startsWith('sales-')) return runOnce('bi:sales', () => import('../components/views/SalesViews'));
   if (tab.startsWith('products-')) return runOnce('bi:product-views', () => import('../components/views/ProductViews'));
   if (tab.startsWith('customers-')) return runOnce('bi:customer-views', () => import('../components/views/CustomerViews'));
