@@ -115,20 +115,45 @@ export const DatasetOutputViewer: React.FC<DatasetOutputViewerProps> = ({
             val: `£${avgOrderVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
             icon: <PoundSterling className="w-3.5 h-3.5 text-violet-500 shrink-0" />,
           },
-          {
-            label: 'Raw / Silver / Quar.',
-            val: `${snapshot.raw_row_count.toLocaleString()} / ${snapshot.silver_row_count.toLocaleString()} / ${snapshot.quarantine_row_count.toLocaleString()}`,
-            icon: <Database className="w-3.5 h-3.5 text-amber-500 shrink-0" />,
-          },
         ].map((item, idx) => (
           <div key={idx} className={`p-3 rounded-xl border min-w-0 overflow-hidden flex flex-col justify-between h-full ${cardBg}`}>
             <div className="flex items-center justify-between gap-1 min-w-0">
               <span className={`text-[10px] font-semibold uppercase tracking-wider truncate ${mutedText}`}>{item.label}</span>
               {item.icon}
             </div>
-            <div className={`text-sm font-bold mt-1.5 font-mono tabular-nums truncate ${headText}`} title={item.val}>{item.val}</div>
+            <div className={`text-sm xl:text-base font-bold mt-1.5 font-mono tabular-nums truncate ${headText}`} title={item.val}>{item.val}</div>
           </div>
         ))}
+
+        {/* 5th KPI Card: Raw / Silver / Quarantined (3-part readable breakdown, never truncated) */}
+        <div className={`p-3 rounded-xl border min-w-0 overflow-hidden flex flex-col justify-between h-full col-span-2 sm:col-span-1 ${cardBg}`}>
+          <div className="flex items-center justify-between gap-1 min-w-0">
+            <span className={`text-[10px] font-semibold uppercase tracking-wider truncate ${mutedText}`}>
+              Raw / Silver / Quar.
+            </span>
+            <Database className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+          </div>
+          <div className="grid grid-cols-3 gap-1.5 mt-1.5">
+            <div className="min-w-0">
+              <div className={`text-[9px] uppercase font-semibold ${mutedText}`}>Raw</div>
+              <div className={`text-xs font-bold font-mono tabular-nums ${headText}`}>
+                {snapshot.raw_row_count.toLocaleString()}
+              </div>
+            </div>
+            <div className="min-w-0">
+              <div className={`text-[9px] uppercase font-semibold ${mutedText}`}>Silver</div>
+              <div className="text-xs font-bold font-mono tabular-nums text-emerald-500">
+                {snapshot.silver_row_count.toLocaleString()}
+              </div>
+            </div>
+            <div className="min-w-0">
+              <div className={`text-[9px] uppercase font-semibold ${mutedText}`}>Quar.</div>
+              <div className="text-xs font-bold font-mono tabular-nums text-amber-500">
+                {snapshot.quarantine_row_count.toLocaleString()}
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Recharts Visualizations from chart_payload_json.monthly_revenue_series */}

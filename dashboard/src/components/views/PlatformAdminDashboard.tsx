@@ -14,12 +14,10 @@ import {
   FileSpreadsheet,
   HardDrive,
   LayoutDashboard,
-  Moon,
   RefreshCw,
   Search,
   Server,
   Shield,
-  Sun,
   Users,
 } from 'lucide-react';
 import {
@@ -40,6 +38,7 @@ import {
 import { apiService, clearClientAnalyticsCache } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useSound } from '../../context/SoundContext';
+import { useTheme } from '../../context/ThemeContext';
 import { AnimatedCounter } from '../common/AnimatedCounter';
 import { AnimatedCard, AnimatedChartContainer } from '../common/MotionPrimitives';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
@@ -107,7 +106,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
 
   const consoleView = activeAdminTab === 'platform-modules' ? 'legacy' : 'user360';
   const [activeModule, setActiveModule] = useState<AdminModuleId>('overview');
-  const [darkTheme, setDarkTheme] = useState<boolean>(() => localStorage.getItem('retail_bi_admin_dark') === '1');
+  const { isDark: darkTheme } = useTheme();
   const [autoRefreshSec, setAutoRefreshSec] = useState<number>(30);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -150,15 +149,6 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
   const [auditActionFilter, setAuditActionFilter] = useState('');
   const [auditPage, setAuditPage] = useState(1);
   const [auditData, setAuditData] = useState<any>(null);
-
-  const toggleTheme = () => {
-    playSound('toggle');
-    setDarkTheme((prev) => {
-      const next = !prev;
-      localStorage.setItem('retail_bi_admin_dark', next ? '1' : '0');
-      return next;
-    });
-  };
 
   const fetchActiveModuleData = useCallback(
     async (silent = false) => {
@@ -347,15 +337,6 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Refresh</span>
-            </button>
-
-            <button
-              onClick={toggleTheme}
-              aria-label="Toggle dark/light theme"
-              className={`p-2 rounded-lg border text-xs cursor-pointer ${subBg}`}
-              title={darkTheme ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            >
-              {darkTheme ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
             </button>
 
             {onExitAdmin && (

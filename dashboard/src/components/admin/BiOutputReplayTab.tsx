@@ -69,13 +69,13 @@ export const BiOutputReplayTab: React.FC<BiOutputReplayTabProps> = ({ darkTheme 
 
   return (
     <div className="space-y-4">
-      <div className={`p-4 rounded-2xl border flex flex-wrap items-center gap-3 ${cardBg}`}>
-        <div className="flex items-center gap-2 flex-1 min-w-[220px]">
-          <span className={`text-xs font-semibold ${mutedText}`}>User:</span>
+      <div className={`p-4 rounded-2xl border grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] gap-3 items-center overflow-hidden ${cardBg}`}>
+        <div className="flex items-center gap-2 min-w-0">
+          <span className={`text-xs font-semibold shrink-0 ${mutedText}`}>User:</span>
           <select
             value={selectedUserId}
             onChange={(e) => setSelectedUserId(e.target.value)}
-            className={`px-3 py-1.5 rounded-lg border text-xs flex-1 outline-none ${subBg}`}
+            className={`px-3 py-1.5 pr-8 rounded-lg border text-xs min-w-0 w-full truncate outline-none ${subBg}`}
           >
             {users.map((u) => (
               <option key={u.user_id} value={u.user_id}>
@@ -85,27 +85,43 @@ export const BiOutputReplayTab: React.FC<BiOutputReplayTabProps> = ({ darkTheme 
           </select>
         </div>
 
-        <div className="flex items-center gap-2 flex-1 min-w-[240px]">
-          <span className={`text-xs font-semibold ${mutedText}`}>Dataset:</span>
+        <div className="flex items-center gap-2 min-w-0">
+          <span className={`text-xs font-semibold shrink-0 ${mutedText}`}>Dataset:</span>
           <select
             value={selectedDatasetVersionId}
             onChange={(e) => setSelectedDatasetVersionId(e.target.value)}
             disabled={userDatasets.length === 0}
-            className={`px-3 py-1.5 rounded-lg border text-xs flex-1 outline-none disabled:opacity-50 ${subBg}`}
+            title={selectedDatasetVersionId || undefined}
+            className={`px-3 py-1.5 pr-8 rounded-lg border text-xs min-w-0 w-full truncate outline-none disabled:opacity-50 ${subBg}`}
           >
             {userDatasets.length === 0 ? (
               <option value="">No captured datasets for this user</option>
             ) : (
-              userDatasets.map((d) => (
-                <option key={d.dataset_version_id} value={d.dataset_version_id}>
-                  {d.filename} ({d.dataset_version_id})
-                </option>
-              ))
+              userDatasets.map((d) => {
+                const refId = d.upload_id || d.dataset_version_id;
+                const shortRef = refId.length > 8 ? refId.slice(-8) : refId;
+                const dateTag = d.captured_at ? d.captured_at.slice(0, 10) : '';
+                return (
+                  <option
+                    key={d.dataset_version_id}
+                    value={d.dataset_version_id}
+                    title={d.dataset_version_id}
+                  >
+                    {d.filename} ({shortRef}{dateTag ? ` • ${dateTag}` : ''})
+                  </option>
+                );
+              })
             )}
           </select>
         </div>
 
-        <button onClick={load} className={`p-1.5 rounded-lg border cursor-pointer ${subBg}`} title="Refresh">
+        <button
+          type="button"
+          onClick={load}
+          className={`p-2 rounded-lg border cursor-pointer shrink-0 justify-self-end ${subBg}`}
+          title="Refresh"
+          aria-label="Refresh BI Output Replay selectors"
+        >
           <RefreshCw className="w-3.5 h-3.5" />
         </button>
       </div>
