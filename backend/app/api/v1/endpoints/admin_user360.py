@@ -43,7 +43,7 @@ app_logger = logging.getLogger("retail_bi")
 
 router = APIRouter(dependencies=[Depends(require_platform_owner)])
 
-_OVERVIEW_TTL_S = 10.0
+_OVERVIEW_TTL_S = 2.0
 _overview_cache: Optional[tuple[float, AdminUser360OverviewResponse]] = None
 _overview_lock = asyncio.Lock()
 

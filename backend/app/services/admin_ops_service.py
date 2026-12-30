@@ -23,6 +23,15 @@ def _str_dt(val: Any) -> Optional[str]:
     return str(val) if val is not None else None
 
 
+def _invalidate_admin_overview_cache() -> None:
+    try:
+        from backend.app.api.v1.endpoints.admin_user360 import invalidate_user360_overview_cache
+
+        invalidate_user360_overview_cache()
+    except Exception:
+        pass
+
+
 async def _log_audit_nonblocking(
     db: AsyncSession,
     admin_user_id: str,
@@ -92,6 +101,7 @@ async def create_alert(
             },
         )
         await db.commit()
+        _invalidate_admin_overview_cache()
         return {
             "alert_id": alert_id,
             "severity": severity,
@@ -341,6 +351,7 @@ async def record_user_action(
                 "meta_json": json.dumps(meta_json, default=str) if meta_json is not None else None,
             },
         )
+        _invalidate_admin_overview_cache()
         return event_id
     except Exception as exc:
         app_logger.warning("record_user_action skipped (%s): %s", type(exc).__name__, exc)

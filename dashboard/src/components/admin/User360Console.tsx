@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Activity,
@@ -133,7 +133,11 @@ export const User360Console: React.FC<User360ConsoleProps> = ({ darkTheme, activ
   const shouldReduceMotion = useReducedMotion();
 
   const [loading, setLoading] = useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
+  const inFlightRef = useRef<boolean>(false);
 
   // Command Center state
   const [overview, setOverview] = useState<AdminUser360OverviewResponse | null>(null);
@@ -151,45 +155,79 @@ export const User360Console: React.FC<User360ConsoleProps> = ({ darkTheme, activ
   const mutedText = darkTheme ? 'text-slate-400' : 'text-slate-500';
   const headText = darkTheme ? 'text-white' : 'text-slate-900';
 
-  const loadTab = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      if (activeTab === 'command-center') {
-        const ov = await adminUser360Api.getOverview();
-        setOverview(ov);
-      } else if (activeTab === 'users-360') {
-        const res = await adminUser360Api.listUsers({
-          search: searchQuery || undefined,
-          region: regionFilter || undefined,
-          online_only: onlineOnly,
-          limit: 50,
-          offset: 0,
-        });
-        setUsers(res.items);
-        setUsersTotal(res.total_count);
+  const loadTab = useCallback(
+    async (background: boolean = false) => {
+      if (inFlightRef.current) return;
+      inFlightRef.current = true;
+      const hasCachedData =
+        (activeTab === 'command-center' && overview !== null) ||
+        (activeTab === 'users-360' && users.length > 0);
+
+      if (!background && !hasCachedData) {
+        setLoading(true);
+      } else {
+        setRefreshing(true);
       }
-    } catch (err: any) {
-      setError(err?.response?.data?.detail || err?.message || 'Failed to load User 360° telemetry.');
-    } finally {
-      setLoading(false);
-    }
-  }, [activeTab, onlineOnly, regionFilter, searchQuery]);
+      if (!background) setError(null);
+
+      try {
+        if (activeTab === 'command-center') {
+          const ov = await adminUser360Api.getOverview();
+          setOverview(ov);
+          setLastSyncedAt(Date.now());
+          setError(null);
+        } else if (activeTab === 'users-360') {
+          const res = await adminUser360Api.listUsers({
+            search: searchQuery || undefined,
+            region: regionFilter || undefined,
+            online_only: onlineOnly,
+            limit: 50,
+            offset: 0,
+          });
+          setUsers(res.items);
+          setUsersTotal(res.total_count);
+          setLastSyncedAt(Date.now());
+          setError(null);
+        }
+      } catch (err: any) {
+        if (!hasCachedData || !background) {
+          setError(err?.response?.data?.detail || err?.message || 'Failed to load User 360° telemetry.');
+        }
+      } finally {
+        inFlightRef.current = false;
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [activeTab, onlineOnly, overview, regionFilter, searchQuery, users.length]
+  );
 
   useEffect(() => {
-    loadTab();
-  }, [loadTab]);
+    void loadTab(false);
+  }, [activeTab, onlineOnly, regionFilter, searchQuery]);
 
-  // Live visibility-aware 10s polling (pauses automatically in background tabs)
+  // Live visibility-aware 3s polling (pauses automatically in background tabs, skips overlapping requests)
   useEffect(() => {
     if (activeTab !== 'command-center' && activeTab !== 'users-360') return;
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
-        void loadTab();
+        void loadTab(true);
       }
-    }, 10_000);
+    }, 3_000);
     return () => window.clearInterval(intervalId);
   }, [activeTab, loadTab]);
+
+  useEffect(() => {
+    if (!lastSyncedAt) return;
+    const tickId = window.setInterval(() => setNowTick(Date.now()), 1000);
+    return () => window.clearInterval(tickId);
+  }, [lastSyncedAt]);
+
+  const syncLabel = (() => {
+    if (!lastSyncedAt) return 'Connecting...';
+    const secs = Math.max(0, Math.floor((nowTick - lastSyncedAt) / 1000));
+    return secs <= 1 ? 'Just now' : `Synced ${secs}s ago`;
+  })();
 
   const topTabsChartData = (overview?.top_tabs || []).map((t) => ({
     name: t.subtab_key ? `${t.tab_key}:${t.subtab_key}` : t.tab_key,
@@ -201,13 +239,43 @@ export const User360Console: React.FC<User360ConsoleProps> = ({ darkTheme, activ
 
   return (
     <div className="space-y-5">
-      {/* Clean Page Title & Subtitle */}
-      <div>
-        <h2 className={`text-lg font-bold tracking-tight ${headText}`}>{meta.title}</h2>
-        <p className={`text-xs mt-0.5 ${mutedText}`}>{meta.subtitle}</p>
+      {/* Clean Page Title, Subtitle & Live Sync Pill */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className={`text-lg font-bold tracking-tight ${headText}`}>{meta.title}</h2>
+          <p className={`text-xs mt-0.5 ${mutedText}`}>{meta.subtitle}</p>
+        </div>
+        {(activeTab === 'command-center' || activeTab === 'users-360') && (
+          <div className="flex items-center gap-2 shrink-0">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border tabular-nums ${
+                darkTheme
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+              }`}
+              title="Auto-syncs every 3 seconds while tab is visible"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span>Live • {syncLabel}</span>
+            </span>
+            <button
+              type="button"
+              disabled={refreshing}
+              onClick={() => {
+                playSound('click');
+                void loadTab(false);
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer active:scale-[0.98] disabled:opacity-50 ${subBg}`}
+              title="Refresh now"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </button>
+          </div>
+        )}
       </div>
 
-      {error && <ErrorState title="User 360° Telemetry Error" message={error} onRetry={loadTab} />}
+      {error && <ErrorState title="User 360° Telemetry Error" message={error} onRetry={() => loadTab(false)} />}
       {loading && (activeTab === 'command-center' || activeTab === 'users-360') && <LoadingSkeleton rows={6} />}
 
       {!loading && !error && (
@@ -357,14 +425,16 @@ export const User360Console: React.FC<User360ConsoleProps> = ({ darkTheme, activ
                   <div className="flex items-center gap-2">
                     <span className={`text-xs font-mono ${mutedText}`}>{usersTotal} unique users</span>
                     <button
+                      type="button"
+                      disabled={refreshing}
                       onClick={() => {
                         playSound('click');
-                        loadTab();
+                        void loadTab(false);
                       }}
-                      className={`p-1.5 rounded-lg border cursor-pointer ${subBg}`}
+                      className={`p-1.5 rounded-lg border cursor-pointer disabled:opacity-50 ${subBg}`}
                       title="Reload Users"
                     >
-                      <RefreshCw className="w-3.5 h-3.5" />
+                      <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
                     </button>
                   </div>
                 </div>

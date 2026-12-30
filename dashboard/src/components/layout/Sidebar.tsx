@@ -33,6 +33,7 @@ import {
 import { SubTabType, SectionType } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import type { AdminConsoleTabId } from '../admin/User360Console';
+import { prefetchAdminTab, prefetchBiTab } from '../../utils/prefetchTabs';
 
 interface SidebarProps {
   activeTab: SubTabType;
@@ -292,11 +293,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       key={item.id}
                       data-sound="droplet"
                       title={compact ? item.label : undefined}
+                      onMouseEnter={() => prefetchAdminTab(item.id)}
+                      onFocus={() => prefetchAdminTab(item.id)}
                       onClick={() => {
                         onAdminTabChange?.(item.id);
                         onMobileClose?.();
                       }}
-                      className={`relative w-full flex items-center ${compact ? 'justify-center px-2' : 'gap-2.5 px-3'} py-2.5 rounded-lg text-xs font-medium transition-colors duration-150 ${
+                      className={`relative w-full flex items-center ${compact ? 'justify-center px-2' : 'gap-2.5 px-3'} py-2.5 rounded-lg text-xs font-medium transition-all duration-150 active:scale-[0.98] ${
                         isActive ? 'text-white font-semibold' : 'text-slate-300 hover:text-white hover:bg-[#1C355E]/70'
                       }`}
                     >
@@ -370,11 +373,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <button
                             key={item.id}
                             data-sound="droplet"
+                            onMouseEnter={() => prefetchBiTab(item.id)}
+                            onFocus={() => prefetchBiTab(item.id)}
                             onClick={() => {
                               onTabChange(item.id);
                               onMobileClose?.();
                             }}
-                            className={`relative w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-colors duration-150 block truncate ${
+                            className={`relative w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-all duration-150 active:scale-[0.98] block truncate ${
                               isActive
                                 ? 'text-white font-semibold'
                                 : 'text-slate-300 hover:text-white hover:bg-[#1C355E]/60'

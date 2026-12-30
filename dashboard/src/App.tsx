@@ -13,6 +13,7 @@ import { LoginModal } from './components/auth/LoginModal';
 import { OverviewTab } from './components/tabs/OverviewTab';
 import { useTabTelemetry } from './hooks/useTabTelemetry';
 import type { AdminConsoleTabId } from './components/admin/User360Console';
+import { prefetchHighTrafficTabs } from './utils/prefetchTabs';
 
 // Lazy-loaded inactive tabs & admin console so initial shell loads under 1 second
 const AnnouncementBanner = lazy(() => import('./components/layout/AnnouncementBanner').then((m) => ({ default: m.AnnouncementBanner })));
@@ -67,6 +68,7 @@ const DashboardContent: React.FC = () => {
   // Restore saved default tab preference from MySQL upon authentication
   useEffect(() => {
     if (!isAuthenticated) return;
+    prefetchHighTrafficTabs();
     apiService
       .getUserPreferences()
       .then((prefs) => {

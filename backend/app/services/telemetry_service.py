@@ -42,6 +42,15 @@ def _json_dumps_safe(val: Any) -> Optional[str]:
     return json.dumps(val, default=str, ensure_ascii=False)
 
 
+def _invalidate_admin_overview_cache() -> None:
+    try:
+        from backend.app.api.v1.endpoints.admin_user360 import invalidate_user360_overview_cache
+
+        invalidate_user360_overview_cache()
+    except Exception:
+        pass
+
+
 async def record_sign_in(
     db: AsyncSession,
     user_id: str,
@@ -77,6 +86,7 @@ async def record_sign_in(
                 "user_agent": ua,
             },
         )
+        _invalidate_admin_overview_cache()
         return session_id
     except Exception as exc:
         app_logger.warning("Telemetry record_sign_in skipped (%s): %s", type(exc).__name__, exc)
@@ -122,6 +132,7 @@ async def record_sign_out(
                 ),
                 {"user_id": user_id, "reason": safe_reason},
             )
+        _invalidate_admin_overview_cache()
         return True
     except Exception as exc:
         app_logger.warning("Telemetry record_sign_out skipped (%s): %s", type(exc).__name__, exc)
@@ -170,6 +181,7 @@ async def upsert_tab_open(
                 "dwell_ms": safe_dwell,
             },
         )
+        _invalidate_admin_overview_cache()
         return True
     except Exception as exc:
         app_logger.warning("Telemetry upsert_tab_open skipped (%s): %s", type(exc).__name__, exc)
@@ -257,6 +269,7 @@ async def upsert_dataset_output_snapshot(
                 "chart_payload_json": _json_dumps_safe(chart_payload_json),
             },
         )
+        _invalidate_admin_overview_cache()
         return snapshot_id
     except Exception as exc:
         app_logger.warning("Telemetry upsert_dataset_output_snapshot skipped (%s): %s", type(exc).__name__, exc)
