@@ -45,6 +45,8 @@ import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { useAuth } from '../../context/AuthContext';
 import { useCurrency } from '../../context/CurrencyContext';
+import { ExecutiveBriefingCard } from '../overview/ExecutiveBriefingCard';
+import { QuickStartChecklist } from '../overview/QuickStartChecklist';
 import {
   AreaChart,
   Area,
@@ -83,7 +85,8 @@ const getProductIcon = (index: number) => {
 };
 
 export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavigateTab }) => {
-  const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { isAuthenticated, isLoading: authLoading, tenantId, user } = useAuth();
+  const activeTenantId = user?.tenant_id?.startsWith('WS_') ? user.tenant_id : (tenantId || 'TENANT_DEFAULT');
   const {
     currencyCode,
     exchangeRate,
@@ -548,7 +551,21 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
         </div>
       )}
 
-      {/* Row 1: 4 Compact KPI Cards with Right-Side Mini Sparklines */}
+      {/* Quick-Start Checklist (for new/empty workspaces) & Executive Briefing Card */}
+      <QuickStartChecklist
+        tenantId={activeTenantId}
+        hasData={safeOverview.total_orders > 0}
+        onNavigate={onNavigateTab}
+      />
+
+      <ExecutiveBriefingCard
+        overview={safeOverview}
+        dailyTrends={dailyTrends}
+        countries={countries}
+        onNavigate={onNavigateTab}
+      />
+
+      {/* Row 1: 4 Compact KPI Cards with Live Recharts Mini Sparklines */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
         {/* KPI 1: Net Sales */}
         <AnimatedCard className="p-4 flex items-center justify-between gap-2 min-w-0 overflow-hidden h-full">
@@ -573,21 +590,19 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
               <span className="text-slate-400 font-normal">vs previous period</span>
             </div>
           </div>
-          {/* Mini Sparkline */}
-          <div className="w-20 h-10">
-            <svg viewBox="0 0 80 40" className="w-full h-full overflow-visible">
-              <motion.path
-                d="M0,32 Q15,10 30,22 T60,8 T80,18"
-                fill="none"
-                stroke="#25B8BA"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeDasharray={140}
-                initial={shouldReduceMotion ? false : { strokeDashoffset: 140, opacity: 0.3 }}
-                animate={{ strokeDashoffset: 0, opacity: 1 }}
-                transition={{ duration: 0.9, delay: 0.15, ease: 'easeOut' }}
-              />
-            </svg>
+          {/* Live Recharts Mini Sparkline */}
+          <div className="w-20 h-8 shrink-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={dailyTrends.slice(-20)} margin={{ top: 2, right: 0, left: 0, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="kpiSparkNet" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#25B8BA" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="#25B8BA" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <Area type="monotone" dataKey="net_commercial_revenue" stroke="#25B8BA" strokeWidth={2} fill="url(#kpiSparkNet)" isAnimationActive={!shouldReduceMotion} />
+              </AreaChart>
+            </ResponsiveContainer>
           </div>
         </AnimatedCard>
 
@@ -609,21 +624,19 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
               <span className="text-slate-400 font-normal">vs previous period</span>
             </div>
           </div>
-          {/* Mini Sparkline */}
-          <div className="w-20 h-10">
-            <svg viewBox="0 0 80 40" className="w-full h-full overflow-visible">
-              <motion.path
-                d="M0,28 Q20,35 40,15 T80,8"
-                fill="none"
-                stroke="#2855B8"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeDasharray={140}
-                initial={shouldReduceMotion ? false : { strokeDashoffset: 140, opacity: 0.3 }}
-                animate={{ strokeDashoffset: 0, opacity: 1 }}
-                transition={{ duration: 0.9, delay: 0.22, ease: 'easeOut' }}
-              />
-            </svg>
+          {/* Live Recharts Mini Sparkline */}
+          <div className="w-20 h-8 shrink-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={dailyTrends.slice(-20)} margin={{ top: 2, right: 0, left: 0, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="kpiSparkOrd" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#2855B8" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="#2855B8" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <Area type="monotone" dataKey="total_invoices" stroke="#2855B8" strokeWidth={2} fill="url(#kpiSparkOrd)" isAnimationActive={!shouldReduceMotion} />
+              </AreaChart>
+            </ResponsiveContainer>
           </div>
         </AnimatedCard>
 
@@ -650,21 +663,19 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
               <span className="text-slate-400 font-normal">vs previous period</span>
             </div>
           </div>
-          {/* Mini Sparkline */}
-          <div className="w-20 h-10">
-            <svg viewBox="0 0 80 40" className="w-full h-full overflow-visible">
-              <motion.path
-                d="M0,25 Q25,5 50,30 T80,12"
-                fill="none"
-                stroke="#7657D6"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeDasharray={140}
-                initial={shouldReduceMotion ? false : { strokeDashoffset: 140, opacity: 0.3 }}
-                animate={{ strokeDashoffset: 0, opacity: 1 }}
-                transition={{ duration: 0.9, delay: 0.29, ease: 'easeOut' }}
-              />
-            </svg>
+          {/* Live Recharts Mini Sparkline */}
+          <div className="w-20 h-8 shrink-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={dailyTrends.slice(-20)} margin={{ top: 2, right: 0, left: 0, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="kpiSparkAov" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#7657D6" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="#7657D6" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <Area type="monotone" dataKey="average_order_value" stroke="#7657D6" strokeWidth={2} fill="url(#kpiSparkAov)" isAnimationActive={!shouldReduceMotion} />
+              </AreaChart>
+            </ResponsiveContainer>
           </div>
         </AnimatedCard>
 
@@ -686,21 +697,19 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
               <span className="text-slate-400 font-normal">vs previous period</span>
             </div>
           </div>
-          {/* Mini Sparkline */}
-          <div className="w-20 h-10">
-            <svg viewBox="0 0 80 40" className="w-full h-full overflow-visible">
-              <motion.path
-                d="M0,30 Q20,15 45,22 T80,10"
-                fill="none"
-                stroke="#EF4444"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeDasharray={140}
-                initial={shouldReduceMotion ? false : { strokeDashoffset: 140, opacity: 0.3 }}
-                animate={{ strokeDashoffset: 0, opacity: 1 }}
-                transition={{ duration: 0.9, delay: 0.36, ease: 'easeOut' }}
-              />
-            </svg>
+          {/* Live Recharts Mini Sparkline */}
+          <div className="w-20 h-8 shrink-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={dailyTrends.slice(-20)} margin={{ top: 2, right: 0, left: 0, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="kpiSparkRet" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#EF4444" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="#EF4444" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <Area type="monotone" dataKey="net_commercial_revenue" stroke="#EF4444" strokeWidth={2} fill="url(#kpiSparkRet)" isAnimationActive={!shouldReduceMotion} />
+              </AreaChart>
+            </ResponsiveContainer>
           </div>
         </AnimatedCard>
       </div>
