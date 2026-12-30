@@ -362,7 +362,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
       {/* Top Page Title & Filter Bar matching reference */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900 tracking-tight">
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
             Executive Overview
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -574,9 +574,9 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
               <div className="w-7 h-7 rounded-lg bg-[#EAF8F8] flex items-center justify-center text-[#25B8BA] shrink-0">
                 <DollarSign className="w-4 h-4" />
               </div>
-              <span className="text-xs font-semibold text-slate-600 truncate">Net Sales</span>
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 truncate">Net Sales</span>
             </div>
-            <div className="text-lg lg:text-xl xl:text-[22px] font-extrabold text-slate-900 tracking-tight tabular-nums leading-tight pt-1 truncate">
+            <div className="text-lg lg:text-xl xl:text-[22px] font-extrabold text-slate-900 dark:text-white tracking-tight tabular-nums leading-tight pt-1 truncate">
               <AnimatedCounter
                 value={convertAmount(safeOverview.net_sales)}
                 prefix={`${currencySymbol} `}
@@ -613,9 +613,9 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
               <div className="w-7 h-7 rounded-lg bg-[#EEF2FC] flex items-center justify-center text-[#2855B8] shrink-0">
                 <ShoppingCart className="w-4 h-4" />
               </div>
-              <span className="text-xs font-semibold text-slate-600 truncate">Total Orders</span>
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 truncate">Total Orders</span>
             </div>
-            <div className="text-lg lg:text-xl xl:text-[22px] font-extrabold text-slate-900 tracking-tight tabular-nums leading-tight pt-1 truncate">
+            <div className="text-lg lg:text-xl xl:text-[22px] font-extrabold text-slate-900 dark:text-white tracking-tight tabular-nums leading-tight pt-1 truncate">
               <AnimatedCounter value={safeOverview.total_orders} decimals={0} />
             </div>
             <div className="flex items-center gap-1 text-[11px] font-semibold text-[#10B981]">
@@ -647,9 +647,9 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
               <div className="w-7 h-7 rounded-lg bg-[#F3F0FC] flex items-center justify-center text-[#7657D6] shrink-0">
                 <Tag className="w-4 h-4" />
               </div>
-              <span className="text-xs font-semibold text-slate-600 truncate">Average Order Value</span>
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 truncate">Average Order Value</span>
             </div>
-            <div className="text-lg lg:text-xl xl:text-[22px] font-extrabold text-slate-900 tracking-tight tabular-nums leading-tight pt-1 truncate">
+            <div className="text-lg lg:text-xl xl:text-[22px] font-extrabold text-slate-900 dark:text-white tracking-tight tabular-nums leading-tight pt-1 truncate">
               <AnimatedCounter
                 value={convertAmount(safeOverview.average_order_value)}
                 prefix={`${currencySymbol} `}
@@ -686,9 +686,9 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
               <div className="w-7 h-7 rounded-lg bg-[#FEF2F2] flex items-center justify-center text-[#EF4444] shrink-0">
                 <RotateCcw className="w-4 h-4" />
               </div>
-              <span className="text-xs font-semibold text-slate-600 truncate">Return Rate</span>
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 truncate">Return Rate</span>
             </div>
-            <div className="text-lg lg:text-xl xl:text-[22px] font-extrabold text-slate-900 tracking-tight tabular-nums leading-tight pt-1 truncate">
+            <div className="text-lg lg:text-xl xl:text-[22px] font-extrabold text-slate-900 dark:text-white tracking-tight tabular-nums leading-tight pt-1 truncate">
               <AnimatedCounter value={safeOverview.return_rate_pct} suffix="%" decimals={1} />
             </div>
             <div className="flex items-center gap-1 text-[11px] font-semibold text-[#EF4444]">
