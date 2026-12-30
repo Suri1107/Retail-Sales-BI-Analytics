@@ -12,18 +12,10 @@ import {
   Layers,
   Circle,
   X,
-  KeyRound,
-  Activity,
-  AlertTriangle,
   ArrowLeft,
   Shield,
-  FileBarChart2,
   Gauge,
   BellRing,
-  Sliders,
-  Megaphone,
-  CalendarClock,
-  GitBranch,
 } from 'lucide-react';
 import { SubTabType } from '../../types';
 import { useAuth } from '../../context/AuthContext';
@@ -41,39 +33,62 @@ interface SidebarProps {
   onExitAdmin?: () => void;
 }
 
-const ADMIN_NAV_GROUPS: {
-  group: string;
-  items: { id: AdminConsoleTabId; label: string; icon: React.ComponentType<{ className?: string }> }[];
+const ADMIN_TOP_TABS: {
+  id: string;
+  label: string;
+  defaultTab: AdminConsoleTabId;
+  prefetchTabs: AdminConsoleTabId[];
+  icon: React.ComponentType<{ className?: string }>;
+  matches: (tab: AdminConsoleTabId) => boolean;
 }[] = [
   {
-    group: 'MONITORING',
-    items: [
-      { id: 'command-center', label: 'Command Center', icon: LayoutDashboard },
-      { id: 'users-360', label: 'Users 360°', icon: Users },
-      { id: 'sessions-auth', label: 'Sessions & Auth', icon: KeyRound },
-      { id: 'activity-analytics', label: 'Activity Analytics', icon: Activity },
-      { id: 'api-metrics', label: 'API Metrics', icon: Gauge },
-      { id: 'alerts-center', label: 'Alerts Center', icon: BellRing },
-    ],
+    id: 'command-center',
+    label: 'Command Center',
+    defaultTab: 'command-center',
+    prefetchTabs: ['command-center'],
+    icon: LayoutDashboard,
+    matches: (t) => t === 'command-center',
   },
   {
-    group: 'DATA & OUTPUTS',
-    items: [
-      { id: 'dataset-vault', label: 'Dataset Vault', icon: Database },
-      { id: 'bi-output-replay', label: 'BI Output Replay', icon: FileBarChart2 },
-      { id: 'data-quality-alerts', label: 'Data Quality & Alerts', icon: AlertTriangle },
-      { id: 'data-lineage', label: 'Data Lineage', icon: GitBranch },
-    ],
+    id: 'users-group',
+    label: 'Users & Activity',
+    defaultTab: 'users-360',
+    prefetchTabs: ['users-360', 'sessions-auth', 'activity-analytics'],
+    icon: Users,
+    matches: (t) => t === 'users-360' || t === 'sessions-auth' || t === 'activity-analytics',
   },
   {
-    group: 'GOVERNANCE',
-    items: [
-      { id: 'system-governance', label: 'System & Governance', icon: Shield },
-      { id: 'quotas-access', label: 'Quotas & Access', icon: Sliders },
-      { id: 'announcements', label: 'Announcements', icon: Megaphone },
-      { id: 'scheduled-digests', label: 'Scheduled Digests', icon: CalendarClock },
-      { id: 'platform-modules', label: 'Platform Modules', icon: Layers },
-    ],
+    id: 'datasets-group',
+    label: 'Datasets & Lineage',
+    defaultTab: 'dataset-vault',
+    prefetchTabs: ['dataset-vault', 'bi-output-replay', 'data-lineage'],
+    icon: Database,
+    matches: (t) => t === 'dataset-vault' || t === 'bi-output-replay' || t === 'data-lineage',
+  },
+  {
+    id: 'alerts-group',
+    label: 'Alerts & Quality',
+    defaultTab: 'alerts-center',
+    prefetchTabs: ['alerts-center', 'data-quality-alerts'],
+    icon: BellRing,
+    matches: (t) => t === 'alerts-center' || t === 'data-quality-alerts',
+  },
+  {
+    id: 'access-group',
+    label: 'Access & Quotas',
+    defaultTab: 'system-governance',
+    prefetchTabs: ['system-governance', 'quotas-access'],
+    icon: Shield,
+    matches: (t) => t === 'system-governance' || t === 'quotas-access',
+  },
+  {
+    id: 'system-group',
+    label: 'System & Comms',
+    defaultTab: 'api-metrics',
+    prefetchTabs: ['api-metrics', 'announcements', 'scheduled-digests'],
+    icon: Gauge,
+    matches: (t) =>
+      t === 'api-metrics' || t === 'announcements' || t === 'scheduled-digests' || t === 'platform-modules',
   },
 ];
 
@@ -198,46 +213,44 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Navigation Sections */}
         {isAdminMode ? (
-          <nav className="p-3 space-y-5">
-            {ADMIN_NAV_GROUPS.map((grp) => (
-              <div key={grp.group} className="space-y-1">
-                {!compact && (
-                  <div className="px-3 pb-1 text-[10px] font-bold tracking-widest text-slate-400 uppercase">
-                    {grp.group}
-                  </div>
-                )}
-                {grp.items.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = activeAdminTab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      data-sound="droplet"
-                      title={compact ? item.label : undefined}
-                      onMouseEnter={() => prefetchAdminTab(item.id)}
-                      onFocus={() => prefetchAdminTab(item.id)}
-                      onClick={() => {
-                        onAdminTabChange?.(item.id);
-                        onMobileClose?.();
-                      }}
-                      className={`relative w-full flex items-center ${compact ? 'justify-center px-2' : 'gap-2.5 px-3'} py-2.5 rounded-lg text-xs font-medium transition-all duration-150 active:scale-[0.98] ${
-                        isActive ? 'text-white font-semibold' : 'text-slate-300 hover:text-white hover:bg-[#1C355E]/70'
-                      }`}
-                    >
-                      {isActive && (
-                        <motion.span
-                          layoutId={shouldReduceMotion ? undefined : 'sidebar-admin-active-pill'}
-                          transition={{ type: 'spring', stiffness: 360, damping: 30 }}
-                          className="absolute inset-0 rounded-lg bg-[#2855B8] shadow-sm -z-0"
-                        />
-                      )}
-                      <Icon className="w-4 h-4 relative z-10 flex-shrink-0" />
-                      {!compact && <span className="relative z-10 truncate">{item.label}</span>}
-                    </button>
-                  );
-                })}
+          <nav className="p-3 space-y-1.5">
+            {!compact && (
+              <div className="px-3 pb-1 text-[10px] font-bold tracking-widest text-slate-400 uppercase">
+                ADMIN CONSOLE
               </div>
-            ))}
+            )}
+            {ADMIN_TOP_TABS.map((item) => {
+              const Icon = item.icon;
+              const isActive = item.matches(activeAdminTab);
+              return (
+                <button
+                  key={item.id}
+                  data-sound="droplet"
+                  title={compact ? item.label : undefined}
+                  onMouseEnter={() => item.prefetchTabs.forEach((t) => prefetchAdminTab(t))}
+                  onFocus={() => item.prefetchTabs.forEach((t) => prefetchAdminTab(t))}
+                  onClick={() => {
+                    if (!isActive) {
+                      onAdminTabChange?.(item.defaultTab);
+                    }
+                    onMobileClose?.();
+                  }}
+                  className={`relative w-full flex items-center ${compact ? 'justify-center px-2' : 'gap-3 px-3.5'} py-3 rounded-xl text-xs font-medium transition-all duration-150 active:scale-[0.98] cursor-pointer ${
+                    isActive ? 'text-white font-semibold' : 'text-slate-300 hover:text-white hover:bg-[#1C355E]/70'
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId={shouldReduceMotion ? undefined : 'sidebar-admin-active-pill'}
+                      transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+                      className="absolute inset-0 rounded-xl bg-[#2855B8] shadow-sm -z-0"
+                    />
+                  )}
+                  <Icon className="w-4 h-4 relative z-10 flex-shrink-0" />
+                  {!compact && <span className="relative z-10 truncate">{item.label}</span>}
+                </button>
+              );
+            })}
           </nav>
         ) : (
         <nav className="p-3 space-y-1.5">

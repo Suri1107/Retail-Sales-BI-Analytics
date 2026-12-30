@@ -290,6 +290,10 @@ const DashboardContent: React.FC = () => {
               {isPlatformOwner && showAdminConsole ? (
                 <PlatformAdminDashboard
                   activeAdminTab={activeAdminTab}
+                  onAdminTabChange={(tab) => {
+                    playSound('droplet');
+                    setActiveAdminTab(tab);
+                  }}
                   onExitAdmin={() => setShowAdminConsole(false)}
                 />
               ) : (

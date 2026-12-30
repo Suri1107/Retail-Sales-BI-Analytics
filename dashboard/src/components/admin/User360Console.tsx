@@ -31,6 +31,7 @@ import { AnimatedCounter } from '../common/AnimatedCounter';
 import { AnimatedCard, AnimatedChartContainer } from '../common/MotionPrimitives';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState } from '../common/ErrorState';
+import { prefetchAdminTab } from '../../utils/prefetchTabs';
 
 const User360Drawer = lazy(() => import('./User360Drawer').then((m) => ({ default: m.User360Drawer })));
 const SessionsTab = lazy(() => import('./SessionsTab').then((m) => ({ default: m.SessionsTab })));
@@ -63,6 +64,58 @@ export type User360TabId =
   | 'data-lineage';
 
 export type AdminConsoleTabId = User360TabId | 'platform-modules';
+
+export const ADMIN_SUBTAB_GROUPS: {
+  groupLabel: string;
+  matches: (tab: AdminConsoleTabId) => boolean;
+  items: { id: AdminConsoleTabId; label: string }[];
+}[] = [
+  {
+    groupLabel: 'Users & Activity',
+    matches: (t) => t === 'users-360' || t === 'sessions-auth' || t === 'activity-analytics',
+    items: [
+      { id: 'users-360', label: 'Users 360°' },
+      { id: 'sessions-auth', label: 'Global Sessions' },
+      { id: 'activity-analytics', label: 'Activity & Actions' },
+    ],
+  },
+  {
+    groupLabel: 'Datasets & Lineage',
+    matches: (t) => t === 'dataset-vault' || t === 'bi-output-replay' || t === 'data-lineage',
+    items: [
+      { id: 'dataset-vault', label: 'Dataset Vault' },
+      { id: 'bi-output-replay', label: 'BI Output Replay' },
+      { id: 'data-lineage', label: 'Data Lineage' },
+    ],
+  },
+  {
+    groupLabel: 'Alerts & Quality',
+    matches: (t) => t === 'alerts-center' || t === 'data-quality-alerts',
+    items: [
+      { id: 'alerts-center', label: 'Alerts Center' },
+      { id: 'data-quality-alerts', label: 'Quarantine Watchlist' },
+    ],
+  },
+  {
+    groupLabel: 'Access & Quotas',
+    matches: (t) => t === 'system-governance' || t === 'quotas-access',
+    items: [
+      { id: 'system-governance', label: 'Admin Access & Audit' },
+      { id: 'quotas-access', label: 'User Quotas & Suspend' },
+    ],
+  },
+  {
+    groupLabel: 'System & Comms',
+    matches: (t) =>
+      t === 'api-metrics' || t === 'announcements' || t === 'scheduled-digests' || t === 'platform-modules',
+    items: [
+      { id: 'api-metrics', label: 'API Metrics' },
+      { id: 'announcements', label: 'Announcements' },
+      { id: 'scheduled-digests', label: 'Scheduled Digests' },
+      { id: 'platform-modules', label: 'Legacy Platform Modules' },
+    ],
+  },
+];
 
 const TAB_META: Record<User360TabId, { title: string; subtitle: string }> = {
   'command-center': {
@@ -126,9 +179,10 @@ const TAB_META: Record<User360TabId, { title: string; subtitle: string }> = {
 interface User360ConsoleProps {
   darkTheme: boolean;
   activeTab: User360TabId;
+  onTabChange?: (tab: AdminConsoleTabId) => void;
 }
 
-export const User360Console: React.FC<User360ConsoleProps> = ({ darkTheme, activeTab }) => {
+export const User360Console: React.FC<User360ConsoleProps> = ({ darkTheme, activeTab, onTabChange }) => {
   const { playSound } = useSound();
   const shouldReduceMotion = useReducedMotion();
 
@@ -236,9 +290,45 @@ export const User360Console: React.FC<User360ConsoleProps> = ({ darkTheme, activ
   }));
 
   const meta = TAB_META[activeTab];
+  const activeGroup = ADMIN_SUBTAB_GROUPS.find((g) => g.matches(activeTab));
 
   return (
     <div className="space-y-5">
+      {/* Horizontal Admin Sub-Tab Pill Bar */}
+      {activeGroup && onTabChange && (
+        <div className="flex items-center gap-2 overflow-x-auto flex-wrap">
+          <span className={`text-[11px] font-bold uppercase tracking-wider mr-1 ${mutedText}`}>
+            {activeGroup.groupLabel}
+          </span>
+          <div className={`inline-flex flex-wrap items-center gap-1 p-1 rounded-xl border shadow-xs ${cardBg}`}>
+            {activeGroup.items.map((sub) => {
+              const isSubActive = activeTab === sub.id;
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onMouseEnter={() => prefetchAdminTab(sub.id)}
+                  onFocus={() => prefetchAdminTab(sub.id)}
+                  onClick={() => {
+                    playSound('droplet');
+                    onTabChange(sub.id);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                    isSubActive
+                      ? 'bg-[#2855B8] text-white shadow-xs'
+                      : darkTheme
+                      ? 'text-slate-300 hover:bg-slate-800'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  {sub.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Clean Page Title, Subtitle & Live Sync Pill */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">

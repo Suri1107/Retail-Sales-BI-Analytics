@@ -44,7 +44,7 @@ import { AnimatedCounter } from '../common/AnimatedCounter';
 import { AnimatedCard, AnimatedChartContainer } from '../common/MotionPrimitives';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState } from '../common/ErrorState';
-import { User360Console, AdminConsoleTabId, User360TabId } from '../admin/User360Console';
+import { User360Console, AdminConsoleTabId, User360TabId, ADMIN_SUBTAB_GROUPS } from '../admin/User360Console';
 
 type AdminModuleId =
   | 'overview'
@@ -92,11 +92,13 @@ function exportRowsToCsv(filename: string, rows: Record<string, any>[]) {
 
 interface PlatformAdminDashboardProps {
   activeAdminTab?: AdminConsoleTabId;
+  onAdminTabChange?: (tab: AdminConsoleTabId) => void;
   onExitAdmin?: () => void;
 }
 
 export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
   activeAdminTab = 'command-center',
+  onAdminTabChange,
   onExitAdmin,
 }) => {
   const { user } = useAuth();
@@ -374,9 +376,42 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
           <User360Console
             darkTheme={darkTheme}
             activeTab={(activeAdminTab === 'platform-modules' ? 'command-center' : activeAdminTab) as User360TabId}
+            onTabChange={onAdminTabChange}
           />
         ) : (
         <>
+        {onAdminTabChange && (() => {
+          const sysGroup = ADMIN_SUBTAB_GROUPS.find((g) => g.matches('platform-modules'));
+          if (!sysGroup) return null;
+          return (
+            <div className="flex items-center gap-2 overflow-x-auto flex-wrap">
+              <span className={`text-[11px] font-bold uppercase tracking-wider mr-1 ${mutedText}`}>
+                {sysGroup.groupLabel}
+              </span>
+              <div className={`inline-flex flex-wrap items-center gap-1 p-1 rounded-xl border shadow-xs ${cardBg}`}>
+                {sysGroup.items.map((sub) => (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    onClick={() => {
+                      playSound('droplet');
+                      onAdminTabChange(sub.id);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                      activeAdminTab === sub.id
+                        ? 'bg-[#2855B8] text-white shadow-xs'
+                        : darkTheme
+                        ? 'text-slate-300 hover:bg-slate-800'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    {sub.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
         {/* 8 Module Navigation Bar */}
         <div className={`rounded-xl border p-1.5 flex items-center gap-1 overflow-x-auto ${cardBg}`}>
           {MODULES.map((m) => (
