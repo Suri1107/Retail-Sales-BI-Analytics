@@ -15,7 +15,71 @@ import { LoginModal } from './components/auth/LoginModal';
 import { OverviewTab } from './components/tabs/OverviewTab';
 import { useTabTelemetry } from './hooks/useTabTelemetry';
 import type { AdminConsoleTabId } from './components/admin/User360Console';
-import { prefetchHighTrafficTabs } from './utils/prefetchTabs';
+import { prefetchBiTab, prefetchHighTrafficTabs } from './utils/prefetchTabs';
+
+const BI_SUBTAB_GROUPS: {
+  groupLabel: string;
+  matches: (tab: SubTabType) => boolean;
+  items: { id: SubTabType; label: string }[];
+}[] = [
+  {
+    groupLabel: 'Sales',
+    matches: (t) => t === 'trends' || t === 'sales-orders' || t === 'sales-revenue' || t === 'geography',
+    items: [
+      { id: 'trends', label: 'Trends' },
+      { id: 'sales-orders', label: 'Commercial Orders' },
+      { id: 'sales-revenue', label: 'Revenue Reconciliation' },
+      { id: 'geography', label: 'Geography' },
+    ],
+  },
+  {
+    groupLabel: 'Products',
+    matches: (t) =>
+      t === 'products' || t === 'products-catalog' || t === 'products-inventory' || t === 'ml-recommendations',
+    items: [
+      { id: 'products', label: 'Catalog & Velocity' },
+      { id: 'products-catalog', label: 'Merchandising Catalog' },
+      { id: 'products-inventory', label: 'Velocity Analysis' },
+      { id: 'ml-recommendations', label: 'Recommendations & Bundles' },
+    ],
+  },
+  {
+    groupLabel: 'Customers',
+    matches: (t) =>
+      t === 'customers' || t === 'customers-directory' || t === 'customers-cohorts' || t === 'cancellations',
+    items: [
+      { id: 'customers', label: 'Segments & RFM' },
+      { id: 'customers-directory', label: 'Customer Directory' },
+      { id: 'customers-cohorts', label: 'LTV & Cohorts' },
+      { id: 'cancellations', label: 'Cancellations & Churn' },
+    ],
+  },
+  {
+    groupLabel: 'Growth Lab',
+    matches: (t) =>
+      t === 'growth-lab' || (t.startsWith('ml-') && t !== 'ml-recommendations') || t.startsWith('agent-'),
+    items: [
+      { id: 'growth-lab', label: 'What-If, Bundles & Goals' },
+      { id: 'ml-dashboard', label: 'AI & Forecasts Hub' },
+      { id: 'ml-forecast', label: 'Revenue Forecast' },
+      { id: 'ml-propensity', label: 'Purchase & Churn ML' },
+      { id: 'agent-assistant', label: 'AI BI Agent' },
+      { id: 'agent-anomalies', label: 'Anomaly Detection' },
+    ],
+  },
+  {
+    groupLabel: 'Data & Reports',
+    matches: (t) =>
+      t.startsWith('data-') || t === 'data-quality' || t.startsWith('reports-') || t.startsWith('admin-'),
+    items: [
+      { id: 'data-uploads', label: 'Upload & Process' },
+      { id: 'data-versions', label: 'Active Versions' },
+      { id: 'reports-financial', label: 'Exports & Reports' },
+      { id: 'reports-audit', label: 'Audit & Lineage' },
+      { id: 'data-quality', label: 'Data Quality Audit' },
+    ],
+  },
+];
 
 // Lazy-loaded inactive tabs & admin console so initial shell loads under 1 second
 const AnnouncementBanner = lazy(() => import('./components/layout/AnnouncementBanner').then((m) => ({ default: m.AnnouncementBanner })));
@@ -250,6 +314,38 @@ const DashboardContent: React.FC = () => {
                     <Suspense fallback={null}>
                       <AnnouncementBanner />
                     </Suspense>
+                    {(() => {
+                      const activeGroup = BI_SUBTAB_GROUPS.find((g) => g.matches(activeTab));
+                      if (!activeGroup) return null;
+                      return (
+                        <div className="px-6 pt-4 pb-1 flex items-center gap-2 overflow-x-auto flex-wrap">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">
+                            {activeGroup.groupLabel}
+                          </span>
+                          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-white dark:bg-slate-900 border border-[#E5E9F2] dark:border-slate-800 shadow-xs">
+                            {activeGroup.items.map((sub) => {
+                              const isSubActive = activeTab === sub.id;
+                              return (
+                                <button
+                                  key={sub.id}
+                                  type="button"
+                                  onMouseEnter={() => prefetchBiTab(sub.id)}
+                                  onFocus={() => prefetchBiTab(sub.id)}
+                                  onClick={() => handleTabChange(sub.id)}
+                                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                                    isSubActive
+                                      ? 'bg-[#2855B8] text-white shadow-xs'
+                                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                  }`}
+                                >
+                                  {sub.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })()}
                     {renderActiveTab()}
                   </motion.div>
                 </AnimatePresence>

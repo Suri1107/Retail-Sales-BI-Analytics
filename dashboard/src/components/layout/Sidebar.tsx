@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   LayoutDashboard,
@@ -6,12 +6,7 @@ import {
   Package,
   Users,
   Database,
-  FileText,
-  Settings,
   Sparkles,
-  Bot,
-  ChevronDown,
-  ChevronRight,
   ChevronsLeft,
   ChevronsRight,
   Layers,
@@ -30,7 +25,7 @@ import {
   CalendarClock,
   GitBranch,
 } from 'lucide-react';
-import { SubTabType, SectionType } from '../../types';
+import { SubTabType } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import type { AdminConsoleTabId } from '../admin/User360Console';
 import { prefetchAdminTab, prefetchBiTab } from '../../utils/prefetchTabs';
@@ -82,112 +77,65 @@ const ADMIN_NAV_GROUPS: {
   },
 ];
 
-interface NavSection {
-  id: SectionType;
+const BI_TOP_TABS: {
+  id: string;
   label: string;
-  icon: React.ElementType;
-  items: {
-    id: SubTabType;
-    label: string;
-  }[];
-}
-
-const navSections: NavSection[] = [
+  defaultTab: SubTabType;
+  prefetchTabs: SubTabType[];
+  icon: React.ComponentType<{ className?: string }>;
+  matches: (tab: SubTabType) => boolean;
+}[] = [
   {
-    id: 'dashboard',
-    label: 'Dashboard',
+    id: 'overview',
+    label: 'Overview',
+    defaultTab: 'overview',
+    prefetchTabs: ['overview'],
     icon: LayoutDashboard,
-    items: [
-      { id: 'overview', label: 'Executive Overview' },
-      { id: 'trends', label: 'Sales Trends' },
-      { id: 'products', label: 'Product Velocity' },
-      { id: 'customers', label: 'Customer RFM' },
-      { id: 'geography', label: 'Geography' },
-      { id: 'cancellations', label: 'Cancellations & Churn' },
-      { id: 'data-quality', label: 'Data Quality Audit' },
-      { id: 'growth-lab', label: 'Growth Lab' },
-    ],
+    matches: (t) => t === 'overview',
   },
   {
-    id: 'sales',
+    id: 'sales-group',
     label: 'Sales',
+    defaultTab: 'trends',
+    prefetchTabs: ['trends', 'sales-orders', 'geography'],
     icon: ShoppingCart,
-    items: [
-      { id: 'sales-orders', label: 'Commercial Orders' },
-      { id: 'sales-revenue', label: 'Revenue Reconciliation' },
-    ],
+    matches: (t) => t === 'trends' || t === 'sales-orders' || t === 'sales-revenue' || t === 'geography',
   },
   {
-    id: 'products',
+    id: 'products-group',
     label: 'Products',
+    defaultTab: 'products',
+    prefetchTabs: ['products', 'products-catalog', 'ml-recommendations'],
     icon: Package,
-    items: [
-      { id: 'products-catalog', label: 'Merchandising Catalog' },
-      { id: 'products-inventory', label: 'Velocity Analysis' },
-    ],
+    matches: (t) =>
+      t === 'products' || t === 'products-catalog' || t === 'products-inventory' || t === 'ml-recommendations',
   },
   {
-    id: 'customers',
+    id: 'customers-group',
     label: 'Customers',
+    defaultTab: 'customers',
+    prefetchTabs: ['customers', 'customers-directory', 'cancellations'],
     icon: Users,
-    items: [
-      { id: 'customers-directory', label: 'Customer Directory' },
-      { id: 'customers-cohorts', label: 'LTV & Cohort Retention' },
-    ],
+    matches: (t) =>
+      t === 'customers' || t === 'customers-directory' || t === 'customers-cohorts' || t === 'cancellations',
   },
   {
-    id: 'data-management',
-    label: 'Data Management',
-    icon: Database,
-    items: [
-      { id: 'data-uploads', label: 'Dataset Uploads' },
-      { id: 'data-versions', label: 'Active Versions & Manifest' },
-    ],
-  },
-  {
-    id: 'reports',
-    label: 'Reports',
-    icon: FileText,
-    items: [
-      { id: 'reports-financial', label: 'Financial Statements' },
-      { id: 'reports-audit', label: 'Audit Trail & Lineage' },
-    ],
-  },
-  {
-    id: 'machine-learning',
-    label: 'Predictive Intelligence',
+    id: 'growth-lab',
+    label: 'Growth Lab',
+    defaultTab: 'growth-lab',
+    prefetchTabs: ['growth-lab', 'ml-dashboard', 'agent-assistant'],
     icon: Sparkles,
-    items: [
-      { id: 'ml-dashboard', label: 'ML Analytics Hub' },
-      { id: 'ml-forecast', label: 'Revenue Forecast' },
-      { id: 'ml-segmentation', label: 'RFM Segmentation' },
-      { id: 'ml-propensity', label: 'Purchase & Churn' },
-      { id: 'ml-recommendations', label: 'Recommendations' },
-      { id: 'ml-registry', label: 'Models & History' },
-    ],
+    matches: (t) =>
+      t === 'growth-lab' || (t.startsWith('ml-') && t !== 'ml-recommendations') || t.startsWith('agent-'),
   },
   {
-    id: 'agentic-ai',
-    label: 'Agentic AI',
-    icon: Bot,
-    items: [
-      { id: 'agent-assistant', label: 'AI BI Assistant' },
-      { id: 'agent-anomalies', label: 'Anomaly Detection' },
-      { id: 'agent-recommendations', label: 'AI Recommendations' },
-      { id: 'agent-workflows', label: 'Workflow & Approvals' },
-      { id: 'agent-history', label: 'Execution History' },
-    ],
-  },
-  {
-    id: 'administration',
-    label: 'Administration',
-    icon: Settings,
-    items: [
-      { id: 'admin-tenants', label: 'Tenant Directory' },
-      { id: 'admin-security', label: 'Access Control (RBAC)' },
-      { id: 'admin-activity', label: 'Activity & Logins' },
-      { id: 'admin-settings', label: 'Users & Settings' },
-    ],
+    id: 'data-group',
+    label: 'Data & Reports',
+    defaultTab: 'data-uploads',
+    prefetchTabs: ['data-uploads', 'reports-financial', 'data-quality'],
+    icon: Database,
+    matches: (t) =>
+      t.startsWith('data-') || t === 'data-quality' || t.startsWith('reports-') || t.startsWith('admin-'),
   },
 ];
 
@@ -205,34 +153,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const displayTenantId = user?.tenant_id?.startsWith('WS_') ? user.tenant_id : (tenantId || 'TENANT_DEFAULT');
   const shouldReduceMotion = useReducedMotion();
   const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
-  
-  // Track open sections: Dashboard open by default
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
-    dashboard: true,
-    sales: false,
-    products: false,
-    customers: false,
-    'data-management': false,
-    reports: false,
-    'machine-learning': false,
-    'agentic-ai': false,
-    administration: false,
-  });
-
-  // Automatically expand the section holding an externally selected activeTab
-  useEffect(() => {
-    const parent = navSections.find((sec) => sec.items.some((item) => item.id === activeTab));
-    if (parent && !openSections[parent.id]) {
-      setOpenSections((prev) => ({ ...prev, [parent.id]: true }));
-    }
-  }, [activeTab]);
-
-  const toggleSection = (sectionId: string) => {
-    setOpenSections((prev) => ({
-      ...prev,
-      [sectionId]: !prev[sectionId],
-    }));
-  };
 
   const renderNavBody = (compact: boolean) => (
     <>
@@ -320,87 +240,45 @@ export const Sidebar: React.FC<SidebarProps> = ({
             ))}
           </nav>
         ) : (
-        <nav className="p-3 space-y-1">
-          {navSections.map((section) => {
-            const Icon = section.icon;
-            const isOpen = openSections[section.id];
-            const hasActiveChild = section.items.some((item) => item.id === activeTab);
+        <nav className="p-3 space-y-1.5">
+          {!compact && (
+            <div className="px-3 pb-1 text-[10px] font-bold tracking-widest text-slate-400 uppercase">
+              ANALYTICS WORKSPACE
+            </div>
+          )}
+          {BI_TOP_TABS.map((item) => {
+            const Icon = item.icon;
+            const isActive = item.matches(activeTab);
 
             return (
-              <div key={section.id} className="space-y-0.5">
-                {/* Section Header Button */}
-                <button
-                  onClick={() => {
-                    if (compact) {
-                      setIsCollapsed(false);
-                      setOpenSections((prev) => ({ ...prev, [section.id]: true }));
-                    } else {
-                      toggleSection(section.id);
-                    }
-                  }}
-                  title={compact ? section.label : undefined}
-                  className={`w-full flex items-center ${compact ? 'justify-center px-2' : 'justify-between px-3'} py-2.5 rounded-lg text-xs font-semibold transition-all duration-150 ${
-                    hasActiveChild && (!isOpen || compact)
-                      ? 'text-white bg-[#1C355E]'
-                      : 'text-slate-300 hover:text-white hover:bg-[#1C355E]/70'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Icon className="w-4 h-4 text-slate-300 flex-shrink-0" />
-                    {!compact && <span>{section.label}</span>}
-                  </div>
-                  {!compact &&
-                    (isOpen ? (
-                      <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-                    ) : (
-                      <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                    ))}
-                </button>
-
-                {/* Subitems List */}
-                <AnimatePresence initial={false}>
-                  {!compact && isOpen && (
-                    <motion.div
-                      initial={shouldReduceMotion ? false : { opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={shouldReduceMotion ? undefined : { opacity: 0, height: 0 }}
-                      transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                      className="overflow-hidden pl-4 pr-1 py-1 space-y-1"
-                    >
-                      {section.items.map((item) => {
-                        const isActive = activeTab === item.id;
-
-                        return (
-                          <button
-                            key={item.id}
-                            data-sound="droplet"
-                            onMouseEnter={() => prefetchBiTab(item.id)}
-                            onFocus={() => prefetchBiTab(item.id)}
-                            onClick={() => {
-                              onTabChange(item.id);
-                              onMobileClose?.();
-                            }}
-                            className={`relative w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-all duration-150 active:scale-[0.98] block truncate ${
-                              isActive
-                                ? 'text-white font-semibold'
-                                : 'text-slate-300 hover:text-white hover:bg-[#1C355E]/60'
-                            }`}
-                          >
-                            {isActive && (
-                              <motion.span
-                                layoutId={shouldReduceMotion ? undefined : 'sidebar-active-pill'}
-                                transition={{ type: 'spring', stiffness: 360, damping: 30 }}
-                                className="absolute inset-0 rounded-lg bg-[#2855B8] shadow-sm -z-0"
-                              />
-                            )}
-                            <span className="relative z-10">{item.label}</span>
-                          </button>
-                        );
-                      })}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
+              <button
+                key={item.id}
+                data-sound="droplet"
+                title={compact ? item.label : undefined}
+                onMouseEnter={() => item.prefetchTabs.forEach((t) => prefetchBiTab(t))}
+                onFocus={() => item.prefetchTabs.forEach((t) => prefetchBiTab(t))}
+                onClick={() => {
+                  if (!isActive) {
+                    onTabChange(item.defaultTab);
+                  }
+                  onMobileClose?.();
+                }}
+                className={`relative w-full flex items-center ${compact ? 'justify-center px-2' : 'gap-3 px-3.5'} py-3 rounded-xl text-xs font-medium transition-all duration-150 active:scale-[0.98] cursor-pointer ${
+                  isActive
+                    ? 'text-white font-semibold'
+                    : 'text-slate-300 hover:text-white hover:bg-[#1C355E]/70'
+                }`}
+              >
+                {isActive && (
+                  <motion.span
+                    layoutId={shouldReduceMotion ? undefined : 'sidebar-active-pill'}
+                    transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+                    className="absolute inset-0 rounded-xl bg-[#2855B8] shadow-sm -z-0"
+                  />
+                )}
+                <Icon className="w-4 h-4 relative z-10 flex-shrink-0" />
+                {!compact && <span className="relative z-10 truncate">{item.label}</span>}
+              </button>
             );
           })}
         </nav>
