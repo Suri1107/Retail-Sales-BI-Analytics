@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { useChartAnimationProps } from '../../utils/chartAnimation';
 import {
   Brain,
   TrendingUp,
@@ -84,6 +85,7 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
     formatCompactCurrency,
   } = useCurrency();
   const shouldReduceMotion = useReducedMotion();
+  const chartAnim = useChartAnimationProps();
   const canTrainModels =
     user?.role === 'ADMIN' ||
     user?.role === 'TENANT_ADMIN' ||
@@ -533,10 +535,7 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
                         stroke="#94A3B8"
                         strokeDasharray="2 2"
                         fill="none"
-                        isAnimationActive={!shouldReduceMotion}
-                        animationBegin={0}
-                        animationDuration={900}
-                        animationEasing="ease-out"
+                        {...chartAnim}
                       />
                       <Area
                         type="monotone"
@@ -544,10 +543,7 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
                         stroke="#94A3B8"
                         strokeDasharray="2 2"
                         fill="none"
-                        isAnimationActive={!shouldReduceMotion}
-                        animationBegin={180}
-                        animationDuration={900}
-                        animationEasing="ease-out"
+                        {...chartAnim}
                       />
                       <Area
                         type="monotone"
@@ -556,10 +552,7 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
                         strokeWidth={2.5}
                         fill="url(#predictedRevGrad)"
                         activeDot={{ r: 6, fill: '#2855B8', stroke: '#FFFFFF', strokeWidth: 2 }}
-                        isAnimationActive={!shouldReduceMotion}
-                        animationBegin={320}
-                        animationDuration={1100}
-                        animationEasing="ease-out"
+                        {...chartAnim}
                       />
                     </AreaChart>
                   </ResponsiveContainer>
@@ -596,10 +589,7 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
                           outerRadius={80}
                           paddingAngle={3}
                           dataKey="value"
-                          isAnimationActive={!shouldReduceMotion}
-                          animationBegin={180}
-                          animationDuration={1000}
-                          animationEasing="ease-out"
+                          {...chartAnim}
                         >
                           {segmentPieData.map((entry, index) => (
                             <Cell key={`cell-${index}`} fill={entry.color} />
@@ -736,10 +726,7 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
                       stroke="#94A3B8"
                       strokeDasharray="3 3"
                       fill="url(#ciBand)"
-                      isAnimationActive={!shouldReduceMotion}
-                      animationBegin={0}
-                      animationDuration={950}
-                      animationEasing="ease-out"
+                      {...chartAnim}
                     />
                     <Area
                       name="Lower 95% CI"
@@ -748,10 +735,7 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
                       stroke="#CBD5E1"
                       strokeDasharray="3 3"
                       fill="none"
-                      isAnimationActive={!shouldReduceMotion}
-                      animationBegin={180}
-                      animationDuration={950}
-                      animationEasing="ease-out"
+                      {...chartAnim}
                     />
                     <Area
                       name="Projected Revenue"
@@ -761,10 +745,7 @@ export const MachineLearningViews: React.FC<MachineLearningViewsProps> = ({ view
                       strokeWidth={3}
                       fill="url(#forecastArea)"
                       activeDot={{ r: 6, fill: '#2855B8', stroke: '#FFFFFF', strokeWidth: 2 }}
-                      isAnimationActive={!shouldReduceMotion}
-                      animationBegin={340}
-                      animationDuration={1150}
-                      animationEasing="ease-out"
+                      {...chartAnim}
                     />
                   </AreaChart>
                 </ResponsiveContainer>

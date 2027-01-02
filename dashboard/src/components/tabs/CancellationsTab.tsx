@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { useReducedMotion } from 'framer-motion';
 import {
   RotateCcw,
   FileText,
   AlertTriangle,
 } from 'lucide-react';
+import { useChartAnimationProps } from '../../utils/chartAnimation';
 import { CancellationChurnMetric } from '../../types';
 import { apiService } from '../../services/api';
 import { AnimatedCounter } from '../common/AnimatedCounter';
@@ -31,7 +31,7 @@ interface CancellationsTabProps {
 export const CancellationsTab: React.FC<CancellationsTabProps> = ({ refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const { currencySymbol, locale, countryConfig, convertAmount, formatCurrency, formatCompactCurrency } = useCurrency();
-  const shouldReduceMotion = useReducedMotion();
+  const chartAnim = useChartAnimationProps();
   const [data, setData] = useState<CancellationChurnMetric[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -228,10 +228,7 @@ export const CancellationsTab: React.FC<CancellationsTabProps> = ({ refreshTrigg
                   name={`Refund Value (${currencySymbol})`}
                   fill="#EF4444"
                   radius={[5, 5, 0, 0]}
-                  isAnimationActive={!shouldReduceMotion}
-                  animationBegin={140}
-                  animationDuration={950}
-                  animationEasing="ease-out"
+                  {...chartAnim}
                 />
               </BarChart>
             </ResponsiveContainer>

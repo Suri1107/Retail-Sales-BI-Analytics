@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useReducedMotion } from 'framer-motion';
 import { Package, Gauge, Search, ArrowUpDown, TrendingUp, X } from 'lucide-react';
+import { useChartAnimationProps } from '../../utils/chartAnimation';
 import {
   BarChart,
   Bar,
@@ -39,7 +39,7 @@ export const ProductViews: React.FC<ProductViewsProps> = ({ viewType, refreshTri
     formatCurrency,
     formatCompactCurrency,
   } = useCurrency();
-  const shouldReduceMotion = useReducedMotion();
+  const chartAnim = useChartAnimationProps();
 
   const [products, setProducts] = useState<ProductPerformanceMetric[]>([]);
   const [dailyTrends, setDailyTrends] = useState<DailySalesMetric[]>([]);
@@ -326,7 +326,7 @@ export const ProductViews: React.FC<ProductViewsProps> = ({ viewType, refreshTri
                       formatter={(val: any) => [formatCurrency(Number(val)), 'Net Revenue']}
                       contentStyle={{ backgroundColor: '#fff', border: '1px solid #E2E8F0', borderRadius: '10px' }}
                     />
-                    <Bar dataKey="net_revenue" radius={[0, 5, 5, 0]} isAnimationActive={!shouldReduceMotion}>
+                    <Bar dataKey="net_revenue" radius={[0, 5, 5, 0]} {...chartAnim}>
                       {top10Catalog.map((_e, idx) => (
                         <Cell key={idx} fill={idx < 3 ? '#2855B8' : idx < 6 ? '#25B8BA' : '#94A3B8'} />
                       ))}
@@ -540,7 +540,7 @@ export const ProductViews: React.FC<ProductViewsProps> = ({ viewType, refreshTri
                       stroke="#25B8BA"
                       strokeWidth={2}
                       fill="url(#velGrad)"
-                      isAnimationActive={!shouldReduceMotion}
+                      {...chartAnim}
                     />
                   </AreaChart>
                 </ResponsiveContainer>

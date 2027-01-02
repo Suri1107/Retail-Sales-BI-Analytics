@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useReducedMotion } from 'framer-motion';
 import {
   ShoppingCart,
   DollarSign,
@@ -30,6 +29,7 @@ import { ErrorState, EmptyState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { useAuth } from '../../context/AuthContext';
 import { useCurrency } from '../../context/CurrencyContext';
+import { useChartAnimationProps } from '../../utils/chartAnimation';
 
 interface SalesViewsProps {
   viewType: 'sales-orders' | 'sales-revenue';
@@ -46,7 +46,7 @@ export const SalesViews: React.FC<SalesViewsProps> = ({ viewType, refreshTrigger
     formatCurrency,
     formatCompactCurrency,
   } = useCurrency();
-  const shouldReduceMotion = useReducedMotion();
+  const chartAnim = useChartAnimationProps();
 
   const [dailyData, setDailyData] = useState<DailySalesMetric[]>([]);
   const [monthlyData, setMonthlyData] = useState<MonthlySalesMetric[]>([]);
@@ -298,8 +298,7 @@ export const SalesViews: React.FC<SalesViewsProps> = ({ viewType, refreshTrigger
                       stroke="#2855B8"
                       strokeWidth={2}
                       fill="url(#ordersGrad)"
-                      isAnimationActive={!shouldReduceMotion}
-                      animationDuration={900}
+                      {...chartAnim}
                     />
                   </AreaChart>
                 </ResponsiveContainer>
@@ -478,8 +477,7 @@ export const SalesViews: React.FC<SalesViewsProps> = ({ viewType, refreshTrigger
                         dataKey="value"
                         stackId="wf"
                         radius={[5, 5, 0, 0]}
-                        isAnimationActive={!shouldReduceMotion}
-                        animationDuration={850}
+                        {...chartAnim}
                       >
                         {waterfallData.map((entry) => (
                           <Cell key={entry.stage} fill={entry.fill} />
@@ -514,9 +512,9 @@ export const SalesViews: React.FC<SalesViewsProps> = ({ viewType, refreshTrigger
                         contentStyle={{ backgroundColor: '#fff', border: '1px solid #E2E8F0', borderRadius: '10px' }}
                       />
                       <Legend />
-                      <Bar dataKey="gross_commercial_revenue" name="Gross Billing" fill="#2855B8" radius={[3, 3, 0, 0]} isAnimationActive={!shouldReduceMotion} />
-                      <Bar dataKey="credit_note_refunds" name="Refunds" fill="#EF4444" radius={[3, 3, 0, 0]} isAnimationActive={!shouldReduceMotion} />
-                      <Bar dataKey="net_commercial_revenue" name="Net Revenue" fill="#10B981" radius={[3, 3, 0, 0]} isAnimationActive={!shouldReduceMotion} />
+                      <Bar dataKey="gross_commercial_revenue" name="Gross Billing" fill="#2855B8" radius={[3, 3, 0, 0]} {...chartAnim} />
+                      <Bar dataKey="credit_note_refunds" name="Refunds" fill="#EF4444" radius={[3, 3, 0, 0]} {...chartAnim} />
+                      <Bar dataKey="net_commercial_revenue" name="Net Revenue" fill="#10B981" radius={[3, 3, 0, 0]} {...chartAnim} />
                     </BarChart>
                   </ResponsiveContainer>
                 </AnimatedChartContainer>

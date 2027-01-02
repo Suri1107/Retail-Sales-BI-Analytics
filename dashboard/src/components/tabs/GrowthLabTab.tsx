@@ -30,6 +30,8 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useSound } from '../../context/SoundContext';
 import { AnimatedPage, AnimatedCard, AnimatedProgressBar } from '../common/MotionPrimitives';
+import { AnimatedCounter } from '../common/AnimatedCounter';
+import { useChartAnimationProps } from '../../utils/chartAnimation';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
@@ -50,6 +52,7 @@ export const GrowthLabTab: React.FC<GrowthLabTabProps> = ({ refreshTrigger }) =>
   const { convertAmount, formatCurrency, formatCompactCurrency, currencySymbol, exchangeRate } = useCurrency();
   const { isDark } = useTheme();
   const { playSound } = useSound();
+  const chartAnim = useChartAnimationProps();
 
   const effectiveTenant = user?.tenant_id?.startsWith('WS_') ? user.tenant_id : (tenantId || 'TENANT_DEFAULT');
   const goalsStorageKey = `retail_bi_goals_${effectiveTenant}`;
@@ -299,7 +302,7 @@ export const GrowthLabTab: React.FC<GrowthLabTabProps> = ({ refreshTrigger }) =>
               Projected Net Revenue
             </span>
             <div className="text-lg lg:text-xl xl:text-[22px] font-extrabold text-slate-900 dark:text-white tabular-nums mt-1.5 truncate">
-              {formatCurrency(simulation.simNet)}
+              <AnimatedCounter value={simulation.simNet} formatter={(v) => formatCurrency(v)} />
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-2 tabular-nums truncate">
               Baseline: {formatCurrency(simulation.baseNet)}
@@ -315,8 +318,11 @@ export const GrowthLabTab: React.FC<GrowthLabTabProps> = ({ refreshTrigger }) =>
                 simulation.uplift >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
               }`}
             >
-              {simulation.uplift >= 0 ? '+' : ''}
-              {formatCurrency(simulation.uplift)}
+              <AnimatedCounter
+                value={simulation.uplift}
+                prefix={simulation.uplift >= 0 ? '+' : ''}
+                formatter={(v) => formatCurrency(v)}
+              />
             </div>
             <div className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 mt-2 flex items-center gap-1 tabular-nums">
               <ArrowUpRight className="w-3.5 h-3.5" />
@@ -329,7 +335,7 @@ export const GrowthLabTab: React.FC<GrowthLabTabProps> = ({ refreshTrigger }) =>
               Projected Avg Order Value
             </span>
             <div className="text-lg lg:text-xl xl:text-[22px] font-extrabold text-[#2855B8] dark:text-blue-400 tabular-nums mt-1.5 truncate">
-              {formatCurrency(simulation.simAov)}
+              <AnimatedCounter value={simulation.simAov} formatter={(v) => formatCurrency(v)} />
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-2 tabular-nums truncate">
               Baseline AOV: {formatCurrency(simulation.baseAov)}
@@ -341,7 +347,7 @@ export const GrowthLabTab: React.FC<GrowthLabTabProps> = ({ refreshTrigger }) =>
               Return &amp; Refund Savings
             </span>
             <div className="text-lg lg:text-xl xl:text-[22px] font-extrabold text-[#7657D6] dark:text-violet-400 tabular-nums mt-1.5 truncate">
-              {formatCurrency(simulation.returnSavings)}
+              <AnimatedCounter value={simulation.returnSavings} formatter={(v) => formatCurrency(v)} />
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-2 tabular-nums">
               Return rate: {simulation.simReturnPct.toFixed(1)}% (was {simulation.baseReturnPct.toFixed(1)}%)
@@ -408,8 +414,8 @@ export const GrowthLabTab: React.FC<GrowthLabTabProps> = ({ refreshTrigger }) =>
                       fontSize: 12,
                     }}
                   />
-                  <Bar dataKey="Baseline" fill="#94A3B8" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="Simulated" fill="#2855B8" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="Baseline" fill="#94A3B8" radius={[6, 6, 0, 0]} {...chartAnim} />
+                  <Bar dataKey="Simulated" fill="#2855B8" radius={[6, 6, 0, 0]} {...chartAnim} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

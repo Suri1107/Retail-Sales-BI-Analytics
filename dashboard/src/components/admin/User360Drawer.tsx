@@ -25,6 +25,7 @@ import { useSound } from '../../context/SoundContext';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState } from '../common/ErrorState';
 import { DatasetOutputViewer } from './DatasetOutputViewer';
+import { useChartAnimationProps } from '../../utils/chartAnimation';
 
 type DrawerSubTab = 'profile' | 'sessions' | 'datasets' | 'outputs' | 'activity';
 
@@ -48,6 +49,7 @@ export const User360Drawer: React.FC<User360DrawerProps> = ({
   darkTheme = false,
 }) => {
   const { playSound } = useSound();
+  const chartAnim = useChartAnimationProps();
   const [subTab, setSubTab] = useState<DrawerSubTab>('profile');
   const [detail, setDetail] = useState<AdminUser360DetailResponse | null>(null);
   const [selectedDatasetVersionId, setSelectedDatasetVersionId] = useState<string>('');
@@ -326,7 +328,7 @@ export const User360Drawer: React.FC<User360DrawerProps> = ({
                             fontSize: 11,
                           }}
                         />
-                        <Bar dataKey="opens" name="Opens" fill="#2855B8" radius={[0, 4, 4, 0]} />
+                        <Bar dataKey="opens" name="Opens" fill="#2855B8" radius={[0, 4, 4, 0]} {...chartAnim} />
                       </BarChart>
                     </ResponsiveContainer>
                   )}

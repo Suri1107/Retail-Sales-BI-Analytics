@@ -13,6 +13,7 @@ import { AdminTabActivityResponse, adminOpsApi, adminUser360Api, UserActionEvent
 import { AnimatedChartContainer } from '../common/MotionPrimitives';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState } from '../common/ErrorState';
+import { useChartAnimationProps } from '../../utils/chartAnimation';
 
 interface ActivityAnalyticsTabProps {
   darkTheme: boolean;
@@ -20,6 +21,7 @@ interface ActivityAnalyticsTabProps {
 }
 
 export const ActivityAnalyticsTab: React.FC<ActivityAnalyticsTabProps> = ({ darkTheme, onSelectUser }) => {
+  const chartAnim = useChartAnimationProps();
   const [data, setData] = useState<AdminTabActivityResponse | null>(null);
   const [recentActions, setRecentActions] = useState<UserActionEventItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -89,7 +91,7 @@ export const ActivityAnalyticsTab: React.FC<ActivityAnalyticsTabProps> = ({ dark
                     fontSize: 12,
                   }}
                 />
-                <Bar dataKey="opens" name="Total Opens" fill="#25B8BA" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="opens" name="Total Opens" fill="#25B8BA" radius={[6, 6, 0, 0]} {...chartAnim} />
               </BarChart>
             </ResponsiveContainer>
           )}

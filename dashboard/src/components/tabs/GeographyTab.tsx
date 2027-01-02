@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { useReducedMotion } from 'framer-motion';
 import {
   Globe,
   MapPin,
   TrendingUp,
 } from 'lucide-react';
+import { useChartAnimationProps } from '../../utils/chartAnimation';
 import { CountryPerformanceMetric } from '../../types';
 import { apiService } from '../../services/api';
 import { AnimatedCounter } from '../common/AnimatedCounter';
@@ -42,7 +42,7 @@ export const GeographyTab: React.FC<GeographyTabProps> = ({ refreshTrigger }) =>
     formatCurrency,
     formatCompactCurrency,
   } = useCurrency();
-  const shouldReduceMotion = useReducedMotion();
+  const chartAnim = useChartAnimationProps();
   const [countries, setCountries] = useState<CountryPerformanceMetric[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -265,10 +265,7 @@ export const GeographyTab: React.FC<GeographyTabProps> = ({ refreshTrigger }) =>
                 <Bar
                   dataKey="net_revenue"
                   radius={[5, 5, 0, 0]}
-                  isAnimationActive={!shouldReduceMotion}
-                  animationBegin={140}
-                  animationDuration={950}
-                  animationEasing="ease-out"
+                  {...chartAnim}
                 >
                   {top10.map((_entry, index) => (
                     <Cell

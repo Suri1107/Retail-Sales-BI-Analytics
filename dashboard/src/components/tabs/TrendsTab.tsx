@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { useReducedMotion } from 'framer-motion';
 import {
   Calendar,
   Activity,
 } from 'lucide-react';
+import { useChartAnimationProps } from '../../utils/chartAnimation';
 import { DailySalesMetric, MonthlySalesMetric } from '../../types';
 import { apiService } from '../../services/api';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
@@ -33,7 +33,7 @@ interface TrendsTabProps {
 export const TrendsTab: React.FC<TrendsTabProps> = ({ refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const { currencySymbol, formatCurrency, formatCompactCurrency } = useCurrency();
-  const shouldReduceMotion = useReducedMotion();
+  const chartAnim = useChartAnimationProps();
   const [viewMode, setViewMode] = useState<'monthly' | 'daily'>('monthly');
   const [dailyData, setDailyData] = useState<DailySalesMetric[]>([]);
   const [monthlyData, setMonthlyData] = useState<MonthlySalesMetric[]>([]);
@@ -182,10 +182,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = ({ refreshTrigger }) => {
                   stroke="#7657D6"
                   strokeWidth={1.75}
                   fillOpacity={0}
-                  isAnimationActive={!shouldReduceMotion}
-                  animationBegin={0}
-                  animationDuration={1000}
-                  animationEasing="ease-out"
+                  {...chartAnim}
                 />
                 <Area
                   type="monotone"
@@ -194,10 +191,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = ({ refreshTrigger }) => {
                   strokeWidth={2.5}
                   fill="url(#netRevGradient)"
                   activeDot={{ r: 6, fill: '#2855B8', stroke: '#FFFFFF', strokeWidth: 2 }}
-                  isAnimationActive={!shouldReduceMotion}
-                  animationBegin={240}
-                  animationDuration={1100}
-                  animationEasing="ease-out"
+                  {...chartAnim}
                 />
               </AreaChart>
             </ResponsiveContainer>
@@ -222,10 +216,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = ({ refreshTrigger }) => {
                     name="Invoices"
                     fill="#2855B8"
                     radius={[4, 4, 0, 0]}
-                    isAnimationActive={!shouldReduceMotion}
-                    animationBegin={140}
-                    animationDuration={950}
-                    animationEasing="ease-out"
+                    {...chartAnim}
                   />
                 </BarChart>
               </ResponsiveContainer>
@@ -251,10 +242,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = ({ refreshTrigger }) => {
                     strokeWidth={2.5}
                     dot={{ r: 3, fill: '#7657D6' }}
                     activeDot={{ r: 6, fill: '#7657D6', stroke: '#FFFFFF', strokeWidth: 2 }}
-                    isAnimationActive={!shouldReduceMotion}
-                    animationBegin={240}
-                    animationDuration={1100}
-                    animationEasing="ease-out"
+                    {...chartAnim}
                   />
                 </LineChart>
               </ResponsiveContainer>

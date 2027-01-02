@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { useReducedMotion } from 'framer-motion';
 import {
   Users,
   UserCheck,
   UserX,
   CreditCard,
 } from 'lucide-react';
+import { useChartAnimationProps } from '../../utils/chartAnimation';
 import { CustomerRFMMetric } from '../../types';
 import { apiService } from '../../services/api';
 import { AnimatedCounter } from '../common/AnimatedCounter';
@@ -31,7 +31,7 @@ interface CustomersTabProps {
 export const CustomersTab: React.FC<CustomersTabProps> = ({ refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const { currencySymbol, locale, countryConfig, convertAmount, formatCurrency } = useCurrency();
-  const shouldReduceMotion = useReducedMotion();
+  const chartAnim = useChartAnimationProps();
   const [customers, setCustomers] = useState<CustomerRFMMetric[]>([]);
   const [repeatOnly, setRepeatOnly] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
@@ -254,10 +254,7 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({ refreshTrigger }) =>
                     outerRadius={85}
                     paddingAngle={4}
                     dataKey="value"
-                    isAnimationActive={!shouldReduceMotion}
-                    animationBegin={140}
-                    animationDuration={1000}
-                    animationEasing="ease-out"
+                    {...chartAnim}
                   >
                     {pieData.map((entry, index) => (
                       <Cell key={`cell-${index}`} fill={entry.color} stroke="#FFFFFF" strokeWidth={2} />

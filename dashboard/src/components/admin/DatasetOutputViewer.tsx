@@ -17,6 +17,8 @@ import {
 } from '../../api/adminUser360';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState } from '../common/ErrorState';
+import { AnimatedCounter } from '../common/AnimatedCounter';
+import { useChartAnimationProps } from '../../utils/chartAnimation';
 
 interface DatasetOutputViewerProps {
   userId: string;
@@ -29,6 +31,7 @@ export const DatasetOutputViewer: React.FC<DatasetOutputViewerProps> = ({
   datasetVersionId,
   darkTheme = false,
 }) => {
+  const chartAnim = useChartAnimationProps();
   const [snapshot, setSnapshot] = useState<AdminDatasetOutputSnapshotResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -97,22 +100,34 @@ export const DatasetOutputViewer: React.FC<DatasetOutputViewerProps> = ({
         {[
           {
             label: 'Revenue (GBP)',
-            val: `£${revGbp.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+            num: revGbp,
+            prefix: '£',
+            decimals: 2,
+            title: `£${revGbp.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
             icon: <PoundSterling className="w-3.5 h-3.5 text-emerald-500 shrink-0" />,
           },
           {
             label: 'Total Orders',
-            val: totalOrders.toLocaleString(),
+            num: totalOrders,
+            prefix: '',
+            decimals: 0,
+            title: totalOrders.toLocaleString(),
             icon: <ShoppingCart className="w-3.5 h-3.5 text-[#2855B8] shrink-0" />,
           },
           {
             label: 'Customers',
-            val: totalCustomers.toLocaleString(),
+            num: totalCustomers,
+            prefix: '',
+            decimals: 0,
+            title: totalCustomers.toLocaleString(),
             icon: <Users className="w-3.5 h-3.5 text-cyan-500 shrink-0" />,
           },
           {
             label: 'Avg Order Value',
-            val: `£${avgOrderVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+            num: avgOrderVal,
+            prefix: '£',
+            decimals: 2,
+            title: `£${avgOrderVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
             icon: <PoundSterling className="w-3.5 h-3.5 text-violet-500 shrink-0" />,
           },
         ].map((item, idx) => (
@@ -121,7 +136,9 @@ export const DatasetOutputViewer: React.FC<DatasetOutputViewerProps> = ({
               <span className={`text-[10px] font-semibold uppercase tracking-wider truncate ${mutedText}`}>{item.label}</span>
               {item.icon}
             </div>
-            <div className={`text-sm xl:text-base font-bold mt-1.5 font-mono tabular-nums truncate ${headText}`} title={item.val}>{item.val}</div>
+            <div className={`text-sm xl:text-base font-bold mt-1.5 font-mono tabular-nums truncate ${headText}`} title={item.title}>
+              <AnimatedCounter value={item.num} prefix={item.prefix} decimals={item.decimals} />
+            </div>
           </div>
         ))}
 
@@ -137,19 +154,19 @@ export const DatasetOutputViewer: React.FC<DatasetOutputViewerProps> = ({
             <div className="min-w-0">
               <div className={`text-[9px] uppercase font-semibold ${mutedText}`}>Raw</div>
               <div className={`text-xs font-bold font-mono tabular-nums ${headText}`}>
-                {snapshot.raw_row_count.toLocaleString()}
+                <AnimatedCounter value={snapshot.raw_row_count} />
               </div>
             </div>
             <div className="min-w-0">
               <div className={`text-[9px] uppercase font-semibold ${mutedText}`}>Silver</div>
               <div className="text-xs font-bold font-mono tabular-nums text-emerald-500">
-                {snapshot.silver_row_count.toLocaleString()}
+                <AnimatedCounter value={snapshot.silver_row_count} />
               </div>
             </div>
             <div className="min-w-0">
               <div className={`text-[9px] uppercase font-semibold ${mutedText}`}>Quar.</div>
               <div className="text-xs font-bold font-mono tabular-nums text-amber-500">
-                {snapshot.quarantine_row_count.toLocaleString()}
+                <AnimatedCounter value={snapshot.quarantine_row_count} />
               </div>
             </div>
           </div>
@@ -177,7 +194,7 @@ export const DatasetOutputViewer: React.FC<DatasetOutputViewerProps> = ({
                       fontSize: 11,
                     }}
                   />
-                  <Area type="monotone" dataKey="net_revenue" name="Net Revenue (£)" stroke="#2855B8" fill="#2855B8" fillOpacity={0.18} />
+                  <Area type="monotone" dataKey="net_revenue" name="Net Revenue (£)" stroke="#2855B8" fill="#2855B8" fillOpacity={0.18} {...chartAnim} />
                 </AreaChart>
               </ResponsiveContainer>
             )}
@@ -203,7 +220,7 @@ export const DatasetOutputViewer: React.FC<DatasetOutputViewerProps> = ({
                       fontSize: 11,
                     }}
                   />
-                  <Bar dataKey="orders" name="Orders" fill="#25B8BA" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="orders" name="Orders" fill="#25B8BA" radius={[4, 4, 0, 0]} {...chartAnim} />
                 </BarChart>
               </ResponsiveContainer>
             )}

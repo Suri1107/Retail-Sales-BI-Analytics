@@ -12,6 +12,7 @@ import {
 import { adminOpsApi, FailoverSensorItem } from '../../api/adminUser360';
 import { useTheme } from '../../context/ThemeContext';
 import { useSound } from '../../context/SoundContext';
+import { AnimatedCounter } from '../common/AnimatedCounter';
 
 interface LiveSensorsPanelProps {
   darkTheme?: boolean;
@@ -138,10 +139,7 @@ export const LiveSensorsPanel: React.FC<LiveSensorsPanelProps> = ({ darkTheme })
           const badge = sourceBadge(s.active_source);
           const BadgeIcon = badge.Icon;
           const isSimulating = simTarget === s.sensor_id || simTarget === 'all';
-          const displayVal =
-            s.value !== null && Number.isFinite(s.value)
-              ? `${s.value.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${s.unit}`
-              : '—';
+          const hasNumericVal = s.value !== null && Number.isFinite(s.value);
 
           return (
             <div
@@ -165,7 +163,15 @@ export const LiveSensorsPanel: React.FC<LiveSensorsPanelProps> = ({ darkTheme })
                 </div>
 
                 <div className={`text-lg font-extrabold font-mono tabular-nums truncate ${headText}`}>
-                  {displayVal}
+                  {hasNumericVal ? (
+                    <AnimatedCounter
+                      value={s.value as number}
+                      decimals={Number.isInteger(s.value) ? 0 : 2}
+                      suffix={s.unit ? ` ${s.unit}` : ''}
+                    />
+                  ) : (
+                    '—'
+                  )}
                 </div>
 
                 <div className={`text-[10px] space-y-0.5 ${mutedText}`}>

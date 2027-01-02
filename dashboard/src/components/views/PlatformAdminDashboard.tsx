@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { useChartAnimationProps } from '../../utils/chartAnimation';
 import {
   Activity,
   AlertTriangle,
@@ -113,6 +114,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   // Module Data States
+  const chartAnim = useChartAnimationProps();
   const [overview, setOverview] = useState<any>(null);
   const [health, setHealth] = useState<any>(null);
 
@@ -464,9 +466,9 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                               <YAxis fontSize={11} stroke="#94a3b8" />
                               <Tooltip />
                               <Legend />
-                              <Area type="monotone" dataKey="logins" name="Logins" stroke="#2855B8" fill="#2855B8" fillOpacity={0.18} isAnimationActive={!shouldReduceMotion} />
-                              <Area type="monotone" dataKey="users" name="New Users" stroke="#10B981" fill="#10B981" fillOpacity={0.15} isAnimationActive={!shouldReduceMotion} />
-                              <Area type="monotone" dataKey="uploads" name="Uploads" stroke="#7657D6" fill="#7657D6" fillOpacity={0.15} isAnimationActive={!shouldReduceMotion} />
+                              <Area type="monotone" dataKey="logins" name="Logins" stroke="#2855B8" fill="#2855B8" fillOpacity={0.18} {...chartAnim} />
+                              <Area type="monotone" dataKey="users" name="New Users" stroke="#10B981" fill="#10B981" fillOpacity={0.15} {...chartAnim} />
+                              <Area type="monotone" dataKey="uploads" name="Uploads" stroke="#7657D6" fill="#7657D6" fillOpacity={0.15} {...chartAnim} />
                             </AreaChart>
                           </ResponsiveContainer>
                         </AnimatedChartContainer>
@@ -479,7 +481,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                         <AnimatedChartContainer>
                           <ResponsiveContainer width="100%" height="100%">
                             <PieChart>
-                              <Pie data={roleChartData} dataKey="value" nameKey="name" innerRadius={48} outerRadius={78} isAnimationActive={!shouldReduceMotion}>
+                              <Pie data={roleChartData} dataKey="value" nameKey="name" innerRadius={48} outerRadius={78} {...chartAnim}>
                                 {roleChartData.map((_e, i) => (
                                   <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
                                 ))}
@@ -770,7 +772,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                               <XAxis dataKey="period" fontSize={11} stroke="#94a3b8" />
                               <YAxis fontSize={11} stroke="#94a3b8" />
                               <Tooltip />
-                              <Area type="monotone" dataKey="net_revenue" stroke="#2855B8" fill="#2855B8" fillOpacity={0.2} isAnimationActive={!shouldReduceMotion} />
+                              <Area type="monotone" dataKey="net_revenue" stroke="#2855B8" fill="#2855B8" fillOpacity={0.2} {...chartAnim} />
                             </AreaChart>
                           </ResponsiveContainer>
                         </AnimatedChartContainer>
@@ -787,7 +789,7 @@ export const PlatformAdminDashboard: React.FC<PlatformAdminDashboardProps> = ({
                               <XAxis dataKey="country" fontSize={11} stroke="#94a3b8" />
                               <YAxis fontSize={11} stroke="#94a3b8" />
                               <Tooltip />
-                              <Bar dataKey="net_revenue" fill="#25B8BA" radius={[4, 4, 0, 0]} isAnimationActive={!shouldReduceMotion} />
+                              <Bar dataKey="net_revenue" fill="#25B8BA" radius={[4, 4, 0, 0]} {...chartAnim} />
                             </BarChart>
                           </ResponsiveContainer>
                         </AnimatedChartContainer>

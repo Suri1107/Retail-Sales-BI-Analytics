@@ -47,6 +47,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useCurrency } from '../../context/CurrencyContext';
 import { ExecutiveBriefingCard } from '../overview/ExecutiveBriefingCard';
 import { QuickStartChecklist } from '../overview/QuickStartChecklist';
+import { useChartAnimationProps } from '../../utils/chartAnimation';
 import {
   AreaChart,
   Area,
@@ -97,6 +98,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
     formatCurrency,
     formatCompactCurrency,
   } = useCurrency();
+  const chartAnim = useChartAnimationProps();
   const shouldReduceMotion = useReducedMotion();
   const [overview, setOverview] = useState<SalesOverview | null>(null);
   const [dailyTrends, setDailyTrends] = useState<DailySalesMetric[]>([]);
@@ -600,7 +602,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
                     <stop offset="95%" stopColor="#25B8BA" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <Area type="monotone" dataKey="net_commercial_revenue" stroke="#25B8BA" strokeWidth={2} fill="url(#kpiSparkNet)" isAnimationActive={!shouldReduceMotion} />
+                <Area type="monotone" dataKey="net_commercial_revenue" stroke="#25B8BA" strokeWidth={2} fill="url(#kpiSparkNet)" {...chartAnim} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -634,7 +636,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
                     <stop offset="95%" stopColor="#2855B8" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <Area type="monotone" dataKey="total_invoices" stroke="#2855B8" strokeWidth={2} fill="url(#kpiSparkOrd)" isAnimationActive={!shouldReduceMotion} />
+                <Area type="monotone" dataKey="total_invoices" stroke="#2855B8" strokeWidth={2} fill="url(#kpiSparkOrd)" {...chartAnim} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -673,7 +675,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
                     <stop offset="95%" stopColor="#7657D6" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <Area type="monotone" dataKey="average_order_value" stroke="#7657D6" strokeWidth={2} fill="url(#kpiSparkAov)" isAnimationActive={!shouldReduceMotion} />
+                <Area type="monotone" dataKey="average_order_value" stroke="#7657D6" strokeWidth={2} fill="url(#kpiSparkAov)" {...chartAnim} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -707,7 +709,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
                     <stop offset="95%" stopColor="#EF4444" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <Area type="monotone" dataKey="net_commercial_revenue" stroke="#EF4444" strokeWidth={2} fill="url(#kpiSparkRet)" isAnimationActive={!shouldReduceMotion} />
+                <Area type="monotone" dataKey="net_commercial_revenue" stroke="#EF4444" strokeWidth={2} fill="url(#kpiSparkRet)" {...chartAnim} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -805,10 +807,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
                     fill="url(#areaGradient)"
                     dot={{ r: 3, fill: '#2855B8' }}
                     activeDot={{ r: 6, fill: '#2855B8', stroke: '#FFFFFF', strokeWidth: 2 }}
-                    isAnimationActive={!shouldReduceMotion}
-                    animationBegin={0}
-                    animationDuration={1050}
-                    animationEasing="ease-out"
+                    {...chartAnim}
                   />
                   {compareMode === 'previous' && (
                     <Line
@@ -818,10 +817,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
                       strokeWidth={2}
                       strokeDasharray="4 4"
                       dot={false}
-                      isAnimationActive={!shouldReduceMotion}
-                      animationBegin={280}
-                      animationDuration={950}
-                      animationEasing="ease-out"
+                      {...chartAnim}
                     />
                   )}
                 </AreaChart>
@@ -863,10 +859,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshTrigger, onNavi
                       outerRadius={72}
                       paddingAngle={3}
                       dataKey="value"
-                      isAnimationActive={!shouldReduceMotion}
-                      animationBegin={180}
-                      animationDuration={1000}
-                      animationEasing="ease-out"
+                      {...chartAnim}
                     >
                       {categoryData.map((entry, index) => (
                         <Cell key={`cell-${index}`} fill={entry.color} stroke="none" />

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { useReducedMotion } from 'framer-motion';
 import { Package, Search, ArrowUpDown, Sparkles, Share2 } from 'lucide-react';
+import { useChartAnimationProps } from '../../utils/chartAnimation';
 import { ProductPerformanceMetric, ProductAffinityMetric } from '../../types';
 import { apiService } from '../../services/api';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
@@ -28,7 +28,7 @@ interface ProductsTabProps {
 export const ProductsTab: React.FC<ProductsTabProps> = ({ refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const { formatCurrency, formatCompactCurrency } = useCurrency();
-  const shouldReduceMotion = useReducedMotion();
+  const chartAnim = useChartAnimationProps();
   const [products, setProducts] = useState<ProductPerformanceMetric[]>([]);
   const [sortBy, setSortBy] = useState<'net_revenue' | 'total_quantity_sold' | 'average_selling_price'>('net_revenue');
   const [searchQuery, setSearchQuery] = useState('');
@@ -189,10 +189,7 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({ refreshTrigger }) => {
                 <Bar
                   dataKey="netRevenue"
                   radius={[0, 6, 6, 0]}
-                  isAnimationActive={!shouldReduceMotion}
-                  animationBegin={120}
-                  animationDuration={1000}
-                  animationEasing="ease-out"
+                  {...chartAnim}
                 >
                   {top10.map((_entry, index) => (
                     <Cell key={`cell-${index}`} fill={index === 0 ? '#2855B8' : index === 1 ? '#25B8BA' : index === 2 ? '#7657D6' : '#93C5FD'} />

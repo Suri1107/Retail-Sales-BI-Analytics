@@ -14,12 +14,14 @@ import { AnimatedCard, AnimatedChartContainer } from '../common/MotionPrimitives
 import { AnimatedCounter } from '../common/AnimatedCounter';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState } from '../common/ErrorState';
+import { useChartAnimationProps } from '../../utils/chartAnimation';
 
 interface ApiMetricsTabProps {
   darkTheme: boolean;
 }
 
 export const ApiMetricsTab: React.FC<ApiMetricsTabProps> = ({ darkTheme }) => {
+  const chartAnim = useChartAnimationProps();
   const [metrics, setMetrics] = useState<AdminApiMetricItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -125,7 +127,7 @@ export const ApiMetricsTab: React.FC<ApiMetricsTabProps> = ({ darkTheme }) => {
                     fontSize: 12,
                   }}
                 />
-                <Bar dataKey="requests" name="Requests" fill="#2855B8" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="requests" name="Requests" fill="#2855B8" radius={[6, 6, 0, 0]} {...chartAnim} />
               </BarChart>
             </ResponsiveContainer>
           )}

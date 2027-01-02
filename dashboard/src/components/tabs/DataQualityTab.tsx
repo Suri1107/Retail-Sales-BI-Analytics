@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { useReducedMotion } from 'framer-motion';
 import {
   ShieldCheck,
   ShieldAlert,
@@ -8,6 +7,7 @@ import {
   AlertTriangle,
   Search,
 } from 'lucide-react';
+import { useChartAnimationProps } from '../../utils/chartAnimation';
 import { DataQualityMetric, DataQualityExceptionMetric } from '../../types';
 import { apiService } from '../../services/api';
 import { AnimatedCounter } from '../common/AnimatedCounter';
@@ -36,7 +36,7 @@ interface DataQualityTabProps {
 
 export const DataQualityTab: React.FC<DataQualityTabProps> = ({ refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
-  const shouldReduceMotion = useReducedMotion();
+  const chartAnim = useChartAnimationProps();
   const [data, setData] = useState<DataQualityMetric[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -323,10 +323,7 @@ export const DataQualityTab: React.FC<DataQualityTabProps> = ({ refreshTrigger }
                     innerRadius={60}
                     outerRadius={88}
                     paddingAngle={primary.quarantined_records_count > 0 ? 3 : 0}
-                    isAnimationActive={!shouldReduceMotion}
-                    animationBegin={120}
-                    animationDuration={900}
-                    animationEasing="ease-out"
+                    {...chartAnim}
                   >
                     {donutData.map((entry) => (
                       <Cell key={entry.name} fill={entry.fill} />
@@ -406,10 +403,7 @@ export const DataQualityTab: React.FC<DataQualityTabProps> = ({ refreshTrigger }
                     <Bar
                       dataKey="count"
                       radius={[5, 5, 0, 0]}
-                      isAnimationActive={!shouldReduceMotion}
-                      animationBegin={140}
-                      animationDuration={950}
-                      animationEasing="ease-out"
+                      {...chartAnim}
                     >
                       {gatesData.map((entry, index) => (
                         <Cell key={`cell-${index}`} fill={entry.fill} />

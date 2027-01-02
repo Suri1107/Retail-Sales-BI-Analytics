@@ -32,6 +32,7 @@ import { AnimatedCard, AnimatedChartContainer } from '../common/MotionPrimitives
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState } from '../common/ErrorState';
 import { prefetchAdminTab } from '../../utils/prefetchTabs';
+import { useChartAnimationProps } from '../../utils/chartAnimation';
 
 const User360Drawer = lazy(() => import('./User360Drawer').then((m) => ({ default: m.User360Drawer })));
 const SessionsTab = lazy(() => import('./SessionsTab').then((m) => ({ default: m.SessionsTab })));
@@ -185,6 +186,7 @@ interface User360ConsoleProps {
 export const User360Console: React.FC<User360ConsoleProps> = ({ darkTheme, activeTab, onTabChange }) => {
   const { playSound } = useSound();
   const shouldReduceMotion = useReducedMotion();
+  const chartAnim = useChartAnimationProps();
 
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -435,7 +437,7 @@ export const User360Console: React.FC<User360ConsoleProps> = ({ darkTheme, activ
                                 fontSize: 12,
                               }}
                             />
-                            <Bar dataKey="opens" name="Total Opens" fill="#2855B8" radius={[6, 6, 0, 0]} />
+                            <Bar dataKey="opens" name="Total Opens" fill="#2855B8" radius={[6, 6, 0, 0]} {...chartAnim} />
                           </BarChart>
                         </ResponsiveContainer>
                       )}

@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useReducedMotion } from 'framer-motion';
 import {
   ShieldCheck,
   Activity,
@@ -35,6 +34,7 @@ import { AnimatedPage, AnimatedCard, AnimatedChartContainer } from '../common/Mo
 import { ErrorState } from '../common/ErrorState';
 import { AuthRequiredState } from '../common/AuthRequiredState';
 import { useAuth } from '../../context/AuthContext';
+import { useChartAnimationProps } from '../../utils/chartAnimation';
 
 interface AuditLineageViewProps {
   refreshTrigger: number;
@@ -42,7 +42,7 @@ interface AuditLineageViewProps {
 
 export const AuditLineageView: React.FC<AuditLineageViewProps> = ({ refreshTrigger }) => {
   const { isAuthenticated, isLoading: authLoading, tenantId } = useAuth();
-  const shouldReduceMotion = useReducedMotion();
+  const chartAnim = useChartAnimationProps();
 
   const [activities, setActivities] = useState<ActivityLogItem[]>([]);
   const [logins, setLogins] = useState<LoginHistoryItem[]>([]);
@@ -362,7 +362,7 @@ export const AuditLineageView: React.FC<AuditLineageViewProps> = ({ refreshTrigg
                     <XAxis dataKey="action" stroke="#64748B" fontSize={10} tickLine={false} interval={0} angle={-15} textAnchor="end" />
                     <YAxis stroke="#94A3B8" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
                     <Tooltip contentStyle={{ backgroundColor: '#fff', border: '1px solid #E2E8F0', borderRadius: '10px' }} />
-                    <Bar dataKey="count" radius={[4, 4, 0, 0]} isAnimationActive={!shouldReduceMotion}>
+                    <Bar dataKey="count" radius={[4, 4, 0, 0]} {...chartAnim}>
                       {actionDistribution.map((_e, idx) => (
                         <Cell key={idx} fill={idx % 2 === 0 ? '#2855B8' : '#25B8BA'} />
                       ))}

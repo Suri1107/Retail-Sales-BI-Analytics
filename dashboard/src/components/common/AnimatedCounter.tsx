@@ -2,30 +2,33 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
 
 interface AnimatedCounterProps {
-  value: number;
+  value: number | null | undefined;
   duration?: number;
   prefix?: string;
   suffix?: string;
   decimals?: number;
   locale?: string;
+  formatter?: (value: number) => string;
   className?: string;
 }
 
 export const AnimatedCounter: React.FC<AnimatedCounterProps> = ({
   value,
-  duration = 1.1,
+  duration = 0.52,
   prefix = '',
   suffix = '',
   decimals = 0,
   locale = 'en-US',
+  formatter,
   className = '',
 }) => {
   const shouldReduceMotion = useReducedMotion();
-  const previousValueRef = useRef<number>(0);
-  const [displayValue, setDisplayValue] = useState<number>(shouldReduceMotion ? value : 0);
+  const safeValue = typeof value === 'number' && Number.isFinite(value) ? value : 0;
+  const previousValueRef = useRef<number>(shouldReduceMotion ? safeValue : 0);
+  const [displayValue, setDisplayValue] = useState<number>(shouldReduceMotion ? safeValue : 0);
 
   useEffect(() => {
-    const safeTarget = Number.isFinite(value) ? value : 0;
+    const safeTarget = typeof value === 'number' && Number.isFinite(value) ? value : 0;
 
     if (shouldReduceMotion) {
       previousValueRef.current = safeTarget;
@@ -35,12 +38,13 @@ export const AnimatedCounter: React.FC<AnimatedCounterProps> = ({
 
     const startValue = previousValueRef.current;
     if (Math.abs(safeTarget - startValue) < 1e-6) {
+      previousValueRef.current = safeTarget;
       setDisplayValue(safeTarget);
       return;
     }
 
     let startTimestamp: number | null = null;
-    const totalDurationMs = Math.max(300, duration * 1000);
+    const totalDurationMs = Math.max(150, duration * 1000);
     let animFrame = 0;
 
     const step = (timestamp: number) => {
@@ -67,13 +71,15 @@ export const AnimatedCounter: React.FC<AnimatedCounterProps> = ({
     return () => window.cancelAnimationFrame(animFrame);
   }, [value, duration, shouldReduceMotion]);
 
-  const formatted = displayValue.toLocaleString(locale, {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  });
+  const formatted = formatter
+    ? formatter(displayValue)
+    : displayValue.toLocaleString(locale, {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+      });
 
   return (
-    <span className={`tabular-nums font-semibold tracking-tight ${className}`}>
+    <span className={`tabular-nums ${className}`}>
       {prefix}
       {formatted}
       {suffix}

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useReducedMotion } from 'framer-motion';
 import { Users, UserCheck, Search, Repeat } from 'lucide-react';
+import { useChartAnimationProps } from '../../utils/chartAnimation';
 import {
   BarChart,
   Bar,
@@ -36,7 +36,7 @@ export const CustomerViews: React.FC<CustomerViewsProps> = ({ viewType, refreshT
     formatCurrency,
     formatCompactCurrency,
   } = useCurrency();
-  const shouldReduceMotion = useReducedMotion();
+  const chartAnim = useChartAnimationProps();
 
   const [customers, setCustomers] = useState<CustomerRFMMetric[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -386,8 +386,8 @@ export const CustomerViews: React.FC<CustomerViewsProps> = ({ viewType, refreshT
                       contentStyle={{ backgroundColor: '#fff', border: '1px solid #E2E8F0', borderRadius: '10px' }}
                     />
                     <Legend />
-                    <Bar yAxisId="left" dataKey="retentionPct" name="Retention %" fill="#10B981" radius={[4, 4, 0, 0]} isAnimationActive={!shouldReduceMotion} />
-                    <Bar yAxisId="right" dataKey="avgLtv" name="Avg Cohort LTV" fill="#2855B8" radius={[4, 4, 0, 0]} isAnimationActive={!shouldReduceMotion} />
+                    <Bar yAxisId="left" dataKey="retentionPct" name="Retention %" fill="#10B981" radius={[4, 4, 0, 0]} {...chartAnim} />
+                    <Bar yAxisId="right" dataKey="avgLtv" name="Avg Cohort LTV" fill="#2855B8" radius={[4, 4, 0, 0]} {...chartAnim} />
                   </BarChart>
                 </ResponsiveContainer>
               </AnimatedChartContainer>
