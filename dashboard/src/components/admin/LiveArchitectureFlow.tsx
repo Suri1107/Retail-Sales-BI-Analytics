@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useReducedMotion } from 'framer-motion';
 import {
   Activity,
   Cpu,
@@ -49,11 +50,28 @@ export const LiveArchitectureFlow: React.FC<LiveArchitectureFlowProps> = ({
   lineageData,
 }) => {
   const { playSound } = useSound();
+  const shouldReduceMotion = useReducedMotion();
+  const isMountedRef = useRef<boolean>(true);
   const [metrics, setMetrics] = useState<AdminApiMetricItem[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
-  const [isPlaying, setIsPlaying] = useState<boolean>(true);
+  const [isPlaying, setIsPlaying] = useState<boolean>(
+    () => !(typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)
+  );
   const [speed, setSpeed] = useState<'normal' | 'fast'>('normal');
   const [selectedNodeId, setSelectedNodeId] = useState<string>('middleware');
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (shouldReduceMotion) {
+      setIsPlaying(false);
+    }
+  }, [shouldReduceMotion]);
 
   const cardBg = darkTheme
     ? 'bg-slate-900 border-slate-800 text-slate-100'
@@ -68,11 +86,15 @@ export const LiveArchitectureFlow: React.FC<LiveArchitectureFlowProps> = ({
     setLoading(true);
     try {
       const res = await adminOpsApi.listApiMetrics(50);
-      setMetrics(res.items || []);
+      if (isMountedRef.current) {
+        setMetrics(Array.isArray(res?.items) ? res.items : []);
+      }
     } catch {
       // Keep graceful fallback when hourly metrics are empty or restricted
     } finally {
-      setLoading(false);
+      if (isMountedRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -81,32 +103,38 @@ export const LiveArchitectureFlow: React.FC<LiveArchitectureFlowProps> = ({
   }, [loadMetrics]);
 
   const stats = useMemo(() => {
+    const safeNum = (val: unknown): number => {
+      const n = Number(val);
+      return Number.isFinite(n) && n >= 0 ? n : 0;
+    };
+
     let totalReqs = 0;
     let totalErr4xx = 0;
     let totalErr5xx = 0;
     let totalLatency = 0;
     let maxLatency = 0;
 
-    for (const m of metrics) {
-      totalReqs += Number(m.request_count || 0);
-      totalErr4xx += Number(m.error_4xx_count || 0);
-      totalErr5xx += Number(m.error_5xx_count || 0);
-      totalLatency += Number(m.total_latency_ms || 0);
-      maxLatency = Math.max(maxLatency, Number(m.max_latency_ms || 0));
+    for (const m of Array.isArray(metrics) ? metrics : []) {
+      totalReqs += safeNum(m?.request_count);
+      totalErr4xx += safeNum(m?.error_4xx_count);
+      totalErr5xx += safeNum(m?.error_5xx_count);
+      totalLatency += safeNum(m?.total_latency_ms);
+      maxLatency = Math.max(maxLatency, safeNum(m?.max_latency_ms));
     }
 
     const avgLatencyMs = totalReqs > 0 ? Math.round(totalLatency / totalReqs) : 0;
     const totalErrors = totalErr4xx + totalErr5xx;
 
     let health: FlowHealth = 'healthy';
-    if (totalErr5xx > 0 || totalErrors > Math.max(5, totalReqs * 0.05)) {
+    if (totalErr5xx > 0 || (totalReqs > 0 && totalErrors > Math.max(5, totalReqs * 0.05))) {
       health = 'error';
     } else if (avgLatencyMs >= 800 || maxLatency >= 3000) {
       health = 'elevated';
     }
 
+    const nodesArr = Array.isArray(lineageData?.nodes) ? lineageData.nodes : [];
     const findNodeCount = (id: string) =>
-      lineageData?.nodes.find((n) => n.id === id)?.row_count ?? 0;
+      safeNum(nodesArr.find((n) => n?.id === id)?.row_count);
 
     return {
       totalReqs,
@@ -170,8 +198,16 @@ export const LiveArchitectureFlow: React.FC<LiveArchitectureFlowProps> = ({
         subtitle: 'GZip + Quota + Hourly Metrics',
         col: 3,
         row: 1,
-        metric: `${stats.totalReqs.toLocaleString()} reqs • ${stats.avgLatencyMs}ms avg`,
-        badge: stats.health === 'error' ? `${stats.totalErrors} ERR` : `${stats.maxLatency}ms MAX`,
+        metric:
+          stats.totalReqs > 0
+            ? `${stats.totalReqs.toLocaleString()} reqs • ${stats.avgLatencyMs}ms avg`
+            : 'Waiting for traffic',
+        badge:
+          stats.health === 'error'
+            ? `${stats.totalErrors} ERR`
+            : stats.totalReqs > 0
+            ? `${stats.maxLatency}ms MAX`
+            : 'IDLE',
         lane: 'request',
         icon: Gauge,
         description:

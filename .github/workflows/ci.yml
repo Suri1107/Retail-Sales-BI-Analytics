@@ -20,11 +20,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt
-      - name: Run Milestone 20–28 unit test suite
+      - name: Run Milestone 20–32 unit test suite
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: |
-          pytest backend/tests/test_telemetry_hooks.py backend/tests/test_admin_user360_api.py backend/tests/test_admin_access_grants.py backend/tests/test_admin_ops_api.py backend/tests/test_m22a_ops_wiring.py backend/tests/test_m22b_digests_and_ml.py backend/tests/test_m23_perf_and_isolation.py backend/tests/test_m24a_data_engineering.py backend/tests/test_m24b_pipeline_dag.py backend/tests/test_m25_lineage.py backend/tests/test_m27_role_portals.py backend/tests/test_m28_live_sync.py -v
+          pytest backend/tests/test_telemetry_hooks.py backend/tests/test_admin_user360_api.py backend/tests/test_admin_access_grants.py backend/tests/test_admin_ops_api.py backend/tests/test_m22a_ops_wiring.py backend/tests/test_m22b_digests_and_ml.py backend/tests/test_m23_perf_and_isolation.py backend/tests/test_m24a_data_engineering.py backend/tests/test_m24b_pipeline_dag.py backend/tests/test_m25_lineage.py backend/tests/test_m27_role_portals.py backend/tests/test_m28_live_sync.py backend/tests/test_m32_ops_resilience.py -v
 
   frontend:
     name: Frontend Typecheck & Production Build (Node 20)

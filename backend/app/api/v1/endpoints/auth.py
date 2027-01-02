@@ -158,8 +158,8 @@ async def list_active_tenants(
 async def login_for_access_token(
     request: Request,
     form_data: OAuth2PasswordRequestForm = Depends(),
-    expected_role: Optional[str] = Form(default=None),
     db: AsyncSession = Depends(get_db_session),
+    expected_role: Optional[str] = Form(default=None),
 ):
     """
     OAuth2 compatible token login, validating Argon2id hash, updating last_login_at,
@@ -278,7 +278,7 @@ async def login_for_access_token(
 
     login_rate_limiter.reset(rl_key)
 
-    if expected_role:
+    if isinstance(expected_role, str) and expected_role.strip():
         expected_upper = expected_role.strip().upper()
         actual_upper = str(user["user_role"] or "").strip().upper()
         if expected_upper in ("ADMIN", "OPERATOR", "ANALYST", "AUDITOR") and actual_upper != expected_upper:

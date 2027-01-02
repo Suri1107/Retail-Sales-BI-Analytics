@@ -286,37 +286,41 @@ async def record_api_metric_hourly(
 
 
 async def list_api_metrics(db: AsyncSession, limit: int = 100) -> List[Dict[str, Any]]:
-    res = await db.execute(
-        text(
-            """
-            SELECT metric_hour, method, route_pattern,
-                   request_count, error_4xx_count, error_5xx_count,
-                   total_latency_ms, max_latency_ms
-            FROM admin_api_request_metrics_hourly
-            ORDER BY metric_hour DESC, request_count DESC
-            LIMIT :limit;
-            """
-        ),
-        {"limit": limit},
-    )
-    items = []
-    for r in res.mappings().all():
-        req_cnt = int(r["request_count"] or 0)
-        tot_lat = int(r["total_latency_ms"] or 0)
-        items.append(
-            {
-                "metric_hour": str(r["metric_hour"]),
-                "method": r["method"],
-                "route_pattern": r["route_pattern"],
-                "request_count": req_cnt,
-                "error_4xx_count": int(r["error_4xx_count"] or 0),
-                "error_5xx_count": int(r["error_5xx_count"] or 0),
-                "total_latency_ms": tot_lat,
-                "avg_latency_ms": round(tot_lat / req_cnt, 2) if req_cnt > 0 else 0.0,
-                "max_latency_ms": int(r["max_latency_ms"] or 0),
-            }
+    try:
+        res = await db.execute(
+            text(
+                """
+                SELECT metric_hour, method, route_pattern,
+                       request_count, error_4xx_count, error_5xx_count,
+                       total_latency_ms, max_latency_ms
+                FROM admin_api_request_metrics_hourly
+                ORDER BY metric_hour DESC, request_count DESC
+                LIMIT :limit;
+                """
+            ),
+            {"limit": limit},
         )
-    return items
+        items = []
+        for r in res.mappings().all():
+            req_cnt = max(0, int(r.get("request_count") or 0))
+            tot_lat = max(0, int(r.get("total_latency_ms") or 0))
+            items.append(
+                {
+                    "metric_hour": str(r.get("metric_hour") or ""),
+                    "method": str(r.get("method") or "GET"),
+                    "route_pattern": str(r.get("route_pattern") or "/"),
+                    "request_count": req_cnt,
+                    "error_4xx_count": max(0, int(r.get("error_4xx_count") or 0)),
+                    "error_5xx_count": max(0, int(r.get("error_5xx_count") or 0)),
+                    "total_latency_ms": tot_lat,
+                    "avg_latency_ms": round(tot_lat / req_cnt, 2) if req_cnt > 0 else 0.0,
+                    "max_latency_ms": max(0, int(r.get("max_latency_ms") or 0)),
+                }
+            )
+        return items
+    except Exception as exc:
+        app_logger.warning("list_api_metrics skipped (%s): %s", type(exc).__name__, exc)
+        return []
 
 
 # ------------------------------------------------------------------------------

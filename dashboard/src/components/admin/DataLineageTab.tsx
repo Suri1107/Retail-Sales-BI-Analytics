@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { Component, ErrorInfo, ReactNode, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Activity,
@@ -61,6 +61,44 @@ const NODE_ICONS: Record<string, React.ComponentType<{ className?: string }>> = 
   ml_models: Cpu,
   lakehouse: HardDrive,
 };
+
+class LineageErrorBoundary extends Component<
+  { children: ReactNode; darkTheme: boolean; onRetry: () => void },
+  { hasError: boolean }
+> {
+  public state = { hasError: false };
+  public static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  public componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('DataLineage render error:', error.message, info.componentStack);
+  }
+  public render() {
+    if (this.state.hasError) {
+      return (
+        <div
+          className={`rounded-2xl border p-6 text-center space-y-3 ${
+            this.props.darkTheme ? 'bg-slate-900 border-slate-800 text-slate-200' : 'bg-white border-[#E5E9F2] text-slate-700'
+          }`}
+        >
+          <AlertTriangle className="w-6 h-6 text-amber-500 mx-auto" />
+          <div className="text-xs font-semibold">Unable to render lineage diagram for the current payload.</div>
+          <button
+            type="button"
+            onClick={() => {
+              this.setState({ hasError: false });
+              this.props.onRetry();
+            }}
+            className="px-3 py-1.5 rounded-lg bg-[#2855B8] text-white text-xs font-semibold cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 export const DataLineageTab: React.FC<DataLineageTabProps> = ({ darkTheme }) => {
   const { playSound } = useSound();
@@ -247,11 +285,13 @@ export const DataLineageTab: React.FC<DataLineageTabProps> = ({ darkTheme }) => 
       </div>
 
       {viewMode === 'live-flow' ? (
-        <Suspense fallback={<LoadingSkeleton rows={6} />}>
-          <LiveArchitectureFlow darkTheme={darkTheme} lineageData={data} />
-        </Suspense>
+        <LineageErrorBoundary darkTheme={darkTheme} onRetry={loadLineage}>
+          <Suspense fallback={<LoadingSkeleton rows={6} />}>
+            <LiveArchitectureFlow darkTheme={darkTheme} lineageData={data} />
+          </Suspense>
+        </LineageErrorBoundary>
       ) : (
-        <>
+        <LineageErrorBoundary darkTheme={darkTheme} onRetry={loadLineage}>
 
       {/* 4-Column Interactive DAG */}
       <div ref={graphRef} className={`relative rounded-2xl border p-5 overflow-x-auto ${cardBg}`}>
@@ -442,7 +482,7 @@ export const DataLineageTab: React.FC<DataLineageTabProps> = ({ darkTheme }) => 
           </div>
         </div>
       )}
-        </>
+        </LineageErrorBoundary>
       )}
     </div>
   );
