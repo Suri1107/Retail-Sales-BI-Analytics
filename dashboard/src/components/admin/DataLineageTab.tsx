@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Activity,
@@ -24,6 +24,10 @@ import {
 import { useSound } from '../../context/SoundContext';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState } from '../common/ErrorState';
+
+const LiveArchitectureFlow = lazy(() =>
+  import('./LiveArchitectureFlow').then((m) => ({ default: m.LiveArchitectureFlow }))
+);
 
 interface DataLineageTabProps {
   darkTheme: boolean;
@@ -66,6 +70,7 @@ export const DataLineageTab: React.FC<DataLineageTabProps> = ({ darkTheme }) => 
   const [selectedNodeId, setSelectedNodeId] = useState<string>('gold');
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [connectors, setConnectors] = useState<SvgConnector[]>([]);
+  const [viewMode, setViewMode] = useState<'medallion' | 'live-flow'>('medallion');
 
   const graphRef = useRef<HTMLDivElement | null>(null);
   const nodeRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -192,7 +197,37 @@ export const DataLineageTab: React.FC<DataLineageTabProps> = ({ darkTheme }) => 
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className={`inline-flex items-center p-1 rounded-xl border ${subBg}`}>
+            <button
+              type="button"
+              onClick={() => {
+                playSound('click');
+                setViewMode('medallion');
+              }}
+              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                viewMode === 'medallion'
+                  ? 'bg-[#2855B8] text-white shadow-xs'
+                  : mutedText
+              }`}
+            >
+              Medallion Lineage
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playSound('click');
+                setViewMode('live-flow');
+              }}
+              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                viewMode === 'live-flow'
+                  ? 'bg-[#2855B8] text-white shadow-xs'
+                  : mutedText
+              }`}
+            >
+              Live Request Flow
+            </button>
+          </div>
           {data?.generated_at && (
             <span className={`text-[11px] font-mono ${mutedText}`}>
               Snapshot: {new Date(data.generated_at).toLocaleTimeString()}
@@ -210,6 +245,13 @@ export const DataLineageTab: React.FC<DataLineageTabProps> = ({ darkTheme }) => 
           </button>
         </div>
       </div>
+
+      {viewMode === 'live-flow' ? (
+        <Suspense fallback={<LoadingSkeleton rows={6} />}>
+          <LiveArchitectureFlow darkTheme={darkTheme} lineageData={data} />
+        </Suspense>
+      ) : (
+        <>
 
       {/* 4-Column Interactive DAG */}
       <div ref={graphRef} className={`relative rounded-2xl border p-5 overflow-x-auto ${cardBg}`}>
@@ -399,6 +441,8 @@ export const DataLineageTab: React.FC<DataLineageTabProps> = ({ darkTheme }) => 
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );
