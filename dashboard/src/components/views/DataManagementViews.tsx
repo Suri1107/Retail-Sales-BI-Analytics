@@ -26,6 +26,7 @@ import {
   DatasetHistoryItem,
 } from '../../types';
 import { apiService } from '../../services/api';
+import { HandwrittenUploadPanel } from '../datasets/HandwrittenUploadPanel';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { AnimatedPage } from '../common/MotionPrimitives';
 import { ErrorState } from '../common/ErrorState';
@@ -62,6 +63,7 @@ export const DataManagementViews: React.FC<DataManagementViewsProps> = ({ viewTy
 
   const [processingUploadId, setProcessingUploadId] = useState<string | null>(null);
   const [activatingUploadId, setActivatingUploadId] = useState<string | null>(null);
+  const [ingestMode, setIngestMode] = useState<'spreadsheet' | 'handwritten'>('spreadsheet');
 
   const [pipelineError, setPipelineError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -154,24 +156,29 @@ export const DataManagementViews: React.FC<DataManagementViewsProps> = ({ viewTy
   };
 
   // Step 1: Upload and Register File
-  const handleUpload = async () => {
-    if (!selectedFile) return;
+  const uploadFileToWorkspace = async (fileToUpload: File) => {
     setIsUploading(true);
     setPipelineError(null);
     setSuccessMessage(null);
     setUploadProgress(0);
 
     try {
-      const resp = await apiService.uploadDataset(selectedFile, 'ONLINE_RETAIL', (pct) => {
+      const resp = await apiService.uploadDataset(fileToUpload, 'ONLINE_RETAIL', (pct) => {
         setUploadProgress(pct);
       });
       setUploadResult(resp);
       setSuccessMessage(`File "${resp.file_name}" uploaded successfully! Initialized upload ID: ${resp.upload_id}`);
+      await fetchDataManagementData();
     } catch (err: any) {
       setPipelineError(err.response?.data?.detail || err.message || 'Dataset upload failed.');
     } finally {
       setIsUploading(false);
     }
+  };
+
+  const handleUpload = async () => {
+    if (!selectedFile) return;
+    await uploadFileToWorkspace(selectedFile);
   };
 
   // Step 2: Process Medallion Pipeline (Staging -> Work -> Manifest Preparation)
@@ -363,12 +370,43 @@ export const DataManagementViews: React.FC<DataManagementViewsProps> = ({ viewTy
       {/* VIEW 1: DATASET INGESTION & PIPELINE (data-uploads) */}
       {viewType === 'data-uploads' && (
         <div className="space-y-6">
-          {/* File Upload Drop Zone Card */}
-          <div className="bi-card p-6 bg-white space-y-4">
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <UploadCloud className="w-4 h-4 text-[#2855B8]" />
-              <span>1. Upload Raw Dataset File</span>
-            </h3>
+          {/* Ingestion Mode Switcher */}
+          <div className="inline-flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            <button
+              type="button"
+              onClick={() => setIngestMode('spreadsheet')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                ingestMode === 'spreadsheet'
+                  ? 'bg-[#2855B8] text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+              }`}
+            >
+              Spreadsheet (CSV / XLSX)
+            </button>
+            <button
+              type="button"
+              onClick={() => setIngestMode('handwritten')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                ingestMode === 'handwritten'
+                  ? 'bg-[#2855B8] text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+              }`}
+            >
+              Handwritten Scan (Image)
+            </button>
+          </div>
+
+          {ingestMode === 'handwritten' ? (
+            <HandwrittenUploadPanel
+              onConfirmUpload={uploadFileToWorkspace}
+              isUploading={isUploading}
+            />
+          ) : (
+            <div className="bi-card p-6 bg-white space-y-4">
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <UploadCloud className="w-4 h-4 text-[#2855B8]" />
+                <span>1. Upload Raw Dataset File</span>
+              </h3>
 
             <div
               onDragEnter={handleDrag}
@@ -447,7 +485,8 @@ export const DataManagementViews: React.FC<DataManagementViewsProps> = ({ viewTy
                 </div>
               </div>
             )}
-          </div>
+            </div>
+          )}
 
           {/* Step 2 & 3: Pipeline Processing & Activation Card */}
           {uploadResult && (

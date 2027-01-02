@@ -121,6 +121,27 @@ apiClient.interceptors.response.use(
   }
 );
 
+export interface HandwrittenExtractedRow {
+  InvoiceNo: string;
+  StockCode: string;
+  Description: string;
+  Quantity: number;
+  InvoiceDate: string;
+  UnitPrice: number;
+  CustomerID: string;
+  Country: string;
+  confidence?: 'HIGH' | 'MEDIUM' | 'LOW';
+}
+
+export interface HandwrittenExtractResponse {
+  engine: 'LOCAL_OCR' | 'MANUAL_TEMPLATE';
+  ocr_available: boolean;
+  warning_message?: string | null;
+  raw_text: string;
+  row_count: number;
+  rows: HandwrittenExtractedRow[];
+}
+
 export const apiService = {
   // Auth
   async login(
@@ -317,6 +338,21 @@ export const apiService = {
         }
       },
     });
+    return response.data;
+  },
+
+  async extractHandwrittenDataset(file: File): Promise<HandwrittenExtractResponse> {
+    const formData = new FormData();
+    formData.append('file', file);
+    const response = await apiClient.post<HandwrittenExtractResponse>(
+      '/datasets/extract-handwritten',
+      formData,
+      {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      }
+    );
     return response.data;
   },
 

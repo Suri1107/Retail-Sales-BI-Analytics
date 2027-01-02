@@ -1,7 +1,7 @@
 """FastAPI endpoints for Dataset Lifecycle, Dynamic File Ingestion, and Archive Recovery."""
 
 from typing import Optional
-from fastapi import APIRouter, Depends, File, Form, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Response, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +24,7 @@ from backend.app.schemas.dataset import (
 )
 from backend.app.schemas.persistence import DatasetHistoryResponse
 from backend.app.services.dataset_service import DatasetService
+from backend.app.services.handwriting_ocr_service import extract_handwritten_dataset
 from backend.app.services.telemetry_service import capture_dataset_snapshot_from_db
 from backend.app.services.admin_ops_service import (
     create_alert,
@@ -82,6 +83,23 @@ async def download_archived_dataset_file(
     """Recovers and downloads the original archived CSV/XLSX source file for the tenant."""
     file_path, orig_name = await DatasetService.resolve_archived_file(db, current_user.tenant_id, upload_id)
     return FileResponse(path=file_path, filename=orig_name)
+
+
+@router.post(
+    "/extract-handwritten",
+    status_code=status.HTTP_200_OK,
+    summary="Extract Editable Retail Rows from Handwritten Scan",
+    dependencies=[Depends(require_workspace_owner_or_roles(["ADMIN", "TENANT_ADMIN", "DATA_ENGINEER", "OPERATOR"]))],
+)
+async def extract_handwritten_scan(
+    response: Response,
+    file: UploadFile = File(..., description="Handwritten ledger/receipt image (PNG, JPEG, WEBP <= 10MB)"),
+    current_user: TokenPayload = Depends(get_current_active_user),
+):
+    """Runs local 2-tier OCR + manual template fallback with zero external API calls."""
+    response.headers["Cache-Control"] = "no-store, private"
+    _ = current_user
+    return await extract_handwritten_dataset(file)
 
 
 @router.post(
