@@ -215,3 +215,24 @@ class DataLineageResponse(BaseModel):
     nodes: List[DataLineageNode] = Field(default_factory=list)
     edges: List[DataLineageEdge] = Field(default_factory=list)
     generated_at: str
+
+
+class FailoverSensorItem(BaseModel):
+    sensor_id: str
+    name: str
+    status: Literal["HEALTHY", "WARNING", "CRITICAL", "DEGRADED"] = "HEALTHY"
+    active_source: Literal["PRIMARY", "BACKUP", "NONE"] = "PRIMARY"
+    primary_ok: bool = True
+    backup_ok: bool = False
+    failover_reason: Optional[str] = None
+    value: Optional[float] = None
+    unit: str
+    threshold: float
+    checked_at: str
+    primary_label: str
+    backup_label: str
+
+
+class FailoverSensorsResponse(BaseModel):
+    sensors: List[FailoverSensorItem] = Field(default_factory=list)
+    checked_at: str

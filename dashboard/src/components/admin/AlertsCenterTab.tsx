@@ -8,6 +8,7 @@ import {
 } from '../../api/adminUser360';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
 import { ErrorState } from '../common/ErrorState';
+import { LiveSensorsPanel } from './LiveSensorsPanel';
 
 interface AlertsCenterTabProps {
   darkTheme: boolean;
@@ -99,6 +100,8 @@ export const AlertsCenterTab: React.FC<AlertsCenterTabProps> = ({ darkTheme, onS
 
   return (
     <div className="space-y-4">
+      <LiveSensorsPanel darkTheme={darkTheme} />
+
       <form onSubmit={handleCreate} className={`p-4 rounded-2xl border space-y-3 ${cardBg}`}>
         <div className="flex items-center gap-2">
           <BellRing className="w-4 h-4 text-[#2855B8]" />

@@ -533,6 +533,13 @@ export const adminOpsApi = {
     const res = await apiClient.get<DataLineageResponse>('/admin/ops/lineage');
     return res.data;
   },
+
+  async getSensors(simulatePrimaryFailure?: string): Promise<FailoverSensorsResponse> {
+    const res = await apiClient.get<FailoverSensorsResponse>('/admin/ops/sensors', {
+      params: simulatePrimaryFailure ? { simulate_primary_failure: simulatePrimaryFailure } : undefined,
+    });
+    return res.data;
+  },
 };
 
 // -----------------------------------------------------------------------------
@@ -608,4 +615,29 @@ export interface DataLineageResponse {
   nodes: LineageNode[];
   edges: LineageEdge[];
   generated_at: string;
+}
+
+// -----------------------------------------------------------------------------
+// Primary + Backup Failover Sensors
+// -----------------------------------------------------------------------------
+
+export interface FailoverSensorItem {
+  sensor_id: string;
+  name: string;
+  status: 'HEALTHY' | 'WARNING' | 'CRITICAL' | 'DEGRADED' | string;
+  active_source: 'PRIMARY' | 'BACKUP' | 'NONE' | string;
+  primary_ok: boolean;
+  backup_ok: boolean;
+  failover_reason: string | null;
+  value: number | null;
+  unit: string;
+  threshold: number;
+  checked_at: string;
+  primary_label: string;
+  backup_label: string;
+}
+
+export interface FailoverSensorsResponse {
+  sensors: FailoverSensorItem[];
+  checked_at: string;
 }

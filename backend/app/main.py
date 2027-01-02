@@ -149,6 +149,12 @@ async def security_and_observability_middleware(request: Request, call_next):
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     path = request.url.path
     runtime_metrics.record(request.method, path, response.status_code, elapsed_ms, request_id)
+    try:
+        from backend.app.services.sensor_service import record_ring_buffer_metric
+
+        record_ring_buffer_metric(request.method, path, response.status_code, elapsed_ms)
+    except Exception:
+        pass
 
     if not (
         path.startswith(f"{settings.API_V1_STR}/health")

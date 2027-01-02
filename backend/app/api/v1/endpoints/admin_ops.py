@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import time
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.api.v1.endpoints.admin_access import AdminAccessContext, require_admin_access_actor
@@ -24,6 +24,7 @@ from backend.app.schemas.admin_ops import (
     CreateAnnouncementRequest,
     CreateScheduledDigestRequest,
     DataLineageResponse,
+    FailoverSensorsResponse,
     ScheduledDigestItem,
     ScheduledDigestListResponse,
     ScheduledDigestRunResponse,
@@ -51,6 +52,7 @@ from backend.app.services.admin_ops_service import (
     update_alert_status,
     update_quota,
 )
+from backend.app.services.sensor_service import evaluate_all_sensors
 
 router = APIRouter(dependencies=[Depends(require_admin_access_actor)])
 announcements_public_router = APIRouter()
@@ -276,3 +278,14 @@ async def get_admin_data_lineage(
 ):
     payload = await get_data_lineage(db)
     return DataLineageResponse(**payload)
+
+
+@router.get("/sensors", response_model=FailoverSensorsResponse, summary="Primary + Backup Failover Health Sensors")
+async def get_admin_failover_sensors(
+    response: Response,
+    simulate_primary_failure: Optional[str] = Query(default=None),
+    db: AsyncSession = Depends(get_db_session),
+):
+    response.headers["Cache-Control"] = "no-store, private"
+    payload = await evaluate_all_sensors(db, simulate_primary_failure=simulate_primary_failure)
+    return FailoverSensorsResponse(**payload)
